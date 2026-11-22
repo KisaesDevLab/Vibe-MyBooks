@@ -69,9 +69,14 @@ const esbuildOptions = {
   loader: 'ts',
   format: 'esm',
   target: 'es2022',
-  minify: true,
-  // tsx (which runs the code) also keeps names; egress-guard.ts ships a
-  // __name shim for exactly this.
+  // Whitespace and syntax only. Renaming identifiers would also rename
+  // esbuild's `__name` helper (keepNames), and desktop/egress-guard.ts
+  // serializes guardCore with .toString() into a context that shims only
+  // `__name`.
+  minifyWhitespace: true,
+  minifySyntax: true,
+  minifyIdentifiers: false,
+  // tsx (which runs the code) also keeps names.
   keepNames: true,
   sourcemap: false,
   legalComments: 'none',
