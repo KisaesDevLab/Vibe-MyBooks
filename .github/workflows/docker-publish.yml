@@ -38,12 +38,13 @@ env:
 # differs (set by `command:` in compose). Tagging both names against
 # the same digest keeps a deploy atomic and halves CI time.
 #
-# Architecture: per-arch builds run on native runners (amd64 on
-# ubuntu-latest, arm64 on ubuntu-24.04-arm — both free for public
-# repos). QEMU emulation of an arm64 Node.js monorepo build pushed
-# every run past 2 hours; native runners drop that to ~10 min per
-# arch. The merge job assembles a multi-arch manifest list, signs
-# it with cosign keyless OIDC, and attests a CycloneDX SBOM via
+# Architecture: amd64 only. Vibe Appliance runs on amd64, and the repo
+# is private, so Actions minutes are billed; an arm64 build (native
+# ubuntu-24.04-arm runner) would double that for no deployed target. To
+# bring arm64 back, add `{ name: linux/arm64, runner: ubuntu-24.04-arm }`
+# to the build job's platform list; the merge job already handles any
+# number of per-arch digests. The merge job assembles the manifest list,
+# signs it with cosign keyless OIDC, and attests a CycloneDX SBOM via
 # the actions/attest-sbom action.
 
 jobs:
@@ -72,7 +73,6 @@ jobs:
             dockerfile: packages/web/Dockerfile
         platform:
           - { name: linux/amd64, runner: ubuntu-latest }
-          - { name: linux/arm64, runner: ubuntu-24.04-arm }
     runs-on: ${{ matrix.platform.runner }}
     steps:
       - uses: actions/checkout@v5
@@ -153,7 +153,7 @@ jobs:
           path: /tmp/digests
           # Only this image's per-arch digests; the build job uploaded
           # them with the image name embedded so the pattern selects
-          # exactly two files (one per arch).
+          # one file per arch.
           pattern: digests-${{ matrix.target }}-*
           merge-multiple: true
 

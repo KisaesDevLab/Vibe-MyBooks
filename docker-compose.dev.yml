@@ -9,6 +9,9 @@ services:
     build:
       context: .
       dockerfile: docker/api/Dockerfile
+      # The `source` stage keeps the TypeScript and tsc/tsx; the default
+      # (runtime) stage is compiled JS only.
+      target: source
     volumes:
       - ./engine/packages/shared/src:/app/engine/packages/shared/src
       - ./engine/packages/shared/dist:/app/engine/packages/shared/dist
@@ -23,6 +26,9 @@ services:
     build:
       context: .
       dockerfile: docker/api/Dockerfile
+      # The `source` stage keeps the TypeScript and tsc/tsx; the default
+      # (runtime) stage is compiled JS only.
+      target: source
     volumes:
       # Source bind mounts for hot reload. The /data bind mount is inherited
       # from the base docker-compose.yml — don't duplicate it here.
@@ -67,6 +73,8 @@ services:
       - shared
 
   worker:
+    build:
+      target: source
     volumes:
       - ./engine/packages/shared/src:/app/engine/packages/shared/src
       - ./engine/packages/shared/dist:/app/engine/packages/shared/dist
