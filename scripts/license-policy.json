@@ -122,7 +122,7 @@
     },
     "distribution": {
       "required": true,
-      "status": "ENFORCED — Distribution requires a Developer License Key (Section 7); the engine may not be distributed under it",
+      "status": "ENFORCED — Distribution requires a Developer License Key (Section 7), which excludes the engine",
       "note": "Hosting the client portal for your own clients is not Distribution while the firm holds the Portal pack (Section 18)."
     }
   }
