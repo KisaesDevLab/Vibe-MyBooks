@@ -375,7 +375,7 @@ If a transitive dependency pulls in something problematic, pin a different versi
 - **Two optional packs:** Portal (client logins and the client-facing features) and Advisory (Cash Flow Containers, the Tax Estimator, client-branded report packs, advisory dashboards). See [COMMERCIAL_LICENSE.md](COMMERCIAL_LICENSE.md).
 - **Keys are not issued yet.** This version checks no key. Until Kisaes announces registration keys, Kisaes permits Professional Use for a firm's internal work without one; a client-facing portal still needs a commercial licence ([NOTICE.md](NOTICE.md)).
 - **The bundled engine** (`engine/`) has its own licence. Inside the official images Kisaes builds, signs and publishes, it is licensed to you under the Community License, to run unmodified; images you build yourself get no engine rights from that grant.
-- v0.9.241 and earlier were published under the PolyForm Small Business License 1.0.0, and copies of those releases keep those terms. See [docs/LICENSING_FAQ.md](docs/LICENSING_FAQ.md).
+- Versions published before this change (v0.9.241 and earlier, and the `:latest` images built before it) were under the PolyForm Small Business License 1.0.0, and copies of those versions keep those terms. See [docs/LICENSING_FAQ.md](docs/LICENSING_FAQ.md).
 
 For licensing questions: licensing@kisaes.com
 

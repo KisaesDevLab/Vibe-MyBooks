@@ -7,16 +7,17 @@ are in [`LICENSE.md`](../LICENSE.md) and [`NOTICE.md`](../NOTICE.md).
 
 **Q: What license is Vibe MyBooks under?**
 A: The VibeMyFirm Community License 1.0 (`LICENSE.md`,
-https://vibemyfirm.com/licenses/community-1.0), for every release after
-v0.9.241. It is the licence ClientLedger and ClientLedger Trial Balance use.
+https://vibemyfirm.com/licenses/community-1.0), for versions built from this change on (the first tagged release after
+v0.9.241, and the `:latest` and `main-*` images built after it). It is the licence ClientLedger and ClientLedger Trial Balance use.
 
 **Q: What about the versions I already have?**
-A: v0.9.241 and earlier were published under the PolyForm Small Business
-License 1.0.0. Copies of those releases keep those terms.
+A: Versions published before this change, including v0.9.241 and the
+`:latest` images built before it, were under the PolyForm Small Business
+License 1.0.0. Copies of those versions keep those terms.
 
 **Q: Is this open source?**
-A: No. The source is publicly viewable, but the Community License is a
-source-available licence, not an OSI-approved open source licence.
+A: No. The Community License is a source-available licence, not an
+OSI-approved open source licence.
 
 ## Your own books
 
@@ -44,8 +45,8 @@ permits Professional Use for a firm's internal work without one
 A: Two optional packs, annual per firm: **Portal** (client logins, document
 upload, invoice and bill approval, client-side reports, screen share) and
 **Advisory** (Cash Flow Containers, the Tax Estimator, client-branded report
-packs, advisory dashboards). Prices are in the Commercial Terms at
-https://licensing.kisaes.com.
+packs, advisory dashboards). Packs are not sold yet; prices will be in the
+Commercial Terms at https://licensing.kisaes.com when they are.
 
 **Q: Can I give my clients their own login?**
 A: That is the Portal pack. Under Section 18 of the licence, hosting the

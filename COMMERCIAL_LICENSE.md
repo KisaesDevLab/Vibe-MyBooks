@@ -2,7 +2,7 @@
 
 **Licensor:** Kisaes LLC
 **Product:** Vibe MyBooks
-**Licence:** VibeMyFirm Community License 1.0 (`LICENSE.md`), for every release after v0.9.241
+**Licence:** VibeMyFirm Community License 1.0 (`LICENSE.md`), for versions built from this change on
 
 This page summarises what the licence asks for and where the commercial
 terms live. It is not part of the licence. The binding terms are
@@ -30,7 +30,8 @@ Terms (`LICENSE.md` §9A.5):
 
 Hosting the portal for your own clients is not Distribution while you hold
 the Portal pack (`LICENSE.md` §18). Distributing Vibe MyBooks, changed or
-not, needs a Developer License Key (§7). Prices are in the Commercial Terms.
+not, needs a Developer License Key (§7). Packs are not sold yet; prices
+will be in the Commercial Terms when they are.
 
 ## Until keys are issued
 
@@ -42,9 +43,10 @@ licences continue (`NOTICE.md`).
 
 ## Earlier versions
 
-v0.9.241 and earlier were published under the PolyForm Small Business
+Versions published before this change (v0.9.241 and earlier, and the
+`:latest` images built before it) were under the PolyForm Small Business
 License 1.0.0, with the supplemental commercial licence this file used to
-hold. Copies of those releases keep those terms.
+hold. Copies of those versions keep those terms.
 
 ## Contact
 

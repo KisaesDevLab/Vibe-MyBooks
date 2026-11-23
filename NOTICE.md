@@ -8,8 +8,8 @@ LLC. It is made of parts under different licences.
 ## 1. The app (this repository, excluding `engine/`)
 
 Licensed under the **VibeMyFirm Community License 1.0** (`LICENSE.md`,
-https://vibemyfirm.com/licenses/community-1.0), effective for every release
-after v0.9.241.
+https://vibemyfirm.com/licenses/community-1.0), effective for versions built from this change on (the first tagged release after
+v0.9.241, and the `:latest` and `main-*` images built after it).
 
 In short (not part of the licence): use it free to keep the books of
 entities you own, control or work for. Keeping the books of clients who pay
@@ -32,9 +32,10 @@ without a key. This permission does not cover the client portal: letting
 clients log in still needs a commercial licence from Kisaes
 (licensing@kisaes.com), and existing commercial licences continue.
 
-Earlier terms: v0.9.241 and earlier releases were published under the
-PolyForm Small Business License 1.0.0 (or, before that, the terms they
-shipped with). Copies of those releases keep those terms.
+Earlier terms: versions published before this change, including v0.9.241
+and the `:latest` and `main-*` images built before it, were published under
+the PolyForm Small Business License 1.0.0 (or, before that, the terms they
+shipped with). Copies of those versions keep those terms.
 
 ## 2. The Kisaes GL Engine (`engine/`, the `kisaes-gl-engine` submodule)
 

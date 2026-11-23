@@ -8,7 +8,7 @@
 # missing it, and rewrites the old PolyForm Small Business header in place.
 
 HEADER_PATTERN="Licensed under the VibeMyFirm Community License"
-# Files written before the licence change (v0.9.241 and earlier) carry the
+# Files written before the licence change carry the
 # PolyForm Small Business header. Those are rewritten in place, not given a
 # second header, so a branch cut before the change converts cleanly.
 OLD_HEADER_PATTERN="Licensed under the PolyForm Small Business License"
