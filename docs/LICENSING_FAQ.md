@@ -1,62 +1,91 @@
 # Vibe MyBooks — Licensing FAQ
 
+These answers are a plain-language guide, not part of the licence. The terms
+are in [`LICENSE.md`](../LICENSE.md) and [`NOTICE.md`](../NOTICE.md).
+
 ## General
 
 **Q: What license is Vibe MyBooks under?**
-A: PolyForm Small Business License 1.0.0. The source code is publicly viewable and free to use for the benefit of small businesses — companies with fewer than 100 total employees/contractors and under 1,000,000 USD (2019, inflation-adjusted) revenue in the prior tax year. Distribution is permitted as long as recipients also receive the license terms. Larger organizations need a commercial license.
+A: The VibeMyFirm Community License 1.0 (`LICENSE.md`,
+https://vibemyfirm.com/licenses/community-1.0), for every release after
+v0.9.241. It is the licence ClientLedger and ClientLedger Trial Balance use.
+
+**Q: What about the versions I already have?**
+A: v0.9.241 and earlier were published under the PolyForm Small Business
+License 1.0.0. Copies of those releases keep those terms.
 
 **Q: Is this open source?**
-A: No. The source code is publicly viewable, but PolyForm Small Business is not an OSI-approved open source license. It's a source-available license: qualifying small businesses may use, modify, and distribute it under the license terms; larger organizations need a commercial license.
+A: No. The source is publicly viewable, but the Community License is a
+source-available licence, not an OSI-approved open source licence.
 
-## Personal & Business Use
+## Your own books
 
-**Q: Can I use this for free as a sole proprietor?**
-A: Yes, completely free. No restrictions on personal or business bookkeeping.
+**Q: Can I use it free for my own business?**
+A: Yes. Keeping the books of entities you own, control or work for
+(Own-Entity Use) is free, with no limit on users or entities. That includes a
+parent company keeping its subsidiaries' books.
 
-**Q: Can I use this for free as a freelancer?**
-A: Yes. Track your income, expenses, invoices, and taxes at no cost.
+## Accounting firms
 
-**Q: Can I self-host this for my small business?**
-A: Yes. Self-hosting for your own business is exactly what Vibe MyBooks is designed for.
+**Q: Do I pay to keep my clients' books in Vibe MyBooks?**
+A: No. Keeping clients' books for pay is Professional Use, which needs a Pro
+License Key, but for Vibe MyBooks the Pro fee for a firm's internal use is
+$0: the free registration key is the Pro key. Every internal feature
+(multi-entity dashboard, staff roles, internal report packs, imports, AI
+categorization and the rest) is included.
 
-## Accounting Firms
+**Q: I don't have a registration key. Can I still do client work?**
+A: Yes, for now. Kisaes does not issue registration keys yet, and this
+version checks no key. Until Kisaes announces registration keys, Kisaes
+permits Professional Use for a firm's internal work without one
+(`NOTICE.md`).
 
-**Q: Can our accounting firm use this internally?**
-A: Yes, free for your firm's own books and internal operations.
+**Q: What do I pay for?**
+A: Two optional packs, annual per firm: **Portal** (client logins, document
+upload, invoice and bill approval, client-side reports, screen share) and
+**Advisory** (Cash Flow Containers, the Tax Estimator, client-branded report
+packs, advisory dashboards). Prices are in the Commercial Terms at
+https://licensing.kisaes.com.
 
-**Q: Can our staff use it to do bookkeeping for clients?**
-A: Yes, as long as your staff control the instance and clients don't have direct login access. This is the standard "accountant manages the books" workflow.
+**Q: Can I give my clients their own login?**
+A: That is the Portal pack. Under Section 18 of the licence, hosting the
+portal for your own clients is not Distribution while you hold the pack.
+Until packs are available, a client-facing portal needs a commercial licence
+from Kisaes (licensing@kisaes.com); existing commercial licences continue.
 
-**Q: Can I give my clients their own login to see their books?**
-A: That requires a commercial license. See `COMMERCIAL_LICENSE.md` or contact licensing@kisaes.com.
+## Changing and sharing the code
 
-## Development & Modification
+**Q: Can I modify the code for my firm?**
+A: Yes, for any Permitted Purpose (`LICENSE.md` §3).
 
-**Q: Can I modify the code for my firm's needs?**
-A: Yes. You may modify Vibe MyBooks freely for any purpose the license permits (use for the benefit of a qualifying small business).
+**Q: Can I share my modified version with another firm, or host it for
+others?**
+A: Only with a Developer License Key (`LICENSE.md` §7). Distributing the
+software, changed or not, or hosting it so people outside your company use
+it, is Distribution. A Developer key also does not let you distribute the
+engine.
 
-**Q: Can I share my modified version with another firm?**
-A: Yes. The PolyForm Small Business License permits distributing the software, including your changes, provided the recipient also gets the license terms and required notices. The receiving firm must itself qualify as a small business (or obtain a commercial license) to use it.
+**Q: What about the engine in `engine/`?**
+A: It has its own licence (`engine/LICENSE`, `engine/NOTICE.md`). Inside the
+official images Kisaes builds, signs and publishes, it is licensed to you
+under the Community License, to run unmodified. An image you build yourself
+gets no engine rights from that grant (`NOTICE.md` §2).
 
 **Q: Can I contribute back to the project?**
-A: Contributions are welcome. By contributing, you agree that your contributions are licensed under the same PolyForm Small Business License 1.0.0 terms.
+A: Yes. By contributing, you agree that your contributions are licensed
+under the same VibeMyFirm Community License 1.0 terms as the project. See
+`.github/CONTRIBUTING.md`.
 
-## Prohibited Uses
+## Notices and enforcement
 
-**Q: Can I fork and host it as a competing SaaS?**
-A: No. The license restricts use to internal business operations. Hosting Vibe MyBooks as a service for third parties is not permitted without a commercial license.
-
-**Q: Can I redistribute the source code?**
-A: No. Distribution is explicitly prohibited under the PolyForm Small Business License.
-
-**Q: Can I remove the license notices?**
-A: No. All licensing and copyright notices must remain intact.
-
-## Enforcement
+**Q: Can I remove the license notices or key checks?**
+A: No (`LICENSE.md` §9 and §10).
 
 **Q: What happens if I violate the license?**
-A: You have 32 days to cure after receiving written notice of the violation. If you come into full compliance within that window and take practical steps to correct past violations, your license continues. Otherwise, all your licenses end immediately.
+A: You have 32 days to cure after written notice (`LICENSE.md` §14). If you
+come into full compliance and take practical steps to correct past
+violations within that window, your licence continues. Otherwise it ends.
 
 ## Contact
 
-For questions about licensing: **licensing@kisaes.com**
+Licensing questions: licensing@kisaes.com

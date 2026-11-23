@@ -29,7 +29,7 @@
     "packages/**/*.{ts,tsx,js,jsx,mjs,cjs,sql,sh,py}": "bash scripts/check-license-headers.sh",
     "**/package.json": "bash scripts/license-audit.sh --quiet"
   },
-  "license": "PolyForm-Small-Business-1.0.0",
+  "license": "SEE LICENSE IN LICENSE.md",
   "author": "Kisaes LLC",
   "engines": {
     "node": ">=24.0.0"

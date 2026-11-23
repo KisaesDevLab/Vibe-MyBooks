@@ -4,7 +4,7 @@
 
 A self-hosted, source-available bookkeeping application for solo entrepreneurs, freelancers, and CPA firms. Ships as a single Docker Compose appliance with everything you need to manage your books.
 
-**License:** PolyForm Small Business 1.0.0 | **Author:** [Kisaes LLC](https://kisaes.com)
+**License:** VibeMyFirm Community License 1.0 | **Author:** [Kisaes LLC](https://kisaes.com)
 
 ---
 
@@ -333,22 +333,22 @@ Key settings:
 | `scripts/factory-reset.sh` | Wipe all data and start fresh |
 | `scripts/seed-demo-data.ts` | Seed sample transactions for testing |
 | `scripts/license-audit.sh` | Full license compliance audit (`npm run license:audit`) |
-| `scripts/check-license-headers.sh` | Verify PolyForm headers on source files |
-| `scripts/add-license-header.sh` | Backfill PolyForm headers where missing |
+| `scripts/check-license-headers.sh` | Verify license headers on source files |
+| `scripts/add-license-header.sh` | Add or update license headers on source files |
 | `scripts/generate-sbom.sh` | Emit CycloneDX SBOM + flat license inventory |
 
 ---
 
 ## License Compliance
 
-Vibe MyBooks ships under the PolyForm Small Business License 1.0.0. Every dependency is scanned to ensure no incompatible licenses (GPL-2.0, AGPL, SSPL, proprietary) enter the tree. The policy is enforced on every pull request and on a weekly schedule.
+Vibe MyBooks ships under the VibeMyFirm Community License 1.0. Every dependency is scanned to ensure no incompatible licenses (GPL-2.0, AGPL, SSPL, proprietary) enter the tree. The policy is enforced on every pull request and on a weekly schedule.
 
 **Run the audit locally:**
 
 ```bash
 npm run license:audit          # full report to stdout
 npm run license:audit:json     # also emit scripts/license-audit-result.json
-npm run license:headers        # verify PolyForm headers on source files
+npm run license:headers        # verify license headers on source files
 npm run license:headers:fix    # add headers to any files missing them
 npm run license:sbom           # generate CycloneDX SBOM + license inventory
 ```
@@ -365,12 +365,17 @@ If a transitive dependency pulls in something problematic, pin a different versi
 
 ## License
 
-**PolyForm Small Business License 1.0.0** — see [LICENSE](LICENSE) for full text.
+**VibeMyFirm Community License 1.0** — see [LICENSE.md](LICENSE.md) for the full text and [NOTICE.md](NOTICE.md) for the engine's terms and the Required Notice.
 
-- Free to use and modify for the benefit of **small businesses** — companies with fewer than 100 total employees/contractors and under 1,000,000 USD (2019, inflation-adjusted) revenue in the prior tax year
-- Free for individuals, freelancers, and small firms, including staff-operated client bookkeeping
-- **Distribution is permitted**, provided recipients also receive the license terms and required notices
-- Commercial license required for larger organizations or client-facing portal access — see [COMMERCIAL_LICENSE.md](COMMERCIAL_LICENSE.md)
+> You may use and modify this software for free to keep the books of entities you own, control, or work for. If you are paid to work on someone else's books, you need a Pro License Key. If you want to distribute the software or a modified version, you need a Developer License Key. Pro and Developer keys are perpetual for the major version you bought (for example, every 1.x release); moving to the next major version requires an upgrade key. The accounting engine inside is licensed separately and may only be run as Kisaes ships it.
+>
+> (The licence's plain-language summary, not part of the licence.)
+
+- **Firm use is free.** For Vibe MyBooks the Pro fee for a firm's internal use is $0: the free registration key is the Pro key, and every internal feature is included.
+- **Two optional packs:** Portal (client logins and the client-facing features) and Advisory (Cash Flow Containers, the Tax Estimator, client-branded report packs, advisory dashboards). See [COMMERCIAL_LICENSE.md](COMMERCIAL_LICENSE.md).
+- **Keys are not issued yet.** This version checks no key. Until Kisaes announces registration keys, Kisaes permits Professional Use for a firm's internal work without one; a client-facing portal still needs a commercial licence ([NOTICE.md](NOTICE.md)).
+- **The bundled engine** (`engine/`) has its own licence. Inside the official images Kisaes builds, signs and publishes, it is licensed to you under the Community License, to run unmodified; images you build yourself get no engine rights from that grant.
+- v0.9.241 and earlier were published under the PolyForm Small Business License 1.0.0, and copies of those releases keep those terms. See [docs/LICENSING_FAQ.md](docs/LICENSING_FAQ.md).
 
 For licensing questions: licensing@kisaes.com
 

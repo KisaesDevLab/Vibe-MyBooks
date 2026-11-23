@@ -217,7 +217,7 @@ books, particularly cross-firm (e.g., a reviewing CPA at another firm).
 ## Licensing (15.7)
 
 rrweb 1.1.3 is MIT-licensed (© rrweb contributors) — compatible with the
-PolyForm Small Business License distribution of MyBooks. MIT terms permit
+VibeMyFirm Community License distribution of MyBooks. MIT terms permit
 inclusion in commercial and source-available products; the MIT copyright and
 permission notice ships with the bundled dependency (`node_modules/rrweb`)
 and is noted here as the third-party notice of record. `ws` (MIT) likewise.
