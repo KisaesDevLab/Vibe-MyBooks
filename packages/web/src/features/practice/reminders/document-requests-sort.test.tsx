@@ -1,6 +1,6 @@
 // Copyright 2026 Kisaes LLC
-// Licensed under the PolyForm Small Business License 1.0.0.
-// Free for small businesses; see LICENSE for terms.
+// Licensed under the VibeMyFirm Community License 1.0.
+// See LICENSE.md for terms.
 
 // Document requests grid: sort is server-side (the grid paginates). No sort
 // = the inbox order, so the first request carries no sortBy.

@@ -1,6 +1,6 @@
 // Copyright 2026 Kisaes LLC
-// Licensed under the PolyForm Small Business License 1.0.0.
-// Free for small businesses; see LICENSE for terms.
+// Licensed under the VibeMyFirm Community License 1.0.
+// See LICENSE.md for terms.
 
 // Worker for the `doc-extract` queue: one job per rendered page →
 // local Qwen vision call → validate → persist or flag for review. Worker

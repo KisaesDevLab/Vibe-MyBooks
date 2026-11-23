@@ -1,6 +1,6 @@
 // Copyright 2026 Kisaes LLC
-// Licensed under the PolyForm Small Business License 1.0.0.
-// Free for small businesses; see LICENSE for terms.
+// Licensed under the VibeMyFirm Community License 1.0.
+// See LICENSE.md for terms.
 
 // Shared render helper for component/page tests. Every page lives under a
 // Router + QueryClientProvider at the app root, so tests that render a page

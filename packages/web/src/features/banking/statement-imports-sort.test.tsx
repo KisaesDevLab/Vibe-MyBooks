@@ -1,6 +1,6 @@
 // Copyright 2026 Kisaes LLC
-// Licensed under the PolyForm Small Business License 1.0.0.
-// Free for small businesses; see LICENSE for terms.
+// Licensed under the VibeMyFirm Community License 1.0.
+// See LICENSE.md for terms.
 
 // Statement Processing: sort and the Status filter are server-side now (the
 // filter used to narrow only the fetched page); the select and the header

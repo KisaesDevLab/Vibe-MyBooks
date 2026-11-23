@@ -1,6 +1,6 @@
 // Copyright 2026 Kisaes LLC
-// Licensed under the PolyForm Small Business License 1.0.0.
-// Free for small businesses; see LICENSE for terms.
+// Licensed under the VibeMyFirm Community License 1.0.
+// See LICENSE.md for terms.
 
 // Tax Estimator entity tax setup hooks (MODULE.md D3/D8). Path params name the
 // books; the server re-checks them against the firm scope on every call.

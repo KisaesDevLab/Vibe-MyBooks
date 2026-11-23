@@ -1,6 +1,6 @@
 // Copyright 2026 Kisaes LLC
-// Licensed under the PolyForm Small Business License 1.0.0.
-// Free for small businesses; see LICENSE for terms.
+// Licensed under the VibeMyFirm Community License 1.0.
+// See LICENSE.md for terms.
 
 // Company dashboard — Tax Estimator cards (OPEN-QUESTIONS.md Q52): "Next estimated payment",
 // "Projected tax for the year" and "Paid vs required" per taxpayer linked to this company.

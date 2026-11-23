@@ -1,6 +1,6 @@
 // Copyright 2026 Kisaes LLC
-// Licensed under the PolyForm Small Business License 1.0.0.
-// Free for small businesses; see LICENSE for terms.
+// Licensed under the VibeMyFirm Community License 1.0.
+// See LICENSE.md for terms.
 //
 // Enter Bill, edit mode (PR #173 review L1, L2, L6): Save sends back what
 // the form has no columns for (item, quantity, cost, customer, billable),

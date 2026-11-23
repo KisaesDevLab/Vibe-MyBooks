@@ -1,6 +1,6 @@
 // Copyright 2026 Kisaes LLC
-// Licensed under the PolyForm Small Business License 1.0.0.
-// Free for small businesses; see LICENSE for terms.
+// Licensed under the VibeMyFirm Community License 1.0.
+// See LICENSE.md for terms.
 
 // D17 taxpayer visibility: the "Who can see this taxpayer" card, the firm switch in the
 // firm settings dialog, and the list's lock icon. The server enforces the rules; these

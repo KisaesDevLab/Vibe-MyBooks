@@ -1,23 +1,28 @@
 #!/bin/bash
 # Copyright 2026 Kisaes LLC
-# Licensed under the PolyForm Small Business License 1.0.0.
-# Free for small businesses; see LICENSE for terms.
+# Licensed under the VibeMyFirm Community License 1.0.
+# See LICENSE.md for terms.
 #
 # scripts/add-license-header.sh
-# Adds the PolyForm Small Business license header to source files that are missing it.
+# Adds the VibeMyFirm Community License header to source files that are
+# missing it, and rewrites the old PolyForm Small Business header in place.
 
-HEADER_PATTERN="Licensed under the PolyForm Small Business License"
+HEADER_PATTERN="Licensed under the VibeMyFirm Community License"
+# Files written before the licence change (v0.9.241 and earlier) carry the
+# PolyForm Small Business header. Those are rewritten in place, not given a
+# second header, so a branch cut before the change converts cleanly.
+OLD_HEADER_PATTERN="Licensed under the PolyForm Small Business License"
 HEADER_SLASH='// Copyright 2026 Kisaes LLC
-// Licensed under the PolyForm Small Business License 1.0.0.
-// Free for small businesses; see LICENSE for terms.
+// Licensed under the VibeMyFirm Community License 1.0.
+// See LICENSE.md for terms.
 '
 HEADER_DASH='-- Copyright 2026 Kisaes LLC
--- Licensed under the PolyForm Small Business License 1.0.0.
--- Free for small businesses; see LICENSE for terms.
+-- Licensed under the VibeMyFirm Community License 1.0.
+-- See LICENSE.md for terms.
 '
 HEADER_HASH='# Copyright 2026 Kisaes LLC
-# Licensed under the PolyForm Small Business License 1.0.0.
-# Free for small businesses; see LICENSE for terms.
+# Licensed under the VibeMyFirm Community License 1.0.
+# See LICENSE.md for terms.
 '
 # ext:comment-style pairs
 declare -A EXT_STYLE=(
@@ -52,7 +57,11 @@ for ext in "${!EXT_STYLE[@]}"; do
   for root in "${SCAN_ROOTS[@]}"; do
     [[ -d "$root" ]] || continue
     while IFS= read -r file; do
-      if ! head -5 "$file" | grep -q "$HEADER_PATTERN"; then
+      if head -6 "$file" | grep -q "$OLD_HEADER_PATTERN"; then
+        perl -i -pe 'if ($. <= 6) { s/Licensed under the PolyForm Small Business License 1\.0\.0\./Licensed under the VibeMyFirm Community License 1.0./; s/Free for small businesses; see LICENSE for terms\./See LICENSE.md for terms./ } close ARGV if eof' "$file"
+        echo "Rewrote header: $file"
+        ADDED=$((ADDED + 1))
+      elif ! head -5 "$file" | grep -q "$HEADER_PATTERN"; then
         if [[ "$style" == "hash" ]] && head -1 "$file" | grep -q "^#!"; then
           # Preserve shebang; insert header after line 1
           shebang=$(head -1 "$file")
@@ -72,5 +81,5 @@ if [ $ADDED -eq 0 ]; then
   echo "All source files already have license headers."
 else
   echo ""
-  echo "Added headers to $ADDED file(s)."
+  echo "Added or rewrote headers in $ADDED file(s)."
 fi

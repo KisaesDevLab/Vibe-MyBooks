@@ -1,13 +1,13 @@
 #!/bin/bash
 # Copyright 2026 Kisaes LLC
-# Licensed under the PolyForm Small Business License 1.0.0.
-# Free for small businesses; see LICENSE for terms.
+# Licensed under the VibeMyFirm Community License 1.0.
+# See LICENSE.md for terms.
 # scripts/check-license-headers.sh [file1 file2 ...]
-# Fails if any source file is missing the PolyForm Small Business license header.
+# Fails if any source file is missing the VibeMyFirm Community License header.
 # Without arguments: scans every source file under packages/ (full audit mode).
 # With arguments: scans only the supplied files (lint-staged / CI diff mode).
 
-HEADER_PATTERN="Licensed under the PolyForm Small Business License"
+HEADER_PATTERN="Licensed under the VibeMyFirm Community License"
 EXTENSIONS=("ts" "tsx" "js" "jsx" "mjs" "cjs" "sql" "sh" "py")
 EXCLUDE_DIRS=("node_modules" ".git" "dist" "build" ".next" "coverage" ".vite")
 MISSING=0
@@ -60,7 +60,7 @@ fi
 
 if [ $MISSING -gt 0 ]; then
   echo ""
-  echo "ERROR: $MISSING file(s) missing PolyForm license header."
+  echo "ERROR: $MISSING file(s) missing the license header."
   echo "Run: npm run license:headers:fix"
   exit 1
 fi

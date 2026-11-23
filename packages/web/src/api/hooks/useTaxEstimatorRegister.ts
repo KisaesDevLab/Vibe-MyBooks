@@ -1,6 +1,6 @@
 // Copyright 2026 Kisaes LLC
-// Licensed under the PolyForm Small Business License 1.0.0.
-// Free for small businesses; see LICENSE for terms.
+// Licensed under the VibeMyFirm Community License 1.0.
+// See LICENSE.md for terms.
 
 // Tax Estimator register surface (R7-07 #2): the per-transaction non-recurring flag on
 // the transaction detail and the register badge. The server reads the ACTIVE tenant and
