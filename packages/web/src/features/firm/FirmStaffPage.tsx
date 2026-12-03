@@ -22,6 +22,13 @@ import {
 import { FirmTabs } from './FirmTabs';
 import { FirmMemberCapabilitiesDrawer } from './FirmMemberCapabilitiesDrawer';
 
+// People-facing names for the firm roles; the codes stay firm_admin / firm_staff / firm_readonly.
+const FIRM_ROLE_OPTIONS: ReadonlyArray<{ value: FirmRole; label: string; help: string }> = [
+  { value: 'firm_admin', label: 'Firm admin', help: 'full firm authority; sees every client the firm manages' },
+  { value: 'firm_staff', label: 'Staff', help: 'works assigned clients; writes firm rules' },
+  { value: 'firm_readonly', label: 'Read-only', help: 'sees firm rules only' },
+];
+
 // 3-tier rules plan, Phase 1 — firm staff management. firm_admin
 // invites by email or userId, edits role, soft-removes membership.
 // Loose `userId` reference (no FK to users) means an invitee must
@@ -76,7 +83,7 @@ export function FirmStaffPage() {
       ) : forbidden || (isReadonlyMember && !data) ? (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
           Read-only firm members can&apos;t view the staff roster. Ask a firm admin for the
-          firm_staff role if you need it.
+          Staff role if you need it.
         </div>
       ) : (
         <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white">
@@ -104,6 +111,7 @@ export function FirmStaffPage() {
                   <td className="px-3 py-2 text-gray-600">{u.displayName ?? '—'}</td>
                   <td className="px-3 py-2">
                     <select
+                      aria-label={`Firm role for ${u.email}`}
                       value={u.firmRole}
                       onChange={(e) =>
                         update.mutate({
@@ -113,9 +121,7 @@ export function FirmStaffPage() {
                       }
                       className="rounded-md border border-gray-300 bg-white px-2 py-1 text-xs"
                     >
-                      <option value="firm_admin">firm_admin</option>
-                      <option value="firm_staff">firm_staff</option>
-                      <option value="firm_readonly">firm_readonly</option>
+                      {FIRM_ROLE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                     </select>
                   </td>
                   <td className="px-3 py-2">
@@ -357,7 +363,7 @@ function InviteStaffDialog({
       >
         <h2 className="text-lg font-semibold text-gray-900">Invite staff</h2>
         <p className="text-xs text-gray-500">
-          The invitee must already have a kis-books account.
+          The invitee must already have a Vibe MyBooks account.
         </p>
         <label className="flex flex-col gap-1">
           <span className="text-xs font-medium text-gray-700">Email</span>
@@ -376,9 +382,7 @@ function InviteStaffDialog({
             onChange={(e) => setFirmRole(e.target.value as FirmRole)}
             className="rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm"
           >
-            <option value="firm_admin">firm_admin — full firm authority</option>
-            <option value="firm_staff">firm_staff — author tenant_firm rules</option>
-            <option value="firm_readonly">firm_readonly — observe firm rules</option>
+            {FIRM_ROLE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label} — {o.help}</option>)}
           </select>
         </label>
         {error && <p className="text-xs text-rose-700">{error}</p>}
