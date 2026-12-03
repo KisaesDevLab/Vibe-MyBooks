@@ -7,6 +7,7 @@ import { ArrowUp, AlertTriangle, X } from 'lucide-react';
 import type { ConditionalRule, RuleScope } from '@kis-books/shared';
 import { Button } from '../../../components/ui/Button';
 import { usePromoteConditionalRule } from '../../../api/hooks/useConditionalRules';
+import { useAccounts } from '../../../api/hooks/useAccounts';
 import { TierBadge } from './TierBadge';
 
 interface Props {
@@ -21,6 +22,22 @@ const NEXT_TIER: Record<RuleScope, RuleScope | null> = {
   global_firm: null,
 };
 
+/** Every account a rule's actions point at (set_account, splits, if/then/else branches). */
+export function ruleTargetAccountIds(actions: unknown): string[] {
+  const ids = new Set<string>();
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) { v.forEach(walk); return; }
+    if (v && typeof v === 'object') {
+      for (const [k, x] of Object.entries(v)) {
+        if (k === 'accountId' && typeof x === 'string' && x) ids.add(x);
+        else walk(x);
+      }
+    }
+  };
+  walk(actions);
+  return [...ids];
+}
+
 // 3-tier rules plan, Phase 5 — Promote modal. Walks the user
 // through the tier change. The tenant_firm → global_firm step
 // surfaces a warning about action-target portability (UUIDs
@@ -32,10 +49,15 @@ export function PromoteRuleModal({ rule, onClose, onSuccess }: Props) {
   const [confirmActionShapes, setConfirmActionShapes] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const promote = usePromoteConditionalRule();
+  const isPromoteToGlobal = next === 'global_firm';
+  const accounts = useAccounts({ limit: 500, offset: 0 });
 
   if (!next) return null;
 
-  const isPromoteToGlobal = next === 'global_firm';
+  // Accounts this rule sets that have no standard tag: other clients cannot match them.
+  const targets = ruleTargetAccountIds(rule.actions);
+  const byId = new Map((accounts.data?.data ?? []).map((a) => [a.id, a]));
+  const untagged = targets.map((id) => byId.get(id)).filter((a) => a && !a.systemTag).map((a) => a!.name);
 
   const handlePromote = async () => {
     setError(null);
@@ -87,12 +109,18 @@ export function PromoteRuleModal({ rule, onClose, onSuccess }: Props) {
               <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
               <div className="text-xs text-amber-800 flex flex-col gap-2">
                 <p>
-                  Global rules apply across every tenant your firm manages. Action targets
-                  reference tenant-specific accounts; the engine rebinds them via the{' '}
-                  <code className="font-mono">system_tag</code> on each tenant&apos;s
-                  Chart of Accounts. Any account without a system tag will be silently
-                  skipped on tenants that lack the matching tag.
+                  Global rules apply to every client your firm manages. Each client has its own
+                  chart of accounts, so an account the rule sets is matched at another client by
+                  its standard account tag. Where a client has no account with that tag, the
+                  action is skipped there.
                 </p>
+                {untagged.length > 0 && (
+                  <p className="font-medium" data-testid="untagged-targets">
+                    {untagged.join(', ')} {untagged.length === 1 ? 'has' : 'have'} no standard tag, so at
+                    your other clients this rule will not set {untagged.length === 1 ? 'it' : 'them'}.
+                    It still works here.
+                  </p>
+                )}
                 <label className="flex items-start gap-2">
                   <input
                     type="checkbox"
@@ -101,8 +129,8 @@ export function PromoteRuleModal({ rule, onClose, onSuccess }: Props) {
                     className="mt-0.5"
                   />
                   <span>
-                    I understand action targets must have a matching system_tag in each
-                    managed tenant.
+                    I understand an account is set at another client only where it has an
+                    account with the same standard tag.
                   </span>
                 </label>
               </div>
