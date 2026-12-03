@@ -22,13 +22,16 @@ interface MoneyInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 't
  * Dollar amount field with a built-in calculator: "145.15-50" + Enter
  * (or Tab / leaving the field) becomes 95.15. onChange only ever receives
  * a plain number string (or ''), exactly like the old number input.
+ * An amount typed with more than 2 decimal places is rounded to cents when
+ * the field is left; a loaded value the user does not edit is left as it is.
  */
 export const MoneyInput = forwardRef<HTMLInputElement, MoneyInputProps>(
   ({ label, error, value, onChange, className, id, allowNegative, min, max, onBlur, onFocus, onKeyDown, title, ...props }, ref) => {
     const inputId = id || label?.toLowerCase().replace(/\s+/g, '-');
     const calc = useCalcInput({
       value, onChange, forwardedRef: ref, onBlur, onFocus, onKeyDown,
-      decimals: 2, padDecimals: true, allowNegative: allowNegative ?? false,
+      // Whole cents: a typed "10.005" becomes "10.01" on leaving the field.
+      decimals: 2, padDecimals: true, roundPlain: true, allowNegative: allowNegative ?? false,
       min: min ?? (allowNegative ? undefined : 0), max,
       negativeMessage: "Amount can't be negative here",
     });

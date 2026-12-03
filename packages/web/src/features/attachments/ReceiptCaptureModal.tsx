@@ -7,6 +7,8 @@ import { todayLocalISO } from '../../utils/date';
 import { useState, type ChangeEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAiOcrReceipt } from '../../api/hooks/useAi';
+import { apiClient } from '../../api/client';
+import { exactToCents } from '../../utils/money';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { MoneyInput } from '../../components/forms/MoneyInput';
@@ -90,23 +92,20 @@ export function ReceiptCaptureModal({ onClose }: ReceiptCaptureModalProps) {
   const createExpenseMutation = useMutation({
     mutationFn: async () => {
       if (!ocrResult || !expenseAccountId || !payFromAccountId) return;
-      const res = await fetch(`${import.meta.env.BASE_URL}api/v1/transactions`, {
+      // apiClient: the session refresh, the company header and the engine's
+      // own refusal message (a raw fetch showed "Failed to create expense").
+      return apiClient('/transactions', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${localStorage.getItem('accessToken')}`,
-        },
         body: JSON.stringify({
           txnType: 'expense',
           txnDate: ocrResult.date,
           payFromAccountId,
           expenseAccountId,
-          amount: ocrResult.total,
+          // Whole cents: a scanned total can carry more places.
+          amount: exactToCents(String(ocrResult.total)) ?? ocrResult.total,
           memo: ocrResult.vendor ? `Receipt: ${ocrResult.vendor}` : 'Receipt expense',
         }),
       });
-      if (!res.ok) throw new Error('Failed to create expense');
-      return res.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['transactions'] });
@@ -214,7 +213,12 @@ export function ReceiptCaptureModal({ onClose }: ReceiptCaptureModalProps) {
         </div>
 
         {ocrResult && !ocrProcessing && (
-          <div className="flex justify-end gap-3 px-6 py-4 border-t">
+          <div className="flex items-center justify-end gap-3 px-6 py-4 border-t">
+            {createExpenseMutation.isError && (
+              <p role="alert" className="mr-auto text-sm text-red-600">
+                {createExpenseMutation.error instanceof Error ? createExpenseMutation.error.message : 'The expense could not be created.'}
+              </p>
+            )}
             <Button variant="secondary" onClick={onClose}>Cancel</Button>
             <Button onClick={() => createExpenseMutation.mutate()}
               disabled={!ocrResult.total || !expenseAccountId || !payFromAccountId}

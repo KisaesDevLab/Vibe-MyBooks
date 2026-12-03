@@ -679,6 +679,7 @@ export function BatchEntryPage() {
                             aria-label={`Row ${rowIdx + 1} ${col.label}`}
                             decimals={2}
                             padDecimals
+                            roundPlain
                             allowNegative
                             inputMode="decimal"
                             value={row[col.key] || ''}
