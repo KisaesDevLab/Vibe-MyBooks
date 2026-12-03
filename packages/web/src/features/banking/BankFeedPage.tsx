@@ -1286,7 +1286,8 @@ function MatchCandidatesModal({ feedItemId, onClose, onMatch, isPending, error }
     if (type === 'expense') return 'Check / Expense';
     if (type === 'deposit') return 'Deposit';
     if (type === 'transfer') return 'Transfer';
-    return type;
+    // Any other type in words: journal_entry -> Journal Entry.
+    return type.split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
   };
 
   return (

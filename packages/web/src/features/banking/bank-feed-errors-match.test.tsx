@@ -230,6 +230,9 @@ describe('BankFeedPage — Match picks a journal line', () => {
     const modal = openModal();
     expect(within(modal).getByText('Net pay')).toBeTruthy();
     expect(within(modal).getByText('Payroll taxes')).toBeTruthy();
+    // The type reads in words, not the raw journal_entry.
+    expect(within(modal).getAllByText('Journal Entry')).toHaveLength(2);
+    expect(within(modal).queryByText('journal_entry')).toBeNull();
     // No duplicate-key warning from rows that share the entry id.
     expect(consoleError.mock.calls.some((c) => String(c[0]).includes('same key'))).toBe(false);
     const buttons = within(modal).getAllByRole('button', { name: /^match$/i });
