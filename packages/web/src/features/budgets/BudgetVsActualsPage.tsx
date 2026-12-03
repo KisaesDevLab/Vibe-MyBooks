@@ -354,7 +354,7 @@ export function BudgetVsActualsPage() {
                     {row.cells.map((cell) => {
                       const hasData = cell.budget !== 0 || cell.actual !== 0;
                       return (
-                        <td key={cell.periodIndex} className="px-2 py-2 text-right font-mono text-xs">
+                        <td key={cell.periodIndex} className="px-2 py-2 text-right font-mono text-xs whitespace-nowrap">
                           {hasData ? (
                             <button
                               type="button"
@@ -363,7 +363,7 @@ export function BudgetVsActualsPage() {
                               title={`Budget: ${money(cell.budget)} · Actual: ${money(cell.actual)} · Variance: ${money(cell.variance)}`}
                             >
                               <span className={cell.budget !== 0 && cell.variance < 0 ? 'text-red-700' : ''}>{money(cell.actual)}</span>
-                              {cell.budget !== 0 && <span className="block text-[11px] text-gray-400">of {money(cell.budget)}</span>}
+                              {cell.budget !== 0 && <span className="block whitespace-nowrap text-[11px] text-gray-400">of {money(cell.budget)}</span>}
                             </button>
                           ) : (
                             <span className="text-gray-300">—</span>
@@ -378,9 +378,9 @@ export function BudgetVsActualsPage() {
                   <tr className={strong ? 'font-semibold bg-gray-100 border-t-2 border-gray-300' : 'font-medium bg-gray-50'}>
                     <td className={`px-3 py-2 sticky left-0 z-10 ${strong ? 'bg-gray-100' : 'bg-gray-50'}`}>{label}</td>
                     {t.perPeriod.map((c, i) => (
-                      <td key={i} className="px-2 py-2 text-right font-mono text-xs">
+                      <td key={i} className="px-2 py-2 text-right font-mono text-xs whitespace-nowrap">
                         {money(c.actual)}
-                        {c.budget !== 0 && <span className="block text-[11px] font-normal text-gray-400">of {money(c.budget)}</span>}
+                        {c.budget !== 0 && <span className="block whitespace-nowrap text-[11px] font-normal text-gray-400">of {money(c.budget)}</span>}
                       </td>
                     ))}
                     <TotalCells total={t.total} />
