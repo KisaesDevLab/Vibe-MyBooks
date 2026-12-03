@@ -10,8 +10,9 @@ A local integration build, not pushed:
 - **Engine**: engine `main` 9f049120 with all seven engine PRs merged
   (#100, #19, #17, #20, #21, #134, #135). They merge without conflicts and
   the regenerated `openapi.json` matches the merged one.
-- **MyBooks**: `release/engine-compat` (6833dfa1) with all ten web PRs merged
-  (#242, #241, #244, #245, #246, #257, #258, #259, #260, #261),
+- **MyBooks**: `release/engine-compat` (6833dfa1) with nine web PRs merged
+  (#242, #241, #244, #245, #246, #257, #258, #259, #260; #261 came later and
+  was verified on its own, see below),
   with the `engine` submodule pointed at the combined engine above and the
   lockfile regenerated with npm 11.19.1 (`uuid` present).
 
@@ -30,6 +31,7 @@ A local integration build, not pushed:
 | Upgrade rehearsal: database created by the released **v0.9.244** API image, then the new image | pass: migrations 292 -> 301 applied at boot |
 | After the upgrade: the v0.9.244 owner signs in; an old entry reads back; trial balance renders | pass |
 | After the upgrade: an entry v0.9.244 posted at 10.005 saves with amounts unchanged, refuses a different sub-cent amount, and duplicates | pass |
+| Staff in server mode (#134), on the upgraded stack: a bookkeeper undoes a reconciliation and changes the closing date with the password; a read-only user gets 403 on both; a bookkeeper cannot replace the closing password | pass (10 checks) |
 | `/health` with the worker running | `ok`, worker heartbeat counted (degraded until the worker's first heartbeat, as designed) |
 
 ### Scripted smoke on the upgraded stack (25 checks, all pass)
@@ -48,8 +50,8 @@ A local integration build, not pushed:
 - **Playwright (`e2e/`)** was not run locally. In CI the e2e job was failing on
   every PR because `ubuntu-latest` moved to 26.04 with no Chromium build for
   this Playwright release; #261 pins the runner to 24.04.
-- **Staff (non-owner) access** after #134 is covered by the engine tests, not by
-  the smoke script (it signs in as the owner only).
+- **Staff import commit** after #134 is covered by the engine tests only (the
+  staff checks above cover reconciliation Undo and the closing date).
 - **Web screens in a browser**: the prompts, notices and report columns are
   covered by component tests; nobody has clicked through them against the stack.
 - **Rule split notice, match by journal line, percentage-split migration, import
