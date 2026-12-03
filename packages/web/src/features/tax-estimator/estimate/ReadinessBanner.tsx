@@ -12,12 +12,14 @@ interface Props {
   estimate: EstimateResultDTO;
   readiness: EstimateReadinessDTO | undefined;
   readinessError?: boolean;
+  /** The taxpayer's resident state, to flag a scenario that has no state rows saved. */
+  residentState?: string | null;
 }
 
 interface Item { key: string; text: React.ReactNode }
 
 /** Readiness banner: every item says what is wrong and links to where it is fixed (UI-SPEC 01). */
-export function ReadinessBanner({ taxpayerId, taxYear, estimate, readiness, readinessError }: Props) {
+export function ReadinessBanner({ taxpayerId, taxYear, estimate, readiness, readinessError, residentState }: Props) {
   const items: Item[] = [];
   // Warning codes already listed for a company, so the estimate's copy of the same warning is not listed again.
   const shown = new Set<string>();
@@ -64,6 +66,11 @@ export function ReadinessBanner({ taxpayerId, taxYear, estimate, readiness, read
       if (companyId && shown.has(`${companyId}|${w.code}`)) continue;
       items.push({ key: `w:${w.code}:${companyId}:${items.length}`, text: <>{presentWarningMessage(w)} {w.code === 'TE_PARAMS_FALLBACK_YEAR' ? 'Values are provisional.' : null}{/PRIOR_YEAR/.test(w.code) && <> <Link className="underline" to={`/tax-estimator/taxpayers/${taxpayerId}/annual-settings?year=${taxYear}`}>Open annual settings</Link></>}</> });
     }
+  }
+  // The resident state on the taxpayer is only a default for the scenario's state rows; until they
+  // are saved the estimate has no state section at all.
+  if (residentState && estimate.state === null) {
+    items.push({ key: 'nostate', text: <>No state is saved for this scenario, so no {residentState} tax is included. <Link className="underline" to={`/tax-estimator/taxpayers/${taxpayerId}/annual-settings?year=${taxYear}`}>Open annual settings</Link> and click Save states.</> });
   }
   if (readinessError) items.push({ key: 'rerr', text: <>Books readiness could not be loaded.</> });
 

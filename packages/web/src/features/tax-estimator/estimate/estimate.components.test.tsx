@@ -348,6 +348,12 @@ describe('ReadinessBanner', () => {
     expect(banner.textContent!.split('Entity tax type taken').length - 1).toBe(1);
     expect(banner).not.toHaveTextContent('no TB tax-code assignment');
   });
+  it('flags a resident state with no state rows saved (no state tax in the estimate)', () => {
+    wrap(<ReadinessBanner taxpayerId="tp1" taxYear={2026} residentState="OH" estimate={makeEstimate({ rulesUsed: [], state: null })} readiness={{ ...readiness, entities: [] } as never} />);
+    const banner = screen.getByRole('status', { name: 'Books readiness' });
+    expect(banner).toHaveTextContent('No state is saved for this scenario, so no OH tax is included.');
+    expect(within(banner).getByRole('link', { name: 'Open annual settings' })).toHaveAttribute('href', '/tax-estimator/taxpayers/tp1/annual-settings?year=2026');
+  });
   it('shows the all-clear state', () => {
     wrap(<ReadinessBanner taxpayerId="tp1" taxYear={2026} estimate={makeEstimate({ rulesUsed: [] })} readiness={{ ...readiness, entities: [] } as never} />);
     expect(screen.getByText('Books readiness: no issues found.')).toBeInTheDocument();

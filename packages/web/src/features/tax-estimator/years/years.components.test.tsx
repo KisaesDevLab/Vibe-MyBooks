@@ -259,6 +259,14 @@ describe('StateRowsEditor', () => {
     expect(validateDrafts([{ ...mo, ratePct: '25' }])).toMatch(/between 0 and 20/);
   });
 
+  it('says a pre-filled resident row is not saved yet, and not once rows are saved', () => {
+    const { unmount } = render(<StateRowsEditor rows={[]} canWrite defaultResidentState="OH" onSave={() => {}} />);
+    expect(screen.getByRole('note')).toHaveTextContent('Not saved yet: the estimate includes no state tax until you click Save states.');
+    unmount();
+    render(<StateRowsEditor rows={[row()]} canWrite onSave={() => {}} />);
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
   it('shows the effective-rate label on sourced × rate nonresident rows, saves rate as a decimal and blocks an invalid set', () => {
     const onSave = vi.fn();
     render(<StateRowsEditor rows={[row(), row({ id: 'r2', residency: 'nonresident', state: 'AR', effectiveRate: 0.039, nonresidentMode: 'sourced_rate' })]} canWrite onSave={onSave} />);
