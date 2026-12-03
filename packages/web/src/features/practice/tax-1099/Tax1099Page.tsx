@@ -165,6 +165,9 @@ export function Tax1099Page() {
   const [requestVendor, setRequestVendor] = useState<VendorRow | null>(null);
   const [editVendor, setEditVendor] = useState<VendorRow | null>(null);
   const [correctingFiling, setCorrectingFiling] = useState<Filing | null>(null);
+  // Expense accounts mapped to any 1099 box (null until the panel loads).
+  // Only mapped accounts count as 1099 payments, so with none every total is $0.
+  const [mappedCount, setMappedCount] = useState<number | null>(null);
 
   const reload = useCallback(async () => {
     setSummary(null);
@@ -419,6 +422,14 @@ export function Tax1099Page() {
             <Tile label="Excluded" value={String(summary.excludedCount)} />
           </div>
 
+          {mappedCount === 0 && (
+            <div role="note" className="mb-4 p-3 border border-blue-200 bg-blue-50 rounded-md text-sm text-blue-900">
+              No expense accounts are mapped to a 1099 box yet, so no payments count toward 1099
+              totals. Tick the accounts you pay contractors from under{' '}
+              <a href="#account-mapping" className="underline font-medium">1099 account mapping</a> below.
+            </div>
+          )}
+
           {summary.w9sMissing > 0 && (
             <div className="mb-4 p-3 border border-amber-200 bg-amber-50 rounded-md text-sm text-amber-900">
               {summary.w9sMissing} 1099-eligible vendor{summary.w9sMissing === 1 ? '' : 's'} missing
@@ -581,7 +592,7 @@ export function Tax1099Page() {
         )}
       </div>
 
-      <AccountMappingPanel />
+      <AccountMappingPanel onMappedCount={setMappedCount} onSaved={reload} />
 
       <Tax1099EfilePanel taxYear={taxYear} formType="1099-NEC" />
       <FilingsHistory filings={filings} onCorrect={setCorrectingFiling} />
@@ -1837,7 +1848,11 @@ interface MappingsView {
   unmapped: MappingAccount[];
 }
 
-function AccountMappingPanel() {
+function AccountMappingPanel({ onMappedCount, onSaved }: {
+  onMappedCount: (n: number) => void;
+  /** Mappings decide which payments count: the page reloads its totals. */
+  onSaved: () => void;
+}) {
   const [view, setView] = useState<MappingsView | null>(null);
   const [selectedBox, setSelectedBox] = useState<string>(FORM_BOX_OPTIONS[0]!.value);
   const [checked, setChecked] = useState<Set<string>>(new Set());
@@ -1850,10 +1865,11 @@ function AccountMappingPanel() {
     try {
       const v = await api<MappingsView>('/practice/1099/account-mappings');
       setView(v);
+      onMappedCount(v.mappings.reduce((n, g) => n + g.accounts.length, 0));
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Failed to load mappings.');
     }
-  }, []);
+  }, [onMappedCount]);
 
   useEffect(() => {
     reload();
@@ -1922,6 +1938,7 @@ function AccountMappingPanel() {
       });
       await reload();
       setInfo('Mapping saved.');
+      onSaved();
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Failed to save mapping.');
     } finally {
@@ -1930,7 +1947,7 @@ function AccountMappingPanel() {
   };
 
   return (
-    <div className="mt-8 border border-gray-200 rounded-lg p-4">
+    <div id="account-mapping" className="mt-8 border border-gray-200 rounded-lg p-4 scroll-mt-4">
       <div className="flex items-start justify-between gap-3 flex-wrap mb-3">
         <div>
           <h2 className="text-lg font-semibold text-gray-900">1099 account mapping</h2>
@@ -1975,7 +1992,8 @@ function AccountMappingPanel() {
                 const isChecked = checked.has(a.id);
                 const elsewhere = currentBox && currentBox !== selectedBox;
                 return (
-                  <li key={a.id} className="flex items-center gap-3 px-3 py-2 text-sm">
+                  <li key={a.id}>
+                    <label className="flex items-center gap-3 px-3 py-2 text-sm cursor-pointer">
                     <input
                       type="checkbox"
                       checked={isChecked}
@@ -1996,6 +2014,7 @@ function AccountMappingPanel() {
                         will move from {FORM_BOX_LABEL[currentBox] ?? currentBox}
                       </span>
                     )}
+                    </label>
                   </li>
                 );
               })}
