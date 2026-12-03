@@ -3,7 +3,7 @@
 // Free for small businesses; see LICENSE for terms.
 
 import { describe, expect, it } from 'vitest';
-import { displayBalance, subCentPart, wholeCentsDown } from './subCentBalance';
+import { displayBalance, displayBalanceMoney, subCentPart, wholeCentsDown } from './subCentBalance';
 
 describe('sub-cent bill balances', () => {
   it('cuts down to whole cents, never up', () => {
@@ -26,5 +26,7 @@ describe('sub-cent bill balances', () => {
     expect(displayBalance('100.0050')).toBe('100.005');
     expect(displayBalance('100.1000')).toBe('100.10');
     expect(displayBalance('0.0000')).toBe('0.00');
+    expect(displayBalanceMoney('1450.0000')).toBe('$1,450.00');
+    expect(displayBalanceMoney('1450.0050')).toBe('$1,450.005');
   });
 });

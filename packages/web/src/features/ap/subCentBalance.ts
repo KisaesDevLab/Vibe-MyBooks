@@ -2,6 +2,8 @@
 // Licensed under the PolyForm Small Business License 1.0.0.
 // Free for small businesses; see LICENSE for terms.
 
+import { formatMoneyWith } from '../../utils/money';
+
 // Balances saved before the engine's whole-cent rule can carry a fraction of
 // a cent (a bill of 100.005). Payments must be whole cents, so Pay Bills
 // offers the whole-cent part (rounding up would pay more than is owed and be
@@ -36,4 +38,14 @@ export function displayBalance(text: string): string {
   const m = DECIMAL.exec(text.trim())!;
   const frac = (m[3] ?? '').replace(/0+$/, '');
   return `${m[1]}${m[2]!.replace(/^0+(?=\d)/, '')}.${frac}`;
+}
+
+/**
+ * The stored balance as money text: '$1,450.00', or every place when it
+ * has a fraction of a cent ('$1,450.005'), so nothing is hidden.
+ */
+export function displayBalanceMoney(text: string): string {
+  const shown = displayBalance(text);
+  const places = shown.split('.')[1]?.length ?? 2;
+  return formatMoneyWith(shown, { decimals: Math.max(2, places) });
 }

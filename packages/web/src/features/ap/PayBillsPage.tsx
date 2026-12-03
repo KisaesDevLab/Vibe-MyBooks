@@ -17,7 +17,7 @@ import { MoneyInput } from '../../components/forms/MoneyInput';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { useToast } from '../../components/ui/Toaster';
 import { CHECK_MEMO_PRINT_LIMIT, type BillPaymentMethod } from '@kis-books/shared';
-import { displayBalance, subCentPart, wholeCentsDown } from './subCentBalance';
+import { displayBalanceMoney, subCentPart, wholeCentsDown } from './subCentBalance';
 
 interface BillSelection {
   selected: boolean;
@@ -384,7 +384,7 @@ export function PayBillsPage() {
                       {b.dueDate || '—'}
                       {overdue ? ` (${b.daysOverdue}d)` : ''}
                     </td>
-                    <td className="py-2 px-2 text-sm text-right font-mono">${displayBalance(b.balanceDue || '0')}</td>
+                    <td className="py-2 px-2 text-sm text-right font-mono">{displayBalanceMoney(b.balanceDue || '0')}</td>
                     <td className="py-2 px-2">
                       {sel?.selected ? (
                         <>
@@ -463,7 +463,7 @@ export function PayBillsPage() {
                     <td className="py-2 px-2 text-sm font-mono">{c.txnNumber}</td>
                     <td className="py-2 px-2 text-sm">{c.txnDate}</td>
                     <td className="py-2 px-2 text-sm text-right font-mono">
-                      ${displayBalance(c.balanceDue || '0')}
+                      {displayBalanceMoney(c.balanceDue || '0')}
                     </td>
                     <td className="py-2 px-2">
                       {sel?.selected ? (
@@ -522,7 +522,7 @@ export function PayBillsPage() {
 
       <div className="flex gap-3">
         <Button type="button" onClick={handlePay} disabled={!canSubmit} loading={payBills.isPending}>
-          {netPayment === 0 ? 'Apply Credits' : 'Pay Selected'}
+          {totalBills > 0 && netPayment === 0 ? 'Apply Credits' : 'Pay Selected'}
         </Button>
         <Button type="button" variant="secondary" onClick={() => navigate('/bills')}>Cancel</Button>
       </div>
