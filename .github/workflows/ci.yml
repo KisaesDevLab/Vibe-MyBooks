@@ -85,7 +85,9 @@ jobs:
   # `continue-on-error: true` remains until a few consecutive clean
   # runs prove stability; flipping it to false is a follow-up PR.
   e2e:
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04, which this Playwright release
+    # has no Chromium build for. Move it when @playwright/test supports it.
+    runs-on: ubuntu-24.04
     needs: typecheck
     continue-on-error: true
     # Bounds the job well under GitHub's 6h max-execution kill. A hung
