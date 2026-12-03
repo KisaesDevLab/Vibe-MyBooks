@@ -16,6 +16,7 @@ import { selectRows } from '../../utils/columnView';
 import { reconSignoffBadge } from '@kis-books/shared';
 import { ReconSignoffStatusBadge } from '../reports/reconciliation/ReconProofSections';
 
+import { formatMoney } from '../../utils/money';
 type HistorySortKey = 'statementDate' | 'endingBalance' | 'status' | 'completed';
 
 export function ReconciliationHistoryPage() {
@@ -77,7 +78,7 @@ export function ReconciliationHistoryPage() {
               {rows.map((r) => (
                 <tr key={r.id}>
                   <td className="px-4 py-2">{r.statementDate}</td>
-                  <td className="px-4 py-2 text-right font-mono">${parseFloat(r.statementEndingBalance).toFixed(2)}</td>
+                  <td className="px-4 py-2 text-right font-mono">{formatMoney(parseFloat(r.statementEndingBalance))}</td>
                   <td className="px-4 py-2 text-center">
                     <span className={`text-xs px-2 py-0.5 rounded-full ${r.status === 'complete' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
                       {r.status}

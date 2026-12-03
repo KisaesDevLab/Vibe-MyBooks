@@ -21,6 +21,7 @@ import { ShortcutTooltip } from '../../components/ui/ShortcutTooltip';
 import { numberToWords, addressText, vendorAccountMemo, CHECK_MEMO_PRINT_LIMIT } from '@kis-books/shared';
 import { Plus, Trash2 } from 'lucide-react';
 
+import { formatMoney } from '../../utils/money';
 interface ExpenseLine {
   accountId: string;
   description: string;
@@ -416,12 +417,12 @@ export function WriteCheckPage() {
             <div className="w-64 space-y-1 text-sm">
               <div className="flex justify-between">
                 <span>Lines Total</span>
-                <span className="font-mono">${linesTotal.toFixed(2)}</span>
+                <span className="font-mono">{formatMoney(linesTotal)}</span>
               </div>
               <div className="flex justify-between font-bold text-lg border-t pt-2">
                 <span>Check Amount</span>
                 <span className="font-mono">
-                  ${(parseFloat(amount) || 0).toFixed(2)}
+                  {formatMoney((parseFloat(amount) || 0))}
                 </span>
               </div>
               {amount &&

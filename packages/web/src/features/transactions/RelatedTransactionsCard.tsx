@@ -7,6 +7,7 @@ import { Paperclip } from 'lucide-react';
 import { transactionTitle, type RelatedTransaction, type TransactionRelation } from '@kis-books/shared';
 import { useRelatedTransactions } from '../../api/hooks/useTransactions';
 
+import { formatMoney } from '../../utils/money';
 const relationLabels: Record<TransactionRelation, string> = {
   payment: 'Payment applied',
   paid_bill: 'Bill paid',
@@ -22,7 +23,7 @@ function detailPath(r: RelatedTransaction): string {
 }
 
 function money(value: string | null): string {
-  return value ? `$${parseFloat(value).toFixed(2)}` : '';
+  return value ? formatMoney(parseFloat(value)) : '';
 }
 
 // What this transaction is tied to — the payments applied to a bill, the

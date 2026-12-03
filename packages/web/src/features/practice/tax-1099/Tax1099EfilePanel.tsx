@@ -15,6 +15,7 @@ import { Button } from '../../../components/ui/Button';
 import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
 import { Send, CheckCircle, AlertTriangle } from 'lucide-react';
 
+import { formatMoney } from '../../../utils/money';
 interface EfileContext {
   available: boolean;
   reason: string | null;
@@ -85,7 +86,7 @@ export function Tax1099EfilePanel({ taxYear, formType }: { taxYear: number; form
           {result && (
             <div className="text-green-700 mt-1">
               <p className="flex items-center gap-1">
-                <CheckCircle className="h-4 w-4" /> Submitted {result.vendorCount} vendor(s), ${result.totalAmount.toFixed(2)} — ref {result.providerReference}
+                <CheckCircle className="h-4 w-4" /> Submitted {result.vendorCount} vendor(s), {formatMoney(result.totalAmount)} — ref {result.providerReference}
               </p>
               {result.skipped.length > 0 && (
                 <p className="text-amber-700 text-xs mt-0.5">Skipped: {result.skipped.join('; ')}</p>

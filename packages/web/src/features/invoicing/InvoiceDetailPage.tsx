@@ -20,6 +20,7 @@ import { usePermissions } from '../../api/hooks/usePermissions';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 
+import { formatMoney } from '../../utils/money';
 const statusColors: Record<string, string> = {
   draft: 'bg-gray-100 text-gray-700',
   sent: 'bg-blue-100 text-blue-700',
@@ -184,8 +185,8 @@ export function InvoiceDetailPage() {
                 <tr key={line.id} className="border-b border-gray-100">
                   <td className="py-2">{line.description || '—'}</td>
                   <td className="py-2 text-center">{line.quantity || '1'}</td>
-                  <td className="py-2 text-right font-mono">${parseFloat(line.unitPrice || '0').toFixed(2)}</td>
-                  <td className="py-2 text-right font-mono">${parseFloat(line.credit).toFixed(2)}</td>
+                  <td className="py-2 text-right font-mono">{formatMoney(parseFloat(line.unitPrice || '0'))}</td>
+                  <td className="py-2 text-right font-mono">{formatMoney(parseFloat(line.credit))}</td>
                 </tr>
               ))}
             </tbody>
@@ -194,15 +195,15 @@ export function InvoiceDetailPage() {
 
           <div className="flex justify-end">
             <div className="w-64 space-y-1 text-sm">
-              <div className="flex justify-between"><span>Subtotal</span><span className="font-mono">${parseFloat(inv.subtotal || '0').toFixed(2)}</span></div>
+              <div className="flex justify-between"><span>Subtotal</span><span className="font-mono">{formatMoney(parseFloat(inv.subtotal || '0'))}</span></div>
               {parseFloat(inv.taxAmount || '0') > 0 && (
-                <div className="flex justify-between"><span>Tax</span><span className="font-mono">${parseFloat(inv.taxAmount || '0').toFixed(2)}</span></div>
+                <div className="flex justify-between"><span>Tax</span><span className="font-mono">{formatMoney(parseFloat(inv.taxAmount || '0'))}</span></div>
               )}
-              <div className="flex justify-between font-bold border-t pt-1"><span>Total</span><span className="font-mono">${parseFloat(inv.total || '0').toFixed(2)}</span></div>
+              <div className="flex justify-between font-bold border-t pt-1"><span>Total</span><span className="font-mono">{formatMoney(parseFloat(inv.total || '0'))}</span></div>
               {parseFloat(inv.amountPaid || '0') > 0 && (
                 <>
-                  <div className="flex justify-between text-green-600"><span>Paid</span><span className="font-mono">-${parseFloat(inv.amountPaid || '0').toFixed(2)}</span></div>
-                  <div className="flex justify-between font-bold"><span>Balance Due</span><span className="font-mono">${parseFloat(inv.balanceDue || '0').toFixed(2)}</span></div>
+                  <div className="flex justify-between text-green-600"><span>Paid</span><span className="font-mono">-{formatMoney(parseFloat(inv.amountPaid || '0'))}</span></div>
+                  <div className="flex justify-between font-bold"><span>Balance Due</span><span className="font-mono">{formatMoney(parseFloat(inv.balanceDue || '0'))}</span></div>
                 </>
               )}
             </div>
@@ -251,9 +252,9 @@ export function InvoiceDetailPage() {
           <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-6">
             <h2 className="text-sm font-medium text-gray-700 mb-3">Summary</h2>
             <div className="space-y-2 text-sm">
-              <div className="flex justify-between"><span className="text-gray-500">Total</span><span className="font-mono font-medium">${parseFloat(inv.total || '0').toFixed(2)}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">Paid</span><span className="font-mono">${parseFloat(inv.amountPaid || '0').toFixed(2)}</span></div>
-              <div className="flex justify-between font-medium border-t pt-1"><span>Balance Due</span><span className="font-mono">${parseFloat(inv.balanceDue || '0').toFixed(2)}</span></div>
+              <div className="flex justify-between"><span className="text-gray-500">Total</span><span className="font-mono font-medium">{formatMoney(parseFloat(inv.total || '0'))}</span></div>
+              <div className="flex justify-between"><span className="text-gray-500">Paid</span><span className="font-mono">{formatMoney(parseFloat(inv.amountPaid || '0'))}</span></div>
+              <div className="flex justify-between font-medium border-t pt-1"><span>Balance Due</span><span className="font-mono">{formatMoney(parseFloat(inv.balanceDue || '0'))}</span></div>
             </div>
           </div>
           <AttachmentPanel attachableType="invoice" attachableId={inv.id} />

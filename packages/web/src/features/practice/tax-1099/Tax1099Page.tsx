@@ -13,6 +13,7 @@ import { selectRows } from '../../../utils/columnView';
 import { CommitInput } from '../../../components/forms/CommitInput';
 import { NumericInput } from '../../../components/forms/NumericInput';
 
+import { formatMoney } from '../../../utils/money';
 // VIBE_MYBOOKS_PRACTICE_BUILD_PLAN Phase 14 + 15 — bookkeeper UI.
 // Replaces the prior Tax1099Placeholder. Drives the full lifecycle:
 // vendor profile editing (TIN, eligibility, backup withholding),
@@ -407,7 +408,7 @@ export function Tax1099Page() {
         <>
           <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 mb-6">
             <Tile label="Eligible vendors" value={String(summary.eligibleVendorCount)} />
-            <Tile label="YTD payments" value={`$${summary.ytdPaymentTotal.toFixed(2)}`} />
+            <Tile label="YTD payments" value={formatMoney(summary.ytdPaymentTotal)} />
             <Tile label="Over threshold" value={String(summary.vendorsOverThreshold)} />
             <Tile
               label="W-9 missing"
@@ -481,7 +482,7 @@ export function Tax1099Page() {
                   <td className="px-4 py-3 text-gray-900">{v.displayName}</td>
                   <td className="px-4 py-3 text-gray-700">{v.is1099Eligible ? 'Yes' : '—'}</td>
                   <td className="px-4 py-3 text-right text-gray-900">
-                    ${v.ytdTotal.toFixed(2)}
+                    {formatMoney(v.ytdTotal)}
                   </td>
                   <td className="px-4 py-3 text-gray-700">{v.w9OnFile ? 'On file' : 'Missing'}</td>
                   <td className="px-4 py-3">
@@ -784,7 +785,7 @@ function FilingsHistory({
                 </td>
                 <td className="px-4 py-2 text-right text-gray-900">{f.vendorCount}</td>
                 <td className="px-4 py-2 text-right text-gray-900">
-                  ${Number(f.totalAmount).toFixed(2)}
+                  {formatMoney(Number(f.totalAmount))}
                 </td>
                 <td className="px-4 py-2 text-gray-700">
                   {new Date(f.exportedAt).toLocaleString()}
@@ -1660,7 +1661,7 @@ function CorrectionModal({
                     <tr key={r.contactId}>
                       <td className="px-2 py-1 text-gray-900">{r.displayName}</td>
                       <td className="px-2 py-1 text-right text-gray-700">
-                        {r.originalAmount === null ? '—' : `$${r.originalAmount.toFixed(2)}`}
+                        {r.originalAmount === null ? '—' : formatMoney(r.originalAmount)}
                       </td>
                       <td className="px-2 py-1">
                         <select

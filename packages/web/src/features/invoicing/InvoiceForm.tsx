@@ -30,6 +30,7 @@ import { SearchableDropdown } from '../../components/forms/SearchableDropdown';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { Plus, Trash2 } from 'lucide-react';
 
+import { formatMoney } from '../../utils/money';
 /**
  * A discount, subtotal or billed-cost line (review B-1): kept as stored and
  * sent back as such; its figures come from the engine's rules. Edit them
@@ -97,7 +98,7 @@ export function InvoiceForm() {
   const itemOptions = (itemsData?.data || []).map((item) => ({
     id: item.id,
     label: item.name,
-    sublabel: item.unitPrice ? `$${parseFloat(item.unitPrice).toFixed(2)}` : undefined,
+    sublabel: item.unitPrice ? formatMoney(parseFloat(item.unitPrice)) : undefined,
   }));
 
   // Calendar arithmetic (the engine's helper): the old local-time setDate

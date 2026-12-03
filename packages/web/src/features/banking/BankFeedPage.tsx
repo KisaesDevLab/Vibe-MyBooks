@@ -28,6 +28,7 @@ import { apiClient } from '../../api/client';
 import { CommitInput } from '../../components/forms/CommitInput';
 import { STICKY_TABLE_CARD, STICKY_THEAD } from '../../components/ui/stickyTable';
 
+import { formatMoney } from '../../utils/money';
 const statusColors: Record<string, string> = {
   pending: 'bg-yellow-100 text-yellow-700',
   // Staged but not yet posted — a distinct "ready to approve" treatment.
@@ -1115,7 +1116,7 @@ export function BankFeedPage() {
                       })()}
                     </td>
                     <td className={`px-3 py-3 text-sm text-right font-mono font-medium whitespace-nowrap ${amt > 0 ? 'text-red-600' : 'text-green-600'}`}>
-                      {amt > 0 ? '-' : '+'}${Math.abs(amt).toFixed(2)}
+                      {amt > 0 ? '-' : '+'}{formatMoney(Math.abs(amt))}
                     </td>
                     <td className="px-3 py-3 text-sm">
                       <span className={`text-xs px-2 py-0.5 rounded-full ${statusColors[item.status] || ''}`}
@@ -1271,7 +1272,7 @@ function MatchCandidatesModal({ feedItemId, onClose, onMatch, isPending }: {
                   </td>
                   <td className="py-2 text-sm">{c.txnDate}</td>
                   <td className="py-2 text-sm">{c.contactName || '—'}</td>
-                  <td className="py-2 text-sm text-right font-mono">${parseFloat(c.total).toFixed(2)}</td>
+                  <td className="py-2 text-sm text-right font-mono">{formatMoney(parseFloat(c.total))}</td>
                   <td className="py-2 text-right">
                     <Button size="sm" onClick={() => onMatch(c.id)} disabled={isPending}>
                       Match
