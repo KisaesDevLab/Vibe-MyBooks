@@ -17,6 +17,8 @@ import { ReportTagFilter } from './ReportTagFilter';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { ErrorMessage } from '../../components/ui/ErrorMessage';
 import { CommitInput } from '../../components/forms/CommitInput';
+import { ContactSelector } from '../../components/forms/ContactSelector';
+import { AccountSelector } from '../../components/forms/AccountSelector';
 
 interface Column {
   key: string;
@@ -51,9 +53,12 @@ interface GenericReportProps {
   // Optional display labels for coded values, per column key (e.g.
   // { kind: { credit: 'Credit' } }). Unknown values show as is.
   valueLabels?: Record<string, Record<string, string>>;
+  // A report about one vendor or one bank account: the picker is shown
+  // and the report runs once something is chosen (sent as `param`).
+  requires?: { param: string; kind: 'vendor' | 'bank'; label: string };
 }
 
-export function GenericReport({ title, endpoint, columns, useDateRange = true, useAsOfDate, useTagFilter = false, useBasis = false, extraParams, dataKey = 'data', totalsFrom, note, valueLabels }: GenericReportProps) {
+export function GenericReport({ title, endpoint, columns, useDateRange = true, useAsOfDate, useTagFilter = false, useBasis = false, extraParams, dataKey = 'data', totalsFrom, note, valueLabels, requires }: GenericReportProps) {
   const today = new Date();
   // Selection criteria persist for the tab session — namespaced per
   // report endpoint so the Trial Balance and AR Aging (etc.) each keep
@@ -66,6 +71,8 @@ export function GenericReport({ title, endpoint, columns, useDateRange = true, u
   useClearTagOnCompanyChange(setTagId);
   const [basis, setBasis] = useSessionState<'cash' | 'accrual'>(`vibe:report-${endpoint}:basis`, 'accrual');
   const { activeCompanyId } = useCompanyContext();
+  const [requiredId, setRequiredId] = useSessionState<string>(`vibe:report-${endpoint}:${requires?.param ?? 'none'}`, '');
+  const waiting = !!requires && !requiredId;
 
   // Only query once typed dates are complete and stable (native date
   // inputs fire a change per segment).
@@ -79,6 +86,7 @@ export function GenericReport({ title, endpoint, columns, useDateRange = true, u
   if (scope === 'consolidated') params.set('scope', 'consolidated');
   if (useTagFilter && tagId) params.set('tag_id', tagId);
   if (useBasis) params.set('basis', basis);
+  if (requires && requiredId) params.set(requires.param, requiredId);
 
   // Reports return wildly different shapes per endpoint (P&L vs balance-
   // sheet vs trial-balance vs general-ledger), each with arbitrarily-
@@ -87,8 +95,9 @@ export function GenericReport({ title, endpoint, columns, useDateRange = true, u
   // since ReportShell does its own runtime shape handling.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['reports', endpoint, debStartDate, debEndDate, debAsOfDate, extraParams, activeCompanyId, scope, tagId, basis],
+    queryKey: ['reports', endpoint, debStartDate, debEndDate, debAsOfDate, extraParams, activeCompanyId, scope, tagId, basis, requiredId],
     queryFn: () => apiClient<any>(`/reports/${endpoint}?${params.toString()}`),
+    enabled: !waiting,
   });
 
   const exportBaseUrl = `${API_BASE}/reports/${endpoint}?${params.toString()}`;
@@ -120,6 +129,13 @@ export function GenericReport({ title, endpoint, columns, useDateRange = true, u
       exportBaseUrl={exportBaseUrl}
       filters={
         <div className="flex items-center gap-4 flex-wrap">
+          {requires && (
+            <div className="w-72">
+              {requires.kind === 'vendor'
+                ? <ContactSelector label={requires.label} value={requiredId} onChange={setRequiredId} contactTypeFilter="vendor" compact />
+                : <AccountSelector label={requires.label} value={requiredId} onChange={setRequiredId} accountTypeFilter="asset" compact />}
+            </div>
+          )}
           {useDateRange && <DateRangePicker startDate={startDate} endDate={endDate} onChange={(s, e) => { setStartDate(s); setEndDate(e); }} />}
           {useAsOfDate && (
             <div className="flex items-center gap-2">
@@ -138,7 +154,12 @@ export function GenericReport({ title, endpoint, columns, useDateRange = true, u
           {note}
         </div>
       )}
-      {isLoading ? <LoadingSpinner className="py-12" /> :
+      {waiting ? (
+        <div className="bg-white rounded-lg border border-gray-200 p-12 text-center text-gray-500">
+          Choose a {requires!.kind === 'vendor' ? 'vendor' : 'bank account'} to run this report.
+        </div>
+      ) :
+       isLoading ? <LoadingSpinner className="py-12" /> :
        isError ? <ErrorMessage onRetry={refetch} /> :
        rows && rows.length > 0 ? (
         <ReportTable
