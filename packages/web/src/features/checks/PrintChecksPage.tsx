@@ -593,7 +593,10 @@ export function PrintChecksPage() {
           <div className="bg-white rounded-lg shadow-xl w-full max-w-md mx-4 p-6 space-y-4">
             <h2 className="text-lg font-semibold text-gray-900">Did the checks print correctly?</h2>
             <p className="text-sm text-gray-600">
-              Check numbers {printedStartNumber}–{printedStartNumber + printedCheckIds.length - 1} have been assigned. Verify the printed checks match before confirming.
+              {printedCheckIds.length === 1
+                ? `Check number ${printedStartNumber} has been assigned.`
+                : `Check numbers ${printedStartNumber}–${printedStartNumber + printedCheckIds.length - 1} have been assigned.`}{' '}
+              Verify the printed checks match before confirming.
             </p>
             <div className="flex flex-col gap-2">
               <Button onClick={handleConfirmPrinted}>
