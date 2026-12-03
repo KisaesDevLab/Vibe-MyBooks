@@ -61,9 +61,11 @@ A local integration build, not pushed:
   does not exist. After they merge, the pin PR repeats the type-check, the
   endpoint match, the lockfile check and the boot check against that commit.
 
-## Open decision
+## Sub-cent bills (decided 2026-12-02)
 
-Paying a bill whose stored balance has a sub-cent fraction (e.g. 100.005):
-paying it "in full" would put the fraction on the bank account, which can then
-never reconcile exactly. Recommended: pay the whole-cent amount and write the
-fraction off through the bill discount account. Not built until decided.
+Paying a bill whose stored balance has a fraction of a cent (e.g. 100.005): in
+server mode a whole-cent payment that leaves less than a cent writes that
+remainder off to the bill discount account and the bill closes; the bank line
+stays whole cents (engine #135). Pay Bills pre-fills the whole-cent part and
+says so (#263). Covered by engine tests (pay, refuse without a discount account,
+void restores, desktop unchanged) and web tests; not part of the smoke run above.
