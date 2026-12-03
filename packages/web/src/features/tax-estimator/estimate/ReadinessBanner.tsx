@@ -19,6 +19,8 @@ interface Item { key: string; text: React.ReactNode }
 /** Readiness banner: every item says what is wrong and links to where it is fixed (UI-SPEC 01). */
 export function ReadinessBanner({ taxpayerId, taxYear, estimate, readiness, readinessError }: Props) {
   const items: Item[] = [];
+  // Warning codes already listed for a company, so the estimate's copy of the same warning is not listed again.
+  const shown = new Set<string>();
   for (const e of readiness?.entities ?? []) {
     if (!e.inScope || !e.readiness) continue;
     // D18: a company seen only through the taxpayer's access list has no entity-setup link (its client stays closed).
@@ -38,6 +40,9 @@ export function ReadinessBanner({ taxpayerId, taxYear, estimate, readiness, read
     for (const w of e.readiness.warnings) {
       // QA D20: the per-account rows above already say this; one item per issue.
       if (w.code === 'TE_UNRECONCILED_ACCOUNTS' && e.readiness.unreconciledAccounts.length > 0) continue;
+      // Same for the count line above: "N account(s) with activity have no tax treatment".
+      if (w.code === 'TE_UNMAPPED_ACCOUNTS' && e.readiness.unmappedAccounts.length > 0) continue;
+      shown.add(`${e.companyId}|${w.code}`);
       items.push({ key: `rw:${e.companyId}:${w.code}`, text: <>{name}: {presentWarningMessage(w)} {entityLink}</> });
     }
   }
@@ -55,7 +60,9 @@ export function ReadinessBanner({ taxpayerId, taxYear, estimate, readiness, read
   }
   for (const w of estimate.warnings) {
     if (/FALLBACK|PRIOR_YEAR|TE_ENTITY|ENTITY_TYPE|TAX_METHOD|OWNERSHIP|PCT/.test(w.code)) {
-      items.push({ key: `w:${w.code}`, text: <>{presentWarningMessage(w)} {w.code === 'TE_PARAMS_FALLBACK_YEAR' ? 'Values are provisional.' : null}{/PRIOR_YEAR/.test(w.code) && <> <Link className="underline" to={`/tax-estimator/taxpayers/${taxpayerId}/annual-settings?year=${taxYear}`}>Open annual settings</Link></>}</> });
+      const companyId = typeof w.details?.['companyId'] === 'string' ? w.details['companyId'] : '';
+      if (companyId && shown.has(`${companyId}|${w.code}`)) continue;
+      items.push({ key: `w:${w.code}:${companyId}:${items.length}`, text: <>{presentWarningMessage(w)} {w.code === 'TE_PARAMS_FALLBACK_YEAR' ? 'Values are provisional.' : null}{/PRIOR_YEAR/.test(w.code) && <> <Link className="underline" to={`/tax-estimator/taxpayers/${taxpayerId}/annual-settings?year=${taxYear}`}>Open annual settings</Link></>}</> });
     }
   }
   if (readinessError) items.push({ key: 'rerr', text: <>Books readiness could not be loaded.</> });
