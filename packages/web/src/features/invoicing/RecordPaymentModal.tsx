@@ -15,6 +15,7 @@ import { PaymentMethodSelect } from '../../components/forms/PaymentMethodSelect'
 import { Input } from '../../components/ui/Input';
 import { X } from 'lucide-react';
 
+import { formatMoney } from '../../utils/money';
 interface RecordPaymentModalProps {
   invoice: Transaction;
   onClose: () => void;
@@ -56,9 +57,9 @@ export function RecordPaymentModal({ invoice, onClose }: RecordPaymentModalProps
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <div className="bg-gray-50 rounded-lg px-4 py-3 text-sm">
-            <div className="flex justify-between"><span>Invoice Total</span><span className="font-mono">${parseFloat(invoice.total || '0').toFixed(2)}</span></div>
-            <div className="flex justify-between"><span>Amount Paid</span><span className="font-mono">${parseFloat(invoice.amountPaid || '0').toFixed(2)}</span></div>
-            <div className="flex justify-between font-medium border-t pt-1 mt-1"><span>Balance Due</span><span className="font-mono">${balanceDue.toFixed(2)}</span></div>
+            <div className="flex justify-between"><span>Invoice Total</span><span className="font-mono">{formatMoney(parseFloat(invoice.total || '0'))}</span></div>
+            <div className="flex justify-between"><span>Amount Paid</span><span className="font-mono">{formatMoney(parseFloat(invoice.amountPaid || '0'))}</span></div>
+            <div className="flex justify-between font-medium border-t pt-1 mt-1"><span>Balance Due</span><span className="font-mono">{formatMoney(balanceDue)}</span></div>
           </div>
 
           <MoneyInput label="Payment Amount" value={amount} onChange={setAmount} required />

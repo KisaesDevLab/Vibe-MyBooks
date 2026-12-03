@@ -17,6 +17,7 @@ import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { useToast } from '../../components/ui/Toaster';
 import { CHECK_MEMO_PRINT_LIMIT, type BillPaymentMethod } from '@kis-books/shared';
 
+import { formatMoney } from '../../utils/money';
 interface BillSelection {
   selected: boolean;
   amount: string;
@@ -369,7 +370,7 @@ export function PayBillsPage() {
                       {b.dueDate || '—'}
                       {overdue ? ` (${b.daysOverdue}d)` : ''}
                     </td>
-                    <td className="py-2 px-2 text-sm text-right font-mono">${balance.toFixed(2)}</td>
+                    <td className="py-2 px-2 text-sm text-right font-mono">{formatMoney(balance)}</td>
                     <td className="py-2 px-2">
                       {sel?.selected ? (
                         <MoneyInput
@@ -424,7 +425,7 @@ export function PayBillsPage() {
                     <td className="py-2 px-2 text-sm font-mono">{c.txnNumber}</td>
                     <td className="py-2 px-2 text-sm">{c.txnDate}</td>
                     <td className="py-2 px-2 text-sm text-right font-mono">
-                      ${parseFloat(c.balanceDue || '0').toFixed(2)}
+                      {formatMoney(parseFloat(c.balanceDue || '0'))}
                     </td>
                     <td className="py-2 px-2">
                       {sel?.selected ? (
@@ -463,17 +464,17 @@ export function PayBillsPage() {
           <div className="w-80 space-y-1 text-sm">
             <div className="flex justify-between">
               <span>Bills selected ({selectedBillIds.length})</span>
-              <span className="font-mono">${totalBills.toFixed(2)}</span>
+              <span className="font-mono">{formatMoney(totalBills)}</span>
             </div>
             {totalCredits > 0 && (
               <div className="flex justify-between text-gray-600">
                 <span>Credits applied ({selectedCreditIds.length})</span>
-                <span className="font-mono">-${totalCredits.toFixed(2)}</span>
+                <span className="font-mono">-{formatMoney(totalCredits)}</span>
               </div>
             )}
             <div className="flex justify-between font-bold text-lg border-t pt-2">
               <span>Net Payment</span>
-              <span className="font-mono">${netPayment.toFixed(2)}</span>
+              <span className="font-mono">{formatMoney(netPayment)}</span>
             </div>
           </div>
         </div>

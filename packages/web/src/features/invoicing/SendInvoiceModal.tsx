@@ -9,6 +9,7 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { X } from 'lucide-react';
 
+import { formatMoney } from '../../utils/money';
 interface SendInvoiceModalProps {
   invoice: Transaction;
   customerEmail?: string;
@@ -36,7 +37,7 @@ export function SendInvoiceModal({ invoice, customerEmail, onClose }: SendInvoic
           <Input label="To Email" value={email} onChange={(e) => setEmail(e.target.value)} type="email" required />
 
           <div className="bg-gray-50 rounded-lg px-4 py-3 text-sm">
-            <p>Invoice {invoice.txnNumber || invoice.id.slice(0, 8)} for ${parseFloat(invoice.total || '0').toFixed(2)}</p>
+            <p>Invoice {invoice.txnNumber || invoice.id.slice(0, 8)} for {formatMoney(parseFloat(invoice.total || '0'))}</p>
             <p className="text-gray-500 mt-1">PDF will be attached to the email.</p>
           </div>
 

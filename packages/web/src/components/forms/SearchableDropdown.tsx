@@ -224,6 +224,9 @@ export function SearchableDropdown({ value, onChange, options, placeholder = 'Se
   return (
     <div className={clsx('relative', className)} ref={wrapperRef}>
       {label && <label className="block text-sm font-medium text-gray-700 mb-1">{label}</label>}
+      {/* Input and ✕ share their own box, so the ✕ stays centred on the
+          input even when a grid stretches the wrapper to a taller row. */}
+      <div className="relative">
       <input
         ref={inputRef}
         type="text"
@@ -263,12 +266,13 @@ export function SearchableDropdown({ value, onChange, options, placeholder = 'Se
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); onChange(''); setSearch(''); inputRef.current?.focus(); }}
+          aria-label="Clear"
           className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs"
-          style={label ? { top: 'calc(50% + 10px)' } : undefined}
         >
           ✕
         </button>
       )}
+      </div>
 
       {/* Dropdown list — rendered in a portal with fixed positioning so it is
           never clipped by an ancestor's overflow (modals, scroll containers)

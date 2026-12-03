@@ -14,6 +14,7 @@ import { useContacts } from '../../api/hooks/useContacts';
 import { Check, X as XIcon, AlertTriangle, Upload, Trash2, CheckCircle, Columns } from 'lucide-react';
 import { dateShortcut } from '../../utils/date';
 
+import { formatMoney } from '../../utils/money';
 // The string-valued fields are the ones the grid cells edit directly via
 // CSV paste / keyed updates. `status` / `errors` hold the server-supplied
 // validation result and are never written by a cell callback.
@@ -729,9 +730,9 @@ export function BatchEntryPage() {
               <td colSpan={2} className="px-2 py-2 text-sm text-gray-600">Total</td>
               {columns.map((col) => (
                 <td key={col.key} className="px-2 py-2 text-right text-sm font-mono">
-                  {col.key === 'amount' ? `$${batchTotal.toFixed(2)}`
-                    : col.key === 'debit' ? `$${totalDebits.toFixed(2)}`
-                    : col.key === 'credit' ? `$${totalCredits.toFixed(2)}`
+                  {col.key === 'amount' ? formatMoney(batchTotal)
+                    : col.key === 'debit' ? formatMoney(totalDebits)
+                    : col.key === 'credit' ? formatMoney(totalCredits)
                     : ''}
                 </td>
               ))}

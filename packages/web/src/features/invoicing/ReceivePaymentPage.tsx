@@ -18,6 +18,7 @@ import { ContactSelector } from '../../components/forms/ContactSelector';
 import { MoneyInput } from '../../components/forms/MoneyInput';
 import { NumericInput } from '../../components/forms/NumericInput';
 
+import { formatMoney } from '../../utils/money';
 interface InvoicePaymentRow {
   invoiceId: string;
   invoice: OpenInvoice;
@@ -219,7 +220,7 @@ export function ReceivePaymentPage() {
                         <td className="px-6 py-3 text-sm text-gray-500">{row.invoice.txnDate}</td>
                         <td className="px-6 py-3 text-sm text-gray-500">{row.invoice.dueDate || '--'}</td>
                         <td className="px-6 py-3 text-sm text-gray-900 text-right font-mono">
-                          ${parseFloat(row.invoice.balanceDue).toFixed(2)}
+                          {formatMoney(parseFloat(row.invoice.balanceDue))}
                         </td>
                         <td className="px-6 py-3 text-right w-40">
                           <NumericInput
@@ -240,7 +241,7 @@ export function ReceivePaymentPage() {
                 <div className="px-6 py-4 border-t border-gray-200 bg-gray-50 flex justify-end">
                   <div className="text-sm">
                     <span className="text-gray-600">Total Applied: </span>
-                    <span className="font-mono font-semibold text-gray-900">${totalApplied.toFixed(2)}</span>
+                    <span className="font-mono font-semibold text-gray-900">{formatMoney(totalApplied)}</span>
                   </div>
                 </div>
               </>

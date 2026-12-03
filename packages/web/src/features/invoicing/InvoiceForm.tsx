@@ -30,6 +30,7 @@ import { SearchableDropdown } from '../../components/forms/SearchableDropdown';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { Plus, Trash2 } from 'lucide-react';
 
+import { formatMoney } from '../../utils/money';
 /**
  * A discount, subtotal or billed-cost line (review B-1): kept as stored and
  * sent back as such; its figures come from the engine's rules. Edit them
@@ -47,7 +48,7 @@ function PricingLineRow({ line, amount, onDescription, onRemove }: {
       <span className="w-28 shrink-0 text-xs font-semibold uppercase tracking-wide text-gray-500">{label}</span>
       <input value={line.description} onChange={(e) => onDescription(e.target.value)} aria-label={`${label} description`}
         className="block min-w-0 flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm" placeholder="Description" />
-      <span className="font-mono text-base font-semibold text-gray-900">${amount}</span>
+      <span className="font-mono text-base font-semibold text-gray-900">{formatMoney(amount)}</span>
       <button type="button" onClick={onRemove} title="Remove line" aria-label={`Remove ${label.toLowerCase()}`}
         className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-300 hover:text-red-500 transition-colors">
         <Trash2 className="h-4 w-4" />
@@ -97,7 +98,7 @@ export function InvoiceForm() {
   const itemOptions = (itemsData?.data || []).map((item) => ({
     id: item.id,
     label: item.name,
-    sublabel: item.unitPrice ? `$${parseFloat(item.unitPrice).toFixed(2)}` : undefined,
+    sublabel: item.unitPrice ? formatMoney(parseFloat(item.unitPrice)) : undefined,
   }));
 
   // Calendar arithmetic (the engine's helper): the old local-time setDate
@@ -440,7 +441,7 @@ export function InvoiceForm() {
                     )}
                     <div className="ml-auto text-right">
                       <label className={`${fieldLabel} text-right`}>Amount</label>
-                      <div className="font-mono text-base font-semibold text-gray-900 leading-[38px]">${lineAmount}</div>
+                      <div className="font-mono text-base font-semibold text-gray-900 leading-[38px]">{formatMoney(lineAmount)}</div>
                     </div>
                   </div>
                 </div>
@@ -520,7 +521,7 @@ export function InvoiceForm() {
                   </div>
                   <div className="col-span-2 text-right">
                     <span className={lbl}>Amount</span>
-                    <div className="font-mono text-base font-semibold text-gray-900 leading-[38px]">${lineAmount}</div>
+                    <div className="font-mono text-base font-semibold text-gray-900 leading-[38px]">{formatMoney(lineAmount)}</div>
                   </div>
                   {ENTRY_FORMS_V2 && (
                     <div className="col-span-2">
@@ -538,11 +539,11 @@ export function InvoiceForm() {
 
           <div className="flex justify-end mt-4 border-t pt-4">
             <div className="w-64 space-y-1 text-sm">
-              <div className="flex justify-between"><span>Subtotal</span><span className="font-mono">${estimate.subtotal}</span></div>
+              <div className="flex justify-between"><span>Subtotal</span><span className="font-mono">{formatMoney(estimate.subtotal)}</span></div>
               {estimate.tax !== '0.00' && (
-                <div className="flex justify-between text-gray-600"><span>Tax</span><span className="font-mono">${estimate.tax}</span></div>
+                <div className="flex justify-between text-gray-600"><span>Tax</span><span className="font-mono">{formatMoney(estimate.tax)}</span></div>
               )}
-              <div className="flex justify-between font-bold text-lg border-t pt-2"><span>Total</span><span className="font-mono">${estimate.total}</span></div>
+              <div className="flex justify-between font-bold text-lg border-t pt-2"><span>Total</span><span className="font-mono">{formatMoney(estimate.total)}</span></div>
             </div>
           </div>
         </div>
