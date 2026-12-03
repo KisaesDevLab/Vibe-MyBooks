@@ -19,6 +19,9 @@ import {
   type StatementMatchesView,
 } from '../../api/hooks/useBanking';
 import { apiClient } from '../../api/client';
+import { useAccount } from '../../api/hooks/useAccounts';
+import { useClosedPeriodPrompt, type ClosedPeriodAnswer } from '../../components/ui/ClosedPeriodDialog';
+import { printedStatementBalance } from './statementSign';
 import { openAttachmentInTab } from '../attachments/openAttachmentInTab';
 import { useSessionState } from '../../hooks/useSessionState';
 import { useColumnView } from '../../hooks/useColumnView';
@@ -1248,10 +1251,16 @@ export function ReconciliationPage() {
     });
   };
 
-  const handleComplete = () => {
-    completeRecon.mutate(reconId, {
+  // A charge or interest dated in the closed period asks for the closing
+  // date password (or a staff confirmation); the finish is sent again with it.
+  const closedPeriod = useClosedPeriodPrompt('Complete reconciliation');
+  const handleComplete = (answer: ClosedPeriodAnswer = {}) => {
+    completeRecon.mutate(Object.keys(answer).length > 0 ? { id: reconId, ...answer } : reconId, {
       onSuccess: () => toast.success('Reconciliation complete.'),
-      onError: (err) => toast.error(reconcileErrorMessage(err, 'Could not finish the reconciliation.')),
+      onError: (err) => {
+        if (closedPeriod.handle(err, handleComplete)) return;
+        toast.error(reconcileErrorMessage(err, 'Could not finish the reconciliation.'));
+      },
     });
   };
 
@@ -1287,6 +1296,13 @@ export function ReconciliationPage() {
   };
 
   const recon = reconData?.reconciliation;
+  // The statement balance is shown and edited as printed (statementSign.ts):
+  // the account type says whether the stored figure is flipped. The editor
+  // stays closed until the type is known.
+  const { data: reconAccount } = useAccount(recon?.accountId ?? '');
+  const accountType = reconAccount?.account?.accountType;
+  const isLiability = accountType === 'liability';
+  const printedBalance = printedStatementBalance(recon?.statementEndingBalance ?? '0', accountType);
   const lines = recon?.lines || [];
 
   // Void-duplicates-during-reconciliation: void an uncleared worksheet row
@@ -1486,11 +1502,11 @@ export function ReconciliationPage() {
             </div>
           ) : (
             <div className="flex items-center justify-center gap-1.5">
-              <p className="text-lg font-mono font-bold">${parseFloat(recon.statementEndingBalance).toFixed(2)}</p>
-              {!isComplete && (
+              <p className="text-lg font-mono font-bold" title={isLiability ? 'As printed on the statement (amount owed)' : undefined}>${parseFloat(printedBalance).toFixed(2)}</p>
+              {!isComplete && accountType && (
                 <button
                   type="button"
-                  onClick={() => { setBalanceDraft(recon.statementEndingBalance); setEditingBalance(true); }}
+                  onClick={() => { setBalanceDraft(printedBalance); setEditingBalance(true); }}
                   className="text-gray-400 hover:text-gray-700"
                   aria-label="Edit statement ending balance"
                   title="Edit ending balance"
@@ -1677,7 +1693,7 @@ export function ReconciliationPage() {
 
       {!isComplete && (
         <div className="flex items-center gap-3 flex-wrap">
-          <Button onClick={handleComplete} disabled={!isBalanced} loading={completeRecon.isPending}>
+          <Button onClick={() => handleComplete()} disabled={!isBalanced} loading={completeRecon.isPending}>
             Complete Reconciliation
           </Button>
           <Button variant="secondary" onClick={() => setShowCancelConfirm(true)}>
@@ -1733,6 +1749,7 @@ export function ReconciliationPage() {
         onConfirm={() => handleCancelRecon(reconId, { resetView: true })}
         onCancel={() => setShowCancelConfirm(false)}
       />
+      {closedPeriod.dialog}
     </div>
   );
 }
