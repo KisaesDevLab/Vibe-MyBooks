@@ -49,7 +49,7 @@ export function reconcileErrorMessage(err: unknown, fallback: string): string {
     case 'RECONCILIATION_NOT_COMPLETE':
       return 'Only a finished reconciliation can be undone.';
     case 'RECONCILE_ADMIN_REQUIRED':
-      return 'Only the company owner can undo a reconciliation.';
+      return 'Only the company owner can undo a reconciliation here. Ask the owner to undo it.';
     case 'TB_PERIOD_LOCKED': {
       const lockDate = str(d['lockDate']);
       return `The books are closed${lockDate ? ` through ${lockDate}` : ''}, and this falls in the closed period. `

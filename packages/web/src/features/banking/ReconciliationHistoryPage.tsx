@@ -5,7 +5,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useReconciliations, useUndoReconciliation } from '../../api/hooks/useBanking';
-import { useMe } from '../../api/hooks/useAuth';
 import { AccountSelector } from '../../components/forms/AccountSelector';
 import { Button } from '../../components/ui/Button';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
@@ -25,11 +24,9 @@ export function ReconciliationHistoryPage() {
   const { data, isLoading, isError, refetch } = useReconciliations(accountId);
   const undoRecon = useUndoReconciliation();
   const toast = useToast();
-  // Undo is a company-admin act (kisaes-gl-engine reconcile-undo-v2): the
-  // company owner or a super admin. Others never see the button; the server
-  // refuses them anyway (403 RECONCILE_ADMIN_REQUIRED).
-  const { data: meData } = useMe();
-  const canUndo = meData?.user?.role === 'owner' || meData?.user?.isSuperAdmin === true;
+  // Undo is open to staff with banking rights, as it was before (owner
+  // decision 2026-12-02). The engine decides: in server mode its banking
+  // write permission; a refusal shows the engine's reason.
   // Column sort for display only; the undo gate below reads the server
   // order (newest first), never the sorted rows.
   const view = useColumnView<HistorySortKey>('vibe:reconcile-history:view', {
@@ -112,9 +109,9 @@ export function ReconciliationHistoryPage() {
                         Summary
                       </Link>
                     )}
-                    {r.status === 'complete' && r.id === latestCompleteId && canUndo ? (
+                    {r.status === 'complete' && r.id === latestCompleteId ? (
                       <Button variant="ghost" size="sm" onClick={() => onUndo(r.id)} loading={undoRecon.isPending}>Undo</Button>
-                    ) : r.status === 'complete' && canUndo ? (
+                    ) : r.status === 'complete' ? (
                       <span className="text-xs text-gray-400" title="Undo a newer reconciliation first">Locked</span>
                     ) : null}
                   </td>

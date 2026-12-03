@@ -5,9 +5,9 @@
 // kisaes-gl-engine reconcile changes (U-188 – U-197) in the web client:
 // the worksheet reads the exact strings (clearedBalanceExact /
 // differenceExact) and allows Finish only at exactly zero; a refused finish
-// shows a plain message from its code; undo is shown to owners / super
-// admins only and sends mode clear_checks; reconcile error codes map to
-// plain messages.
+// shows a plain message from its code; undo is shown to staff (the engine
+// decides who may) and sends mode clear_checks; reconcile error codes map
+// to plain messages.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
@@ -128,7 +128,7 @@ describe('Reconcile worksheet — exact difference', () => {
   });
 });
 
-describe('Reconciliation history — undo is owner only', () => {
+describe('Reconciliation history — undo', () => {
   const done = (id: string, statementDate: string) => ({
     id, accountId: 'acct-1', tenantId: 't1', statementDate, statementEndingBalance: '100.0000',
     beginningBalance: '0', clearedBalance: '100', difference: '0', status: 'complete',
@@ -141,15 +141,15 @@ describe('Reconciliation history — undo is owner only', () => {
     history = [done('r2', '2026-02-28'), done('r1', '2026-01-31')];
   });
 
-  it('hides Undo from a bookkeeper', () => {
+  it('shows Undo to a bookkeeper too (the engine decides who may undo)', () => {
     me = { user: { id: 'u2', role: 'bookkeeper', isSuperAdmin: false } };
     renderRoute(<ReconciliationHistoryPage />);
     fireEvent.click(screen.getByRole('button', { name: 'pick account' }));
-    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
-    expect(screen.queryByText('Locked')).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Undo' })).toHaveLength(1);
+    expect(screen.getByText('Locked')).toBeInTheDocument();
   });
 
-  it('shows Undo on the latest only to the owner and sends clear_checks', () => {
+  it('shows Undo on the latest only and sends clear_checks', () => {
     me = { user: { id: 'u1', role: 'owner', isSuperAdmin: false } };
     renderRoute(<ReconciliationHistoryPage />);
     fireEvent.click(screen.getByRole('button', { name: 'pick account' }));
