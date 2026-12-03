@@ -107,7 +107,8 @@ RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh \
 # they never invalidate the layers above.
 ARG VERSION=dev
 ARG ENGINE_COMMIT=unknown
-ENV VIBE_MYBOOKS_BUILD_VERSION=$VERSION \n    VIBE_MYBOOKS_ENGINE_COMMIT=$ENGINE_COMMIT
+ENV VIBE_MYBOOKS_BUILD_VERSION=$VERSION
+ENV VIBE_MYBOOKS_ENGINE_COMMIT=$ENGINE_COMMIT
 LABEL com.kisaes.vibe-mybooks.engine-revision=$ENGINE_COMMIT
 
 EXPOSE 3001
