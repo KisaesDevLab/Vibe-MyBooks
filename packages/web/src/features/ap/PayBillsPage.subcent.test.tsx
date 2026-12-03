@@ -9,7 +9,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
 import { renderRoute } from '../../test-utils';
-import { apMocks, accountsMocks, passthroughQuery } from '../../test-mocks';
+import { apMocks, accountsMocks, companyMocks, passthroughQuery } from '../../test-mocks';
 
 const mutate = vi.fn();
 
@@ -25,6 +25,10 @@ vi.mock('../../api/hooks/useAp', () => ({
   usePayBills: () => ({ mutate, isPending: false }),
 }));
 vi.mock('../../api/hooks/useAccounts', () => accountsMocks());
+vi.mock('../../api/hooks/useCompany', () => ({
+  ...companyMocks(),
+  useCompanySettings: passthroughQuery({ settings: { billDiscountAccountId: 'disc-1' } }),
+}));
 vi.mock('../../api/hooks/useChecks', () => ({
   useCheckSettings: passthroughQuery({ settings: { defaultBankAccountId: 'bank-1' } }),
 }));
@@ -41,10 +45,23 @@ describe('PayBillsPage with a sub-cent legacy balance', () => {
     expect(screen.getByDisplayValue('100.00')).toBeInTheDocument();
     expect(screen.getByText(/The last \$0\.005 .* written off to the bill discount account/)).toBeInTheDocument();
     // Only the legacy bill gets the note.
-    expect(screen.getAllByText(/written off/)).toHaveLength(1);
+    expect(screen.getAllByText(/written off to the bill discount account/)).toHaveLength(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Pay Selected' }));
-    const sent = mutate.mock.calls[0]![0] as { bills: Array<{ billId: string; amount: string }> };
+    expect(screen.getByText(/fraction is written off to this account/)).toBeInTheDocument();
+    const sent = mutate.mock.calls[0]![0] as { bills: Array<{ billId: string; amount: string }>; discountAccountId?: string };
     expect(sent.bills).toEqual([{ billId: 'b1', amount: '100.00' }, { billId: 'b2', amount: '25.00' }]);
+    // The company's default discount account is offered and sent.
+    expect(sent.discountAccountId).toBe('disc-1');
+  });
+
+  it('a partial payment writes nothing off: no account asked, none sent', () => {
+    mutate.mockClear();
+    renderRoute(<PayBillsPage />, { route: '/pay-bills', path: '/pay-bills' });
+    fireEvent.click(screen.getAllByRole('checkbox')[0]!);
+    fireEvent.change(screen.getByDisplayValue('100.00'), { target: { value: '40.00' } });
+    expect(screen.queryByText(/fraction is written off to this account/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Pay Selected' }));
+    expect((mutate.mock.calls[0]![0] as { discountAccountId?: string }).discountAccountId).toBeUndefined();
   });
 });

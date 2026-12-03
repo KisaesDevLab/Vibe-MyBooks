@@ -7,6 +7,7 @@ import { todayLocalISO } from '../../utils/date';
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { usePayableBills, usePayBills } from '../../api/hooks/useAp';
+import { useCompanySettings } from '../../api/hooks/useCompany';
 import { useCheckSettings } from '../../api/hooks/useChecks';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -158,6 +159,18 @@ export function PayBillsPage() {
   );
   const netPayment = Math.max(0, totalBills - totalCredits);
 
+  // Bills saved before whole cents (balance 100.005) paid down to their
+  // fraction: the engine writes the fraction off to a discount account, so
+  // one has to be named (the company default, if any, is offered).
+  const writesOffFraction = selectedBillIds.some((id) => {
+    const bill = bills.find((b) => b.id === id);
+    const balance = bill?.balanceDue || '0';
+    return !!subCentPart(balance) && billSelections[id]?.amount === wholeCentsDown(balance);
+  });
+  const { data: companySettings } = useCompanySettings();
+  const [writeOffAccountId, setWriteOffAccountId] = useState('');
+  const writeOffAccount = writeOffAccountId || companySettings?.settings?.billDiscountAccountId || '';
+
   const filteredCredits = useMemo(() => {
     // Only show credits for vendors who have a selected bill
     const selectedVendors = new Set(
@@ -204,7 +217,7 @@ export function PayBillsPage() {
   // date. The DatePicker has `required` but native validation only
   // fires on form submit; keeping it in canSubmit guards the
   // imperative button click path too.
-  const canSubmit = bankAccountId && selectedBillIds.length > 0 && txnDate.length > 0;
+  const canSubmit = bankAccountId && selectedBillIds.length > 0 && txnDate.length > 0 && (!writesOffFraction || !!writeOffAccount);
   const paysByCheck = method === 'check' || method === 'check_handwritten';
 
   const handlePay = () => {
@@ -231,6 +244,7 @@ export function PayBillsPage() {
         referenceNumber: paysByCheck ? undefined : referenceNumber.trim() || undefined,
         bills: billsPayload,
         credits: creditsPayload.length > 0 ? creditsPayload : undefined,
+        discountAccountId: writesOffFraction ? writeOffAccount : undefined,
       },
       {
         onSuccess: (result) => {
@@ -396,6 +410,23 @@ export function PayBillsPage() {
           </div>
         )}
       </div>
+
+      {writesOffFraction && (
+        <div className="bg-amber-50 rounded-lg border border-amber-200 p-4 mb-4">
+          <p className="text-sm text-amber-900 mb-3">
+            A selected bill has a balance with a fraction of a cent, saved before amounts were whole cents. It is paid in
+            whole cents and the fraction is written off to this account.
+          </p>
+          <div className="max-w-sm">
+            <AccountSelector
+              label="Write-off account"
+              value={writeOffAccount}
+              onChange={setWriteOffAccountId}
+              required
+            />
+          </div>
+        </div>
+      )}
 
       {/* Credits */}
       {filteredCredits.length > 0 && (
