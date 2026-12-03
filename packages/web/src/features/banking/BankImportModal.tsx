@@ -12,6 +12,27 @@ import { X } from 'lucide-react';
 
 interface BankImportModalProps { onClose: () => void }
 
+/** "Column 2 — Description", or "Column 2" when the header cell is blank. */
+export function columnLabel(header: string, i: number): string {
+  return header ? `Column ${i + 1} — ${header}` : `Column ${i + 1}`;
+}
+
+/**
+ * Pick the date, description and amount columns from the header row by
+ * name; any not found keep the usual first-three-columns layout.
+ */
+export function guessCsvMapping(headers: string[]): { date: number; description: number; amount: number } {
+  const find = (re: RegExp, fallback: number) => {
+    const i = headers.findIndex((h) => re.test(h.trim()));
+    return i >= 0 ? i : fallback;
+  };
+  return {
+    date: find(/^(posting |transaction |trans\.? )?date$/i, 0),
+    description: find(/^(description|memo|payee|name|details)$/i, 1),
+    amount: find(/^amount$/i, 2),
+  };
+}
+
 export function BankImportModal({ onClose }: BankImportModalProps) {
   const navigate = useNavigate();
   const toast = useToast();
@@ -34,7 +55,9 @@ export function BankImportModal({ onClose }: BankImportModalProps) {
       const reader = new FileReader();
       reader.onload = (ev) => {
         const lines = (ev.target?.result as string).split('\n').filter((l) => l.trim());
-        setPreview(lines.slice(0, 6).map((l) => l.split(',').map((c) => c.trim().replace(/^"|"$/g, ''))));
+        const rows = lines.slice(0, 6).map((l) => l.split(',').map((c) => c.trim().replace(/^"|"$/g, '')));
+        setPreview(rows);
+        setMapping(guessCsvMapping(rows[0] ?? []));
       };
       reader.readAsText(f);
     } else {
@@ -108,24 +131,27 @@ export function BankImportModal({ onClose }: BankImportModalProps) {
                   <label className="block text-xs font-medium text-gray-500 mb-1">Date Column</label>
                   <select value={mapping.date} onChange={(e) => setMapping((m) => ({ ...m, date: +e.target.value }))}
                     className="block w-full rounded border border-gray-300 px-2 py-1.5 text-sm">
-                    {preview[0]?.map((_, i) => <option key={i} value={i}>Column {i + 1}</option>)}
+                    {preview[0]?.map((h, i) => <option key={i} value={i}>{columnLabel(h, i)}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-500 mb-1">Description Column</label>
                   <select value={mapping.description} onChange={(e) => setMapping((m) => ({ ...m, description: +e.target.value }))}
                     className="block w-full rounded border border-gray-300 px-2 py-1.5 text-sm">
-                    {preview[0]?.map((_, i) => <option key={i} value={i}>Column {i + 1}</option>)}
+                    {preview[0]?.map((h, i) => <option key={i} value={i}>{columnLabel(h, i)}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-500 mb-1">Amount Column</label>
                   <select value={mapping.amount} onChange={(e) => setMapping((m) => ({ ...m, amount: +e.target.value }))}
                     className="block w-full rounded border border-gray-300 px-2 py-1.5 text-sm">
-                    {preview[0]?.map((_, i) => <option key={i} value={i}>Column {i + 1}</option>)}
+                    {preview[0]?.map((h, i) => <option key={i} value={i}>{columnLabel(h, i)}</option>)}
                   </select>
                 </div>
               </div>
+              <p className="text-xs text-gray-500">
+                Amounts as on your bank statement: money out is negative, money in is positive.
+              </p>
               <div className="border rounded-lg overflow-auto max-h-40">
                 <table className="min-w-full text-xs">
                   <tbody className="divide-y divide-gray-200">
