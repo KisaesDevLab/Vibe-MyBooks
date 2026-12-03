@@ -16,6 +16,7 @@ import { MoneyInput } from '../../components/forms/MoneyInput';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { useToast } from '../../components/ui/Toaster';
 import { CHECK_MEMO_PRINT_LIMIT, type BillPaymentMethod } from '@kis-books/shared';
+import { displayBalance, subCentPart, wholeCentsDown } from './subCentBalance';
 
 interface BillSelection {
   selected: boolean;
@@ -94,7 +95,7 @@ export function PayBillsPage() {
         delete next[billId];
         return next;
       }
-      return { ...prev, [billId]: { selected: true, amount: parseFloat(balanceDue || '0').toFixed(2) } };
+      return { ...prev, [billId]: { selected: true, amount: wholeCentsDown(balanceDue || '0') } };
     });
   };
 
@@ -121,7 +122,7 @@ export function PayBillsPage() {
         ...prev,
         [creditId]: {
           selected: true,
-          amount: parseFloat(balanceDue || '0').toFixed(2),
+          amount: wholeCentsDown(balanceDue || '0'),
           billId: targetBill.id,
         },
       };
@@ -351,7 +352,7 @@ export function PayBillsPage() {
             <tbody>
               {bills.map((b) => {
                 const sel = billSelections[b.id];
-                const balance = parseFloat(b.balanceDue || '0');
+                const fraction = subCentPart(b.balanceDue || '0');
                 const overdue = b.daysOverdue && b.daysOverdue > 0;
                 return (
                   <tr key={b.id} className="border-b last:border-0">
@@ -369,13 +370,20 @@ export function PayBillsPage() {
                       {b.dueDate || '—'}
                       {overdue ? ` (${b.daysOverdue}d)` : ''}
                     </td>
-                    <td className="py-2 px-2 text-sm text-right font-mono">${balance.toFixed(2)}</td>
+                    <td className="py-2 px-2 text-sm text-right font-mono">${displayBalance(b.balanceDue || '0')}</td>
                     <td className="py-2 px-2">
                       {sel?.selected ? (
-                        <MoneyInput
-                          value={sel.amount}
-                          onChange={(v) => updateBillAmount(b.id, v)}
-                        />
+                        <>
+                          <MoneyInput
+                            value={sel.amount}
+                            onChange={(v) => updateBillAmount(b.id, v)}
+                          />
+                          {fraction && sel.amount === wholeCentsDown(b.balanceDue || '0') && (
+                            <p className="mt-1 text-xs text-gray-500">
+                              The last ${fraction} (saved before whole cents) is written off to the bill discount account.
+                            </p>
+                          )}
+                        </>
                       ) : (
                         <span className="text-xs text-gray-400">—</span>
                       )}
@@ -424,7 +432,7 @@ export function PayBillsPage() {
                     <td className="py-2 px-2 text-sm font-mono">{c.txnNumber}</td>
                     <td className="py-2 px-2 text-sm">{c.txnDate}</td>
                     <td className="py-2 px-2 text-sm text-right font-mono">
-                      ${parseFloat(c.balanceDue || '0').toFixed(2)}
+                      ${displayBalance(c.balanceDue || '0')}
                     </td>
                     <td className="py-2 px-2">
                       {sel?.selected ? (
