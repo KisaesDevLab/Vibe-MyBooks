@@ -51,9 +51,12 @@ interface GenericReportProps {
   // Optional display labels for coded values, per column key (e.g.
   // { kind: { credit: 'Credit' } }). Unknown values show as is.
   valueLabels?: Record<string, Record<string, string>>;
+  // For a report whose answer is not a flat list under `dataKey`: build the
+  // table rows from the whole response.
+  rowsFrom?: (data: unknown) => Record<string, unknown>[];
 }
 
-export function GenericReport({ title, endpoint, columns, useDateRange = true, useAsOfDate, useTagFilter = false, useBasis = false, extraParams, dataKey = 'data', totalsFrom, note, valueLabels }: GenericReportProps) {
+export function GenericReport({ title, endpoint, columns, useDateRange = true, useAsOfDate, useTagFilter = false, useBasis = false, extraParams, dataKey = 'data', totalsFrom, note, valueLabels, rowsFrom }: GenericReportProps) {
   const today = new Date();
   // Selection criteria persist for the tab session — namespaced per
   // report endpoint so the Trial Balance and AR Aging (etc.) each keep
@@ -103,7 +106,7 @@ export function GenericReport({ title, endpoint, columns, useDateRange = true, u
     if (entries.length > 0) totals = Object.fromEntries(entries);
   }
 
-  const rawRows: Array<Record<string, unknown>> | undefined = data?.[dataKey];
+  const rawRows: Array<Record<string, unknown>> | undefined = data ? (rowsFrom ? rowsFrom(data) : data[dataKey]) : undefined;
   const rows = rawRows && valueLabels
     ? rawRows.map((row) => {
       const out = { ...row };

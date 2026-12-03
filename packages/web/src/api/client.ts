@@ -2,6 +2,8 @@
 // Licensed under the PolyForm Small Business License 1.0.0.
 // Free for small businesses; see LICENSE for terms.
 
+import { friendlyApiMessage } from '../utils/apiErrorMessage';
+
 // `import.meta.env.BASE_URL` is the subpath the SPA is mounted under
 // (Vite injects this from the `base` option in vite.config.ts). It
 // always has a trailing slash — '/' at root, '/mb/' under a subpath —
@@ -189,7 +191,7 @@ export async function apiClient<T>(
       throw new ApiError(body?.error?.message || 'Session expired', 'ADMIN_SESSION_EXPIRED', undefined, 403);
     }
     throw new ApiError(
-      body?.error?.message || 'Request failed',
+      friendlyApiMessage(body?.error?.code, body?.error?.details, body?.error?.message || 'Request failed'),
       body?.error?.code,
       body?.error?.details,
       res.status,
