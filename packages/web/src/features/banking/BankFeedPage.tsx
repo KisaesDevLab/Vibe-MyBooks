@@ -1061,6 +1061,7 @@ export function BankFeedPage() {
                               value={item.assignedAccountId || item.suggestedAccountId || ''}
                               onChange={(v) => stageInlineCategory(item, v)}
                               compact
+                              autoFocus
                             />
                           </div>
                           <button

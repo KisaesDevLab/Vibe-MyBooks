@@ -30,9 +30,11 @@ interface AccountSelectorProps {
   dataCell?: string;
   // Standalone forms: focus target after an Enter pick (see SearchableDropdown).
   onAdvance?: () => boolean | void;
+  // Focus the search input on mount (see SearchableDropdown).
+  autoFocus?: boolean;
 }
 
-export function AccountSelector({ value, onChange, label, accountTypeFilter, required, compact, onNavigate, dataCell, onAdvance }: AccountSelectorProps) {
+export function AccountSelector({ value, onChange, label, accountTypeFilter, required, compact, onNavigate, dataCell, onAdvance, autoFocus }: AccountSelectorProps) {
   // 500 + server-side search-as-you-type: the previous one-shot 200 cap
   // made accounts past the first page unfindable in large COAs (same
   // truncation class as the ContactSelector vendor bug).
@@ -97,6 +99,7 @@ export function AccountSelector({ value, onChange, label, accountTypeFilter, req
         onNavigate={onNavigate}
         dataCell={dataCell}
         onAdvance={onAdvance}
+        autoFocus={autoFocus}
       />
       {showAddModal && (
         <QuickAddAccountModal
