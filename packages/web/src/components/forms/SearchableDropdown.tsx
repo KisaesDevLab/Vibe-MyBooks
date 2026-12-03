@@ -52,9 +52,12 @@ interface SearchableDropdownProps {
   // the dropdown falls back to the next focusable field in DOM order
   // (see focusNextField). Ignored when `onNavigate` is set (grids).
   onAdvance?: () => boolean | void;
+  // Focus the input (and open the list) on mount: for a picker that
+  // replaces a click target in place, so typing goes straight into it.
+  autoFocus?: boolean;
 }
 
-export function SearchableDropdown({ value, onChange, options, placeholder = 'Search...', label, required, className, onAddNew, addNewLabel, compact, onQueryChange, selectedLabel, onNavigate, dataCell, onAdvance }: SearchableDropdownProps) {
+export function SearchableDropdown({ value, onChange, options, placeholder = 'Search...', label, required, className, onAddNew, addNewLabel, compact, onQueryChange, selectedLabel, onNavigate, dataCell, onAdvance, autoFocus }: SearchableDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [highlightIndex, setHighlightIndex] = useState(0);
@@ -256,6 +259,7 @@ export function SearchableDropdown({ value, onChange, options, placeholder = 'Se
           value ? 'text-gray-900' : 'text-gray-500',
         )}
         autoComplete="off"
+        autoFocus={autoFocus}
       />
 
       {/* Clear button */}
