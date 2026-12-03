@@ -3,6 +3,7 @@
 // Free for small businesses; see LICENSE for terms.
 
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { useGenerateJE, usePostJE } from '../../api/hooks/usePayrollImport';
 import { useTags } from '../../api/hooks/useTags';
@@ -198,6 +199,14 @@ export function JEPreview({ sessionId, importMode, onComplete }: Props) {
           </table>
         </div>
       ))}
+
+      {previews.some(p => p.lines.some(l => !l.accountId)) && (
+        <div role="alert" className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          Some lines have no account yet, so the entry can't be posted. Choose an account for each payroll line in{' '}
+          <Link to="/settings/payroll-accounts" className="font-medium underline">Payroll Account Mapping</Link>,
+          then come back to this import from Import History.
+        </div>
+      )}
 
       {/* Actions */}
       <div className="flex justify-between pt-4">
