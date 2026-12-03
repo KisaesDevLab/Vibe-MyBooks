@@ -2,7 +2,7 @@
 // Licensed under the PolyForm Small Business License 1.0.0.
 // Free for small businesses; see LICENSE for terms.
 
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -236,11 +236,31 @@ const navGroups: NavGroup[] = [
   },
 ];
 
+// Menu paths nested under another menu path (Batch Entry under
+// Transactions, Bank Deposit under Banking, Budget vs. Actuals under
+// Budgets). On such a page only the nested entry is highlighted; the
+// parent still lights up for its own pages (a transaction's detail page).
+const MENU_PATHS: readonly string[] = [...adminNavItems, ...navGroups.flatMap((g) => g.items)].map((i) => i.to);
+
+/** The longer menu paths under `to` that take the highlight from it. */
+export function nestedMenuPaths(to: string, paths: readonly string[] = MENU_PATHS): string[] {
+  if (to === '/') return [];
+  return paths.filter((p) => p.startsWith(`${to}/`));
+}
+
+/** Whether a nested menu entry owns this location. */
+export function shadowedByNested(pathname: string, nested: readonly string[]): boolean {
+  return nested.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+}
+
 function SidebarLink({ item, end, onClick, collapsed }: { item: NavItem; end?: boolean; onClick?: () => void; collapsed?: boolean }) {
+  const { pathname } = useLocation();
+  const shadowed = shadowedByNested(pathname, nestedMenuPaths(item.to));
   return (
     <NavLink
       to={item.to}
       end={end}
+      aria-current={shadowed ? 'false' : 'page'}
       onClick={onClick}
       // Collapsed rail: icon-only, centered, with the label surfaced via
       // title (hover tooltip) + aria-label (screen readers).
@@ -250,10 +270,10 @@ function SidebarLink({ item, end, onClick, collapsed }: { item: NavItem; end?: b
         clsx(
           'flex items-center rounded-lg text-sm font-medium transition-colors',
           collapsed ? 'justify-center px-2 py-2' : 'gap-3 px-3 py-2',
-          isActive ? 'sidebar-active' : 'sidebar-item',
+          isActive && !shadowed ? 'sidebar-active' : 'sidebar-item',
         )
       }
-      style={({ isActive }) => isActive
+      style={({ isActive }) => isActive && !shadowed
         ? { backgroundColor: '#1F2937', color: '#FFFFFF' }
         : { color: '#D1D5DB' }
       }
