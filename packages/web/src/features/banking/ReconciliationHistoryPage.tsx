@@ -16,6 +16,7 @@ import { selectRows } from '../../utils/columnView';
 import { reconSignoffBadge } from '@kis-books/shared';
 import { ReconSignoffStatusBadge } from '../reports/reconciliation/ReconProofSections';
 import { reconcileErrorMessage } from './reconcileErrors';
+import { useClosedPeriodPrompt, type ClosedPeriodAnswer } from '../../components/ui/ClosedPeriodDialog';
 
 type HistorySortKey = 'statementDate' | 'endingBalance' | 'status' | 'completed';
 
@@ -45,9 +46,15 @@ export function ReconciliationHistoryPage() {
   // most recent — the ONLY one eligible to undo (server enforces this too).
   const latestCompleteId = data?.reconciliations.find((r) => r.status === 'complete')?.id;
   // clear_checks: reopen with every line unticked, as this screen always did.
-  const onUndo = (id: string) => undoRecon.mutate({ id, mode: 'clear_checks' }, {
+  // A closed period asks for the closing date password (or a staff
+  // confirmation when none is set) and the undo is sent again with it.
+  const closedPeriod = useClosedPeriodPrompt('Undo reconciliation');
+  const onUndo = (id: string, answer: ClosedPeriodAnswer = {}) => undoRecon.mutate({ id, mode: 'clear_checks', ...answer }, {
     onSuccess: () => toast.success('Reconciliation undone.'),
-    onError: (err) => toast.error(reconcileErrorMessage(err, 'Could not undo reconciliation.')),
+    onError: (err) => {
+      if (closedPeriod.handle(err, (next) => onUndo(id, next))) return;
+      toast.error(reconcileErrorMessage(err, 'Could not undo reconciliation.'));
+    },
   });
 
   return (
@@ -121,6 +128,7 @@ export function ReconciliationHistoryPage() {
           </table>
         </div>
       )}
+      {closedPeriod.dialog}
     </div>
   );
 }
