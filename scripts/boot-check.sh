@@ -71,7 +71,11 @@ fi
 # The worker: same image, the command docker-compose.prod.yml gives it. It
 # has no health endpoint; a missing module or bad import exits within
 # seconds, so staying up for 30 seconds is the check.
-docker run -d --name "$id-worker" --network "$id" \n  -e DATABASE_URL="postgresql://kisbooks:bootcheck@$id-db:5432/kisbooks" \n  -e REDIS_URL="redis://$id-redis:6379" \n  -e JWT_SECRET="$key" -e ENCRYPTION_KEY="$key" -e PLAID_ENCRYPTION_KEY="$key" \n  -e NODE_ENV=production "$image" npx tsx packages/worker/src/index.ts >/dev/null
+docker run -d --name "$id-worker" --network "$id" \
+  -e DATABASE_URL="postgresql://kisbooks:bootcheck@$id-db:5432/kisbooks" \
+  -e REDIS_URL="redis://$id-redis:6379" \
+  -e JWT_SECRET="$key" -e ENCRYPTION_KEY="$key" -e PLAID_ENCRYPTION_KEY="$key" \
+  -e NODE_ENV=production "$image" npx tsx packages/worker/src/index.ts >/dev/null
 
 for _ in $(seq 1 10); do
   sleep 3
