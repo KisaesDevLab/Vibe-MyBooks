@@ -11,7 +11,7 @@ import { LineTagPicker } from '../../components/forms/SplitRowV2';
 import { useSessionState } from '../../hooks/useSessionState';
 import { useColumnView } from '../../hooks/useColumnView';
 import { SortableTh } from '../../components/ui/SortableTh';
-import { useAiConfig, useAiCategorize, useAiBatchCategorize } from '../../api/hooks/useAi';
+import { useAiStatus, useAiCategorize, useAiBatchCategorize } from '../../api/hooks/useAi';
 import { AiBannerForTask } from '../../components/ui/AiBannerForTask';
 import { AccountSelector } from '../../components/forms/AccountSelector';
 import { ContactSelector, type ContactSelection } from '../../components/forms/ContactSelector';
@@ -197,7 +197,9 @@ export function BankFeedPage() {
     offset,
   });
   const { data: connectionsData } = useBankConnections();
-  const { data: aiConfig } = useAiConfig();
+  // /ai/status, not /ai/admin/config: the admin config is super-admin-only,
+  // so for everyone else it was refused (403) and the AI buttons never showed.
+  const { data: aiStatus } = useAiStatus();
   const assign = useAssignFeedItem();
   const approve = useApproveFeedItem();
   const suggestAccount = useSuggestAccountForContact();
@@ -255,7 +257,7 @@ export function BankFeedPage() {
     if (r.refresh) refetch();
   };
 
-  const aiEnabled = aiConfig?.isEnabled === true;
+  const aiEnabled = aiStatus?.hasCategorization === true;
   const firstLoad = isLoading && !data;
 
   const handleSort = (key: SortKey) => {
