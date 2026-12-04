@@ -102,7 +102,7 @@ export function DemoteRuleModal({ rule, firmId, onClose, onSuccess }: Props) {
                 ))}
               </select>
               <span className="text-[11px] text-gray-500">
-                The rule moves to this tenant; other tenants will no longer see it.
+                The rule moves to this client; your other clients will no longer use it.
               </span>
             </label>
           )}
