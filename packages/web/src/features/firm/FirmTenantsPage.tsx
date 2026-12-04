@@ -49,8 +49,7 @@ export function FirmTenantsPage() {
         <div>
           <h2 className="text-base font-semibold text-gray-900">Managed tenants</h2>
           <p className="text-xs text-gray-500">
-            Tenants assigned to this firm receive the firm&apos;s tenant_firm and
-            global_firm rules.
+            Clients assigned to this firm get the firm&apos;s Firm and Global rules.
           </p>
         </div>
         {!isReadonlyMember && (
@@ -194,12 +193,15 @@ function AssignTenantDialog({
   return (
     <div
       className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="assign-tenant-title"
     >
       <div
         className="bg-white rounded-lg shadow-xl w-full max-w-md p-5 flex flex-col gap-3"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="text-lg font-semibold text-gray-900">Assign tenant</h2>
+        <h2 id="assign-tenant-title" className="text-lg font-semibold text-gray-900">Assign tenant</h2>
         <p className="text-xs text-gray-500">
           Pick a tenant to bring under this firm. Only tenants you own or are the accountant on (and
           that aren&apos;t already assigned here) are shown.

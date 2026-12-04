@@ -26,9 +26,24 @@ vi.mock('../../api/hooks/useFirms', () => ({
   useSetStaffTenantAccess: () => idle,
   useFirmUserCapabilities: () => ({ data: undefined, isLoading: false, error: null }),
   useSetFirmUserCapabilities: () => idle,
+  useFirmTenants: () => ({ isLoading: false, error: null, data: { assignments: [] } }),
+  useAssignableTenants: () => ({ isLoading: false, data: { tenants: [{ tenantId: 't2', name: 'Placeholder Co', slug: 'placeholder-co' }] } }),
+  useAssignTenantToFirm: () => idle,
+  useUnassignTenantFromFirm: () => idle,
 }));
 
 const { FirmStaffPage } = await import('./FirmStaffPage');
+const { FirmTenantsPage } = await import('./FirmTenantsPage');
+
+describe('Firm managed tenants text', () => {
+  it('names the rule tiers as the app shows them and opens Assign as a dialog', () => {
+    renderRoute(<FirmTenantsPage />, { path: '/firm/:firmId/tenants', route: '/firm/f1/tenants' });
+    expect(screen.getByText("Clients assigned to this firm get the firm's Firm and Global rules.")).toBeTruthy();
+    expect(screen.queryByText(/tenant_firm|global_firm/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Assign tenant/ }));
+    expect(screen.getByRole('dialog', { name: 'Assign tenant' })).toBeTruthy();
+  });
+});
 
 describe('Firm staff role names', () => {
   it('names the roles for people in the roster and the invite', () => {
