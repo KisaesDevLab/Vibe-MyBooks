@@ -70,7 +70,7 @@ export function FirmTenantsPage() {
       ) : forbidden || (isReadonlyMember && !data) ? (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
           Read-only firm members can&apos;t view the managed-tenant list. Ask a firm admin
-          for the firm_staff role if you need it.
+          for the Staff role if you need it.
         </div>
       ) : (
         <>
