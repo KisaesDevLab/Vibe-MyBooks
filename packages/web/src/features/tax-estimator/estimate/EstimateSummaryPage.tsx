@@ -184,7 +184,7 @@ export function EstimateSummaryPage() {
                     Includes companies outside your client access because you&rsquo;re on this taxpayer&rsquo;s access list.
                   </p>
                 )}
-                <ReadinessBanner taxpayerId={tp.id} taxYear={taxYear} estimate={e} readiness={readiness.data} readinessError={readiness.isError} />
+                <ReadinessBanner taxpayerId={tp.id} taxYear={taxYear} residentState={tp.residentState} estimate={e} readiness={readiness.data} readinessError={readiness.isError} />
                 <KeyFigures estimate={e} />
                 <div className="flex flex-wrap gap-5 items-start">
                   <div className="flex-[999_1_40rem] min-w-0 space-y-5"><CalculationTable estimate={e} /></div>
