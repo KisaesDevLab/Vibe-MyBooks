@@ -32,10 +32,24 @@ website; they, the database snapshot and the sign-in are never committed.
    `docker build -t walk-web:latest -f packages/web/Dockerfile .`).
 3. **Stack.** `cp stack.env.example stack.env`, fill in the secrets, then
    `docker compose -f stack.yml up -d`.
-4. **Demo company.** Create a demo owner and the demo company (Admin → demo data),
-   add it to a firm, and turn on the features the areas show. Then save the
-   database as `snapshot-firm.dump`:
+4. **Demo company and snapshot (not scripted here).** The areas expect the
+   demo company built by the engine's demo-data seeder ("Demo Bookkeeping Co"),
+   a second client, both in one firm, Global rules (`RULES_TIERED_V1`) and the
+   Trial Balance, Tax Estimator, Financial Statements and Uncategorized Review
+   features turned on, and a demo owner who can sign in. Building that is
+   outside this folder. Once it is in place, save it as `snapshot-firm.dump`:
    `docker compose -f stack.yml exec -T db pg_dump -U kisbooks -d kisbooks -Fc > snapshot-firm.dump`.
+
+## Which build the areas expect
+
+The scripts follow the app as it is after these open PRs. Until they are
+released, record those areas from a build that includes them:
+
+| Area | Needs |
+|---|---|
+| 06 Banking | The money-out choice on Import File: web #270, engine #151. |
+| 11 Firm | Promote to Global with matching and standard tags: engine #146 and #150, web #272 to #281. |
+| 08 Practice | The 1099 W-9 check by the year's floor: engine #142 (`restore.sh` removes the old default until then). |
 
 ## Record an area
 
