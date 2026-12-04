@@ -2,9 +2,10 @@
 // Licensed under the PolyForm Small Business License 1.0.0.
 // Free for small businesses; see LICENSE for terms.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Plus } from 'lucide-react';
-import type { Action, ActionType, RuleScope } from '@kis-books/shared';
+import type { Action, ActionType, ConditionalRule, RuleScope } from '@kis-books/shared';
 import { Button } from '../../../components/ui/Button';
 import { LoadingSpinner } from '../../../components/ui/LoadingSpinner';
 import { useConditionalRules, type RuleWithStats } from '../../../api/hooks/useConditionalRules';
@@ -13,6 +14,7 @@ import { useColumnView } from '../../../hooks/useColumnView';
 import { RulesFilterBar, type ActiveFilter, type CompanyScopeFilter, type TierFilter } from './RulesFilterBar';
 import { BulkActionMenu } from './BulkActionMenu';
 import { RuleBuilderModal } from './RuleBuilderModal';
+import { GlobalMatchModal } from './GlobalMatchModal';
 import { SuggestionsBanner } from './suggestions/SuggestionsBanner';
 import { ImportExportMenu } from './io/ImportExportMenu';
 import { PromoteRuleModal } from './PromoteRuleModal';
@@ -58,6 +60,23 @@ export function RulesPage({ variant = 'practice' }: { variant?: 'practice' | 'ba
 
   const firmId = data?.firmId ?? null;
   const firmRole = data?.firmRole ?? null;
+  // Firm → Rules "New global rule" lands here with ?new=global: open the
+  // builder on the Global tier once the caller's firm role is known.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [newScope, setNewScope] = useState<RuleScope | undefined>(undefined);
+  const [matchingRule, setMatchingRule] = useState<ConditionalRule | null>(null);
+  const wantsNewGlobal = searchParams.get('new') === 'global';
+  useEffect(() => {
+    if (!wantsNewGlobal || isLoading) return;
+    if (firmRole === 'firm_admin') {
+      setEditingRule(null);
+      setNewScope('global_firm');
+      setBuilderOpen(true);
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete('new');
+    setSearchParams(next, { replace: true });
+  }, [wantsNewGlobal, isLoading, firmRole, searchParams, setSearchParams]);
 
   const filtered = useMemo(() => {
     const all = data?.rules ?? [];
@@ -173,11 +192,18 @@ export function RulesPage({ variant = 'practice' }: { variant?: 'practice' | 'ba
         firmRole={firmRole}
         onRequestPromote={editingRule ? () => { setPromotingRule(editingRule); setBuilderOpen(false); } : undefined}
         onRequestDemote={editingRule ? () => { setDemotingRule(editingRule); setBuilderOpen(false); } : undefined}
+        initialScope={newScope}
+        onCreated={(created) => { if (created.scope === 'global_firm') setMatchingRule(created); }}
         onClose={() => {
           setBuilderOpen(false);
           setEditingRule(null);
+          setNewScope(undefined);
         }}
       />
+
+      {matchingRule && (
+        <GlobalMatchModal rule={matchingRule} onClose={() => setMatchingRule(null)} />
+      )}
 
       {promotingRule && (
         <PromoteRuleModal
