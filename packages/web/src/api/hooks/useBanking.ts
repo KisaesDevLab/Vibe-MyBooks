@@ -313,13 +313,15 @@ export interface BankFileImportResult {
 export function useImportBankFile() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { file: File; accountId: string; mapping?: Record<string, number>; startDate?: string; endDate?: string }) => {
+    // moneyOut: how a CSV's amount column writes money out (engine bank-csv-sign-v1).
+    mutationFn: async (input: { file: File; accountId: string; mapping?: Record<string, number>; startDate?: string; endDate?: string; moneyOut?: 'negative' | 'positive' }) => {
       const formData = new FormData();
       formData.append('file', input.file);
       formData.append('accountId', input.accountId);
       if (input.mapping) formData.append('mapping', JSON.stringify(input.mapping));
       if (input.startDate) formData.append('startDate', input.startDate);
       if (input.endDate) formData.append('endDate', input.endDate);
+      if (input.moneyOut) formData.append('moneyOut', input.moneyOut);
       const res = await fetch(`${API_BASE}/banking/feed/import`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` },

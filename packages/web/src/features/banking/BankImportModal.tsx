@@ -33,6 +33,18 @@ export function guessCsvMapping(headers: string[]): { date: number; description:
   };
 }
 
+export type MoneyOutSign = 'negative' | 'positive';
+
+/**
+ * Whether a CSV amount is money in or out, given how the file writes money
+ * out. Null for a blank, zero or unreadable amount (the import skips those).
+ */
+export function flowOf(amountText: string | undefined, moneyOut: MoneyOutSign): 'In' | 'Out' | null {
+  const n = Number.parseFloat((amountText ?? '').replace(/[$\s]/g, ''));
+  if (!Number.isFinite(n) || n === 0) return null;
+  return (n < 0) === (moneyOut === 'negative') ? 'Out' : 'In';
+}
+
 export function BankImportModal({ onClose }: BankImportModalProps) {
   const navigate = useNavigate();
   const toast = useToast();
@@ -40,6 +52,8 @@ export function BankImportModal({ onClose }: BankImportModalProps) {
   const [accountId, setAccountId] = useState('');
   const [preview, setPreview] = useState<string[][]>([]);
   const [mapping, setMapping] = useState({ date: 0, description: 1, amount: 2 });
+  // How the file writes money out; most banks use a negative amount.
+  const [moneyOut, setMoneyOut] = useState<MoneyOutSign>('negative');
   // Optional import window — only transactions in [startDate, endDate] are imported.
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -68,7 +82,10 @@ export function BankImportModal({ onClose }: BankImportModalProps) {
   const handleImport = () => {
     if (!file || !accountId || dateRangeInvalid) return;
     importFile.mutate(
-      { file, accountId, mapping, startDate: startDate || undefined, endDate: endDate || undefined },
+      {
+        file, accountId, mapping, startDate: startDate || undefined, endDate: endDate || undefined,
+        ...(file.name.toLowerCase().endsWith('.csv') ? { moneyOut } : {}),
+      },
       {
         onSuccess: (data) => {
           // Subtle degradation warning: the rows imported fine, but the AI
@@ -149,17 +166,36 @@ export function BankImportModal({ onClose }: BankImportModalProps) {
                   </select>
                 </div>
               </div>
-              <p className="text-xs text-gray-500">
-                Amounts as on your bank statement: money out is negative, money in is positive.
-              </p>
+              <fieldset>
+                <legend className="block text-xs font-medium text-gray-500 mb-1">Money out in this file is</legend>
+                <div className="flex flex-wrap gap-4 text-sm">
+                  <label className="flex items-center gap-1.5">
+                    <input type="radio" name="money-out" value="negative" checked={moneyOut === 'negative'} onChange={() => setMoneyOut('negative')} />
+                    Negative <span className="text-gray-500">(most banks)</span>
+                  </label>
+                  <label className="flex items-center gap-1.5">
+                    <input type="radio" name="money-out" value="positive" checked={moneyOut === 'positive'} onChange={() => setMoneyOut('positive')} />
+                    Positive
+                  </label>
+                </div>
+                <p className="text-xs text-gray-500 mt-1">
+                  Check the In / Out column below: a payment or fee should read Out, a deposit In.
+                </p>
+              </fieldset>
               <div className="border rounded-lg overflow-auto max-h-40">
                 <table className="min-w-full text-xs">
                   <tbody className="divide-y divide-gray-200">
-                    {preview.map((row, i) => (
-                      <tr key={i} className={i === 0 ? 'bg-gray-50 font-medium' : ''}>
-                        {row.map((cell, j) => <td key={j} className="px-3 py-1">{cell}</td>)}
-                      </tr>
-                    ))}
+                    {preview.map((row, i) => {
+                      const flow = i === 0 ? null : flowOf(row[mapping.amount], moneyOut);
+                      return (
+                        <tr key={i} className={i === 0 ? 'bg-gray-50 font-medium' : ''}>
+                          {row.map((cell, j) => <td key={j} className="px-3 py-1">{cell}</td>)}
+                          <td className={'px-3 py-1 ' + (flow === 'Out' ? 'text-red-600' : flow === 'In' ? 'text-green-700' : '')} data-testid={i === 0 ? undefined : 'flow'}>
+                            {i === 0 ? 'In / Out' : flow ?? ''}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
