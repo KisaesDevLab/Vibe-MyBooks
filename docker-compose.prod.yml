@@ -92,6 +92,12 @@ services:
       - "${PORT:-3001}:3001"
     env_file: .env
     environment:
+      # .env's PORT is the HOST port (the mapping above). Inside the
+      # container the API always listens on 3001, which nginx (api:3001),
+      # the healthcheck and the port mapping all expect; without this an
+      # install on another host port listened on that port inside too and
+      # never became healthy.
+      PORT: "3001"
       DATABASE_URL: postgresql://${POSTGRES_USER:-kisbooks}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env for production}@db:5432/${POSTGRES_DB:-kisbooks}
       REDIS_URL: redis://redis:6379
       TAILSCALE_SOCKET_PATH: /var/run/tailscale/tailscaled.sock
