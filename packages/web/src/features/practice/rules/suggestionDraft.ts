@@ -9,8 +9,15 @@ import type { ActionsField, ConditionAST } from '@kis-books/shared';
 
 export interface NewRuleDraft { name: string; conditions: ConditionAST; actions: ActionsField }
 
-/** tenantId → the account a suggestion found at that client (pre-selected in the match step). */
-export type MatchPreselect = Record<string, { id: string; name: string }>;
+/**
+ * From a suggestion: for the rule's account `sourceId` (the base client's
+ * account it was built on), the account each other client already codes the
+ * payee to (tenantId → account), pre-selected in the match step.
+ */
+export interface MatchPreselect {
+  sourceId: string;
+  accounts: Record<string, { id: string; name: string }>;
+}
 
 /** "City Power & Light" from "city power & light", for the rule's name. */
 function titleCase(text: string): string {

@@ -80,8 +80,10 @@ export function RulesPage({ variant = 'practice' }: { variant?: 'practice' | 'ba
       setEditingRule(null);
       setNewScope('global_firm');
       if (contains) {
-        setNewDraft(suggestionDraft(contains, searchParams.get('account') ?? ''));
-        setMatchPreselect(takeSuggestionHandoff(contains)?.accounts);
+        const account = searchParams.get('account') ?? '';
+        setNewDraft(suggestionDraft(contains, account));
+        const handoff = takeSuggestionHandoff(contains);
+        setMatchPreselect(handoff && account ? { sourceId: account, accounts: handoff.accounts } : undefined);
       }
       setBuilderOpen(true);
     }

@@ -30,13 +30,23 @@ import {
 const sourceKey = (s: { kind: string; sourceId: string }) => `${s.kind}:${s.sourceId}`;
 const rowKey = (tenantId: string, t: { kind: string; sourceId: string }) => `${tenantId}|${sourceKey(t)}`;
 
+/** The suggestion's account for this client and target, when the target is the account it was built on. */
+export function preselectFor(preselect: MatchPreselect | undefined, tenantId: string, t: MatchClientTarget) {
+  if (!preselect || t.kind !== 'account' || t.sourceId !== preselect.sourceId) return undefined;
+  return preselect.accounts[tenantId];
+}
+
 /**
  * '' keeps what the client uses today; otherwise the pre-selected id: the
- * suggestion's account for an account target (`pre`), else an exact match.
+ * suggestion's account (`pre`) where the client has nothing yet, else an
+ * exact match. A mapping, tag or name the client already resolves by is
+ * kept: a mapping is per account, so it would redirect the client's other
+ * Global rules that set the same account (the suggested account is still
+ * offered in the list).
  */
 export function defaultChoice(t: MatchClientTarget, pre?: { id: string }): string {
   if (t.current.via === 'mapping') return '';
-  if (pre && t.kind === 'account') return 'id' in t.current && t.current.id === pre.id ? '' : pre.id;
+  if (pre) return t.current.via === 'create' || t.current.via === 'none' ? pre.id : '';
   const top = t.candidates[0];
   if (!top || top.percent < 100) return '';
   if ('id' in t.current && t.current.id === top.id) return '';
@@ -49,7 +59,7 @@ export function changedChoices(clients: MatchClient[], explicit: Record<string, 
   for (const c of clients) {
     if (!c.canSave) continue;
     for (const t of c.targets) {
-      const v = explicit[rowKey(c.tenantId, t)] ?? defaultChoice(t, preselect?.[c.tenantId]);
+      const v = explicit[rowKey(c.tenantId, t)] ?? defaultChoice(t, preselectFor(preselect, c.tenantId, t));
       if (!v) continue;
       if ('id' in t.current && t.current.id === v) continue;
       out.push({ tenantId: c.tenantId, kind: t.kind, sourceId: t.sourceId, targetId: v });
@@ -106,7 +116,7 @@ export function useGlobalMatch(ruleId: string, enabled: boolean, preselect?: Mat
       setExplicit((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => !key.endsWith(`|${k}`))));
     },
     preselect,
-    valueFor: (tenantId: string, t: MatchClientTarget) => explicit[rowKey(tenantId, t)] ?? defaultChoice(t, preselect?.[tenantId]),
+    valueFor: (tenantId: string, t: MatchClientTarget) => explicit[rowKey(tenantId, t)] ?? defaultChoice(t, preselectFor(preselect, tenantId, t)),
     setValue: (tenantId: string, t: MatchClientTarget, v: string) =>
       setExplicit((prev) => ({ ...prev, [rowKey(tenantId, t)]: v })),
     choices: changedChoices(clients, explicit, preselect),
@@ -160,8 +170,9 @@ export function GlobalMatchPanel({ state, saveVerb = 'promote' }: { state: Globa
         </p>
         {state.preselect && (
           <p data-testid="global-match-suggested">
-            From the suggestion: the account each client already codes this payee to is pre-selected
-            (a client with a mapping keeps it).
+            From the suggestion: the account each client already codes this payee to is pre-selected where
+            the client has none yet; a client that already uses an account (mapping, tag or name) keeps it, with
+            the suggested one offered in the list.
           </p>
         )}
         <p>A pick applies at that client to every Firm or Global rule that sets the same account or vendor.</p>
@@ -198,7 +209,7 @@ export function GlobalMatchPanel({ state, saveVerb = 'promote' }: { state: Globa
                   if (!t) return null;
                   const today = describeCurrent(t.current, s);
                   // The suggestion's account may rank below the list's floor: offer it anyway.
-                  const pre = t.kind === 'account' ? state.preselect?.[c.tenantId] : undefined;
+                  const pre = preselectFor(state.preselect, c.tenantId, t);
                   const extra = pre && !t.candidates.some((cand) => cand.id === pre.id) ? pre : null;
                   return (
                     <tr key={c.tenantId} className="border-b border-gray-100 align-top">

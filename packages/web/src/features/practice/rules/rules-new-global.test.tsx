@@ -74,7 +74,7 @@ describe('Rules page: ?new=global', () => {
     });
     expect(sessionStorage.getItem('kis.globalRuleSuggestion')).toBeNull(); // read once
     fireEvent.click(screen.getByRole('button', { name: 'create global' }));
-    expect(JSON.parse(screen.getByTestId('match-modal').getAttribute('data-preselect')!)).toEqual({ tB: { id: 'b-util', name: 'Utilities' } });
+    expect(JSON.parse(screen.getByTestId('match-modal').getAttribute('data-preselect')!)).toEqual({ sourceId: 'a-util', accounts: { tB: { id: 'b-util', name: 'Utilities' } } });
   });
 
   it('ignores a hand-off left over from another suggestion', () => {
