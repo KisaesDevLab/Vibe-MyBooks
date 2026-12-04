@@ -157,6 +157,7 @@ describe('GlobalMatchModal (a rule that is already Global)', () => {
     const onClose = vi.fn();
     render(<GlobalMatchModal rule={{ id: 'r1', name: 'City Power → Utilities' }} onClose={onClose} />);
     expect(screen.getByRole('dialog', { name: 'Match City Power → Utilities at your other clients' })).toBeInTheDocument();
+    expect(screen.getByText(/Nothing is saved until you save\./)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Save 1 match' }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(save).toHaveBeenCalledWith({ ruleId: 'r1', choices: [{ tenantId: 'tB', kind: 'account', sourceId: 'src-util', targetId: 'b-util' }] });

@@ -65,7 +65,7 @@ export function GlobalMatchModal({ rule, onClose }: Props) {
               Practice → Client Rules Overview.
             </p>
           ) : (
-            <GlobalMatchPanel state={match} />
+            <GlobalMatchPanel state={match} saveVerb="save" />
           )}
           {error && <p className="text-xs text-rose-700" role="alert">{error}</p>}
         </div>
