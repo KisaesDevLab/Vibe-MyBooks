@@ -101,13 +101,15 @@ env_value() {
 # Dump the database before an update. The update can apply migrations that
 # can't be undone, so the update stops if the dump fails. The dump is a
 # pg_dump custom-format file: it is NOT encrypted and does not include
-# uploaded files (those stay under $DATA_ROOT/uploads).
+# uploaded files (those stay under $DATA_ROOT/uploads). No sudo: the dump goes
+# to $DATA_ROOT/backups when this user can write there (root), otherwise to
+# $INSTALL_DIR/backups, which the user who installed owns.
 backup_before_update() {
   if [ "$SKIP_BACKUP" = "1" ]; then
     info "VIBE_MYBOOKS_SKIP_BACKUP=1 — skipping the pre-update database backup."
     return 0
   fi
-  local pg_user pg_db stamp dir file waited=0
+  local pg_user pg_db stamp dir file prev_image prev_code waited=0
   pg_user=$(env_value POSTGRES_USER); pg_user=${pg_user:-kisbooks}
   pg_db=$(env_value POSTGRES_DB); pg_db=${pg_db:-kisbooks}
   stamp=$(date -u '+%Y%m%d-%H%M%S')
@@ -125,28 +127,37 @@ backup_before_update() {
     sleep 2
   done
 
-  dir="$DATA_ROOT/backups"
-  if ! $SUDO mkdir -p "$dir" 2>/dev/null; then
+  if [ -d "$DATA_ROOT/backups" ] && [ -w "$DATA_ROOT/backups" ]; then
+    dir="$DATA_ROOT/backups"
+  else
     dir="$INSTALL_DIR/backups"
-    mkdir -p "$dir"
+    mkdir -p "$dir" && chmod 700 "$dir" || { error "Could not create $dir. Nothing was updated."; exit 1; }
   fi
   file="$dir/pre-update-$stamp.dump"
   # umask: the dump holds the whole ledger, readable by its owner only.
-  if ! (umask 077; docker compose -f "$COMPOSE_FILE" exec -T db pg_dump -U "$pg_user" -d "$pg_db" -Fc | $SUDO tee "$file" >/dev/null); then
-    $SUDO rm -f "$file" 2>/dev/null || true
+  if ! (umask 077; docker compose -f "$COMPOSE_FILE" exec -T db pg_dump -U "$pg_user" -d "$pg_db" -Fc > "$file"); then
+    rm -f "$file"
     error "The database backup failed. Nothing was updated."
     error "Free disk space or fix the error above, then run the update again."
     exit 1
   fi
-  $SUDO chmod 600 "$file" 2>/dev/null || true
   # A dump pg_restore can't list is no backup: check it before going on.
-  if [ ! -s "$file" ] || ! $SUDO cat "$file" | docker compose -f "$COMPOSE_FILE" exec -T db pg_restore -l >/dev/null 2>&1; then
+  if [ ! -s "$file" ] || ! docker compose -f "$COMPOSE_FILE" exec -T db pg_restore -l < "$file" >/dev/null 2>&1; then
     error "The database backup at $file could not be read back. Nothing was updated."
     exit 1
   fi
-  success "Database backed up to $file ($($SUDO du -h "$file" | cut -f1))."
+  # What was running, so a restore can go back to it.
+  prev_code=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
+  prev_image=$(docker inspect --format '{{index .RepoDigests 0}}' "$(docker compose -f "$COMPOSE_FILE" images -q api 2>/dev/null | head -1)" 2>/dev/null || echo unknown)
+  success "Database backed up to $file ($(du -h "$file" | cut -f1))."
   info "  It is not encrypted and does not include uploaded files; keep it somewhere safe."
-  info "  To restore it: docker compose -f $COMPOSE_FILE exec -T db pg_restore -U $pg_user -d $pg_db --clean --if-exists < $file"
+  info "  Before this update: code $prev_code, API image $prev_image."
+  info "  To go back to it (run in $INSTALL_DIR):"
+  info "    docker compose -f $COMPOSE_FILE stop api worker web"
+  info "    docker compose -f $COMPOSE_FILE exec -T db dropdb -U $pg_user --force $pg_db"
+  info "    docker compose -f $COMPOSE_FILE exec -T db createdb -U $pg_user -O $pg_user $pg_db"
+  info "    docker compose -f $COMPOSE_FILE exec -T db pg_restore -U $pg_user -d $pg_db < $file"
+  info "    then run the earlier version (git checkout $prev_code, and pin VIBE_MYBOOKS_VERSION in .env) and: docker compose -f $COMPOSE_FILE up -d"
 }
 
 # ─── Check prerequisites ──────────────────────────────────────
