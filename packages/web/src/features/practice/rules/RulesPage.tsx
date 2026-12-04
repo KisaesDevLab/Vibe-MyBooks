@@ -15,6 +15,8 @@ import { RulesFilterBar, type ActiveFilter, type CompanyScopeFilter, type TierFi
 import { BulkActionMenu } from './BulkActionMenu';
 import { RuleBuilderModal } from './RuleBuilderModal';
 import { GlobalMatchModal } from './GlobalMatchModal';
+import { suggestionDraft, type MatchPreselect, type NewRuleDraft } from './suggestionDraft';
+import { takeSuggestionHandoff } from '../../../api/hooks/useGlobalRuleSuggestions';
 import { SuggestionsBanner } from './suggestions/SuggestionsBanner';
 import { ImportExportMenu } from './io/ImportExportMenu';
 import { PromoteRuleModal } from './PromoteRuleModal';
@@ -65,16 +67,28 @@ export function RulesPage({ variant = 'practice' }: { variant?: 'practice' | 'ba
   const [searchParams, setSearchParams] = useSearchParams();
   const [newScope, setNewScope] = useState<RuleScope | undefined>(undefined);
   const [matchingRule, setMatchingRule] = useState<ConditionalRule | null>(null);
+  // A suggested Global rule (Firm → Rules → Suggested) also brings its payee
+  // text and this client's account (?contains=&account=), plus each other
+  // client's account for the match step (sessionStorage).
+  const [newDraft, setNewDraft] = useState<NewRuleDraft | undefined>(undefined);
+  const [matchPreselect, setMatchPreselect] = useState<MatchPreselect | undefined>(undefined);
   const wantsNewGlobal = searchParams.get('new') === 'global';
   useEffect(() => {
     if (!wantsNewGlobal || isLoading) return;
+    const contains = searchParams.get('contains');
     if (firmRole === 'firm_admin') {
       setEditingRule(null);
       setNewScope('global_firm');
+      if (contains) {
+        const account = searchParams.get('account') ?? '';
+        setNewDraft(suggestionDraft(contains, account));
+        const handoff = takeSuggestionHandoff(contains);
+        setMatchPreselect(handoff && account ? { sourceId: account, accounts: handoff.accounts } : undefined);
+      }
       setBuilderOpen(true);
     }
     const next = new URLSearchParams(searchParams);
-    next.delete('new');
+    for (const k of ['new', 'contains', 'account']) next.delete(k);
     setSearchParams(next, { replace: true });
   }, [wantsNewGlobal, isLoading, firmRole, searchParams, setSearchParams]);
 
@@ -193,16 +207,22 @@ export function RulesPage({ variant = 'practice' }: { variant?: 'practice' | 'ba
         onRequestPromote={editingRule ? () => { setPromotingRule(editingRule); setBuilderOpen(false); } : undefined}
         onRequestDemote={editingRule ? () => { setDemotingRule(editingRule); setBuilderOpen(false); } : undefined}
         initialScope={newScope}
+        initialDraft={newDraft}
         onCreated={(created) => { if (created.scope === 'global_firm') setMatchingRule(created); }}
         onClose={() => {
           setBuilderOpen(false);
           setEditingRule(null);
           setNewScope(undefined);
+          setNewDraft(undefined);
         }}
       />
 
       {matchingRule && (
-        <GlobalMatchModal rule={matchingRule} onClose={() => setMatchingRule(null)} />
+        <GlobalMatchModal
+          rule={matchingRule}
+          preselect={matchPreselect}
+          onClose={() => { setMatchingRule(null); setMatchPreselect(undefined); }}
+        />
       )}
 
       {promotingRule && (

@@ -20,9 +20,9 @@ vi.mock('../../../api/hooks/useConditionalRules', () => ({
   useDeleteConditionalRule: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
 }));
 vi.mock('./RuleBuilderModal', () => ({
-  RuleBuilderModal: (p: { open: boolean; initialScope?: string; onCreated?: (r: ConditionalRule) => void; onClose: () => void }) =>
+  RuleBuilderModal: (p: { open: boolean; initialScope?: string; initialDraft?: unknown; onCreated?: (r: ConditionalRule) => void; onClose: () => void }) =>
     p.open ? (
-      <div data-testid="builder" data-scope={p.initialScope ?? 'none'}>
+      <div data-testid="builder" data-scope={p.initialScope ?? 'none'} data-draft={JSON.stringify(p.initialDraft ?? null)}>
         <button type="button" onClick={() => { p.onCreated?.({ id: 'g1', name: 'City Power → Utilities', scope: 'global_firm' } as ConditionalRule); p.onClose(); }}>
           create global
         </button>
@@ -33,12 +33,14 @@ vi.mock('./RuleBuilderModal', () => ({
     ) : null,
 }));
 vi.mock('./GlobalMatchModal', () => ({
-  GlobalMatchModal: ({ rule }: { rule: { name: string } }) => <div data-testid="match-modal">{rule.name}</div>,
+  GlobalMatchModal: ({ rule, preselect }: { rule: { name: string }; preselect?: unknown }) => (
+    <div data-testid="match-modal" data-preselect={JSON.stringify(preselect ?? null)}>{rule.name}</div>
+  ),
 }));
 
 const { RulesPage } = await import('./RulesPage');
 
-beforeEach(() => { state.firmRole = 'firm_admin'; });
+beforeEach(() => { state.firmRole = 'firm_admin'; sessionStorage.clear(); });
 
 describe('Rules page: ?new=global', () => {
   it('opens the builder on the Global tier for a firm admin, then the match step after a Global rule is created', () => {
@@ -58,5 +60,27 @@ describe('Rules page: ?new=global', () => {
     state.firmRole = 'firm_staff';
     renderRoute(<RulesPage />, { route: '/practice/rules?new=global', path: '/practice/rules' });
     expect(screen.queryByTestId('builder')).toBeNull();
+  });
+
+  it("from a suggested Global rule: the builder starts filled in, the match step gets each client's account", () => {
+    sessionStorage.setItem('kis.globalRuleSuggestion', JSON.stringify({
+      keyText: 'city power & light', accounts: { tB: { id: 'b-util', name: 'Utilities' } },
+    }));
+    renderRoute(<RulesPage />, { route: '/practice/rules?new=global&contains=city+power+%26+light&account=a-util', path: '/practice/rules' });
+    expect(JSON.parse(screen.getByTestId('builder').getAttribute('data-draft')!)).toEqual({
+      name: 'City Power & Light',
+      conditions: { type: 'group', op: 'AND', children: [{ type: 'leaf', field: 'descriptor', operator: 'contains', value: 'city power & light' }] },
+      actions: [{ type: 'set_account', accountId: 'a-util' }],
+    });
+    expect(sessionStorage.getItem('kis.globalRuleSuggestion')).toBeNull(); // read once
+    fireEvent.click(screen.getByRole('button', { name: 'create global' }));
+    expect(JSON.parse(screen.getByTestId('match-modal').getAttribute('data-preselect')!)).toEqual({ sourceId: 'a-util', accounts: { tB: { id: 'b-util', name: 'Utilities' } } });
+  });
+
+  it('ignores a hand-off left over from another suggestion', () => {
+    sessionStorage.setItem('kis.globalRuleSuggestion', JSON.stringify({ keyText: 'other payee', accounts: { tB: { id: 'x', name: 'X' } } }));
+    renderRoute(<RulesPage />, { route: '/practice/rules?new=global&contains=city+power&account=a-util', path: '/practice/rules' });
+    fireEvent.click(screen.getByRole('button', { name: 'create global' }));
+    expect(screen.getByTestId('match-modal').getAttribute('data-preselect')).toBe('null');
   });
 });
