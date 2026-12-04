@@ -22,11 +22,12 @@ vi.mock('react-router-dom', async (orig) => ({
   useNavigate: () => navFn,
 }));
 vi.mock('../../api/hooks/useConditionalRules', () => ({
-  useConditionalRules: () => ({ data: { rules: state.rules, firmRole: state.firmRole }, isLoading: false }),
+  // The active client's firm role differs on purpose: the page must use the firm's own (myRole).
+  useConditionalRules: () => ({ data: { rules: state.rules, firmRole: null }, isLoading: false }),
   useTenantOverrides: () => ({ data: { overrides: [{ ruleId: 'fork-1', tenantId: 'tB', updatedAt: '2026-11-30T00:00:00.000Z' }] }, isLoading: false }),
 }));
 vi.mock('../../api/hooks/useFirms', () => ({
-  useFirm: () => ({ data: { name: 'Rivera & Lane CPAs' } }),
+  useFirm: () => ({ data: { name: 'Rivera & Lane CPAs', myRole: state.firmRole } }),
   useFirmTenants: () => ({ isLoading: false, isError: false, data: { assignments: [
     { tenantId: 'tA', tenantName: 'Demo Bookkeeping Co', isActive: true },
     { tenantId: 'tB', tenantName: 'Birch Studio', isActive: true },
@@ -48,7 +49,8 @@ vi.mock('./FirmTabs', () => ({ FirmTabs: () => null }));
 
 const { FirmRulesPage } = await import('./FirmRulesPage');
 
-const globalRule = { id: 'g1', name: 'City Power → Utilities', scope: 'global_firm', priority: 100 } as unknown as ConditionalRule;
+const globalRule = { id: 'g1', name: 'City Power → Utilities', scope: 'global_firm', priority: 100, ownerFirmId: 'f1' } as unknown as ConditionalRule;
+const otherFirmRule = { id: 'g2', name: 'Other firm rule', scope: 'global_firm', priority: 110, ownerFirmId: 'f2' } as unknown as ConditionalRule;
 const open = () => renderRoute(<FirmRulesPage />, { route: '/firm/f1/rules', path: '/firm/:firmId/rules' });
 
 beforeEach(() => {
@@ -89,6 +91,13 @@ describe('Firm → Rules: New global rule', () => {
     fireEvent.click(screen.getByText('City Power → Utilities', { selector: 'span' }));
     expect(screen.getByText('Client forks (1)')).toBeInTheDocument();
     expect(screen.getByText('Birch Studio')).toBeInTheDocument();
+  });
+
+  it('offers Match only on rules this firm owns', () => {
+    state.rules = [globalRule, otherFirmRule];
+    open();
+    expect(screen.getByRole('button', { name: 'Match City Power → Utilities at clients' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Match Other firm rule at clients' })).toBeNull();
   });
 
   it('shows neither action to firm staff, and says "client" not "tenant"', () => {

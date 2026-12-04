@@ -38,7 +38,10 @@ export function FirmRulesPage() {
   const [matchingRule, setMatchingRule] = useState<ConditionalRule | null>(null);
   const tenants = useFirmTenants(firmId ?? null);
   const nameByTenant = new Map((tenants.data?.assignments ?? []).map((a) => [a.tenantId, a.tenantName]));
-  const isFirmAdmin = data?.firmRole === 'firm_admin';
+  // The caller's role in THIS firm (GET /firms/:id), not the active
+  // client's firm: the New global rule picker exists to reach this firm's
+  // clients from anywhere.
+  const isFirmAdmin = firm.data?.myRole === 'firm_admin';
 
   if (!firmId) return null;
 
@@ -84,7 +87,8 @@ export function FirmRulesPage() {
               rule={r}
               expanded={expandedRuleId === r.id}
               onToggle={() => setExpandedRuleId((prev) => (prev === r.id ? null : r.id))}
-              onMatch={isFirmAdmin ? () => setMatchingRule(r) : undefined}
+              // Matching runs in the active client's firm: offer it for this firm's rules only.
+              onMatch={isFirmAdmin && r.ownerFirmId === firmId ? () => setMatchingRule(r) : undefined}
               nameByTenant={nameByTenant}
             />
           ))}
