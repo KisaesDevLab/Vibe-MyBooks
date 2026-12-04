@@ -18,6 +18,12 @@ import {
 } from '../../api/hooks/useConditionalRules';
 import { TierBadge } from '../practice/rules/TierBadge';
 import { FirmTabs } from './FirmTabs';
+import { GlobalRuleSuggestionsPanel } from './GlobalRuleSuggestionsPanel';
+import {
+  saveSuggestionHandoff,
+  suggestionBuilderPath,
+  type GlobalSuggestion,
+} from '../../api/hooks/useGlobalRuleSuggestions';
 
 // 3-tier rules plan, Phase 5 — firm-admin rules page. Lists the
 // firm's global rules with a per-rule "tenant overrides" panel
@@ -35,6 +41,9 @@ export function FirmRulesPage() {
   const { data, isLoading } = useConditionalRules({ scope: 'global_firm' });
   const [expandedRuleId, setExpandedRuleId] = useState<string | null>(null);
   const [choosingClient, setChoosingClient] = useState(false);
+  // Global rules, or the suggested ones (how clients already code a payee).
+  const [view, setView] = useState<'rules' | 'suggested'>('rules');
+  const [fromSuggestion, setFromSuggestion] = useState<GlobalSuggestion | null>(null);
   const [matchingRule, setMatchingRule] = useState<ConditionalRule | null>(null);
   const tenants = useFirmTenants(firmId ?? null);
   const nameByTenant = new Map((tenants.data?.assignments ?? []).map((a) => [a.tenantId, a.tenantName]));
@@ -54,6 +63,28 @@ export function FirmRulesPage() {
         <FirmTabs firmId={firmId} active="rules" />
       </header>
 
+      <div role="tablist" aria-label="Firm rules" className="flex gap-1 border-b border-gray-200">
+        {([['rules', 'Global rules'], ['suggested', 'Suggested']] as const).map(([v, label]) => (
+          <button
+            key={v}
+            type="button"
+            role="tab"
+            aria-selected={view === v}
+            onClick={() => setView(v)}
+            className={
+              '-mb-px border-b-2 px-3 py-1.5 text-sm ' +
+              (view === v ? 'border-sky-600 font-medium text-sky-700' : 'border-transparent text-gray-600 hover:text-gray-900')
+            }
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {view === 'suggested' ? (
+        <GlobalRuleSuggestionsPanel firmId={firmId} onCreate={(s) => setFromSuggestion(s)} />
+      ) : (
+      <>
       <div className="flex items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-gray-900">Global rules</h2>
@@ -94,9 +125,14 @@ export function FirmRulesPage() {
           ))}
         </ul>
       )}
+      </>
+      )}
 
       {choosingClient && (
         <ChooseBaseClientDialog firmId={firmId} onClose={() => setChoosingClient(false)} />
+      )}
+      {fromSuggestion && (
+        <ChooseBaseClientDialog firmId={firmId} suggestion={fromSuggestion} onClose={() => setFromSuggestion(null)} />
       )}
       {matchingRule && <GlobalMatchModal rule={matchingRule} onClose={() => setMatchingRule(null)} />}
     </div>
@@ -105,23 +141,31 @@ export function FirmRulesPage() {
 
 // A rule's accounts and vendors are one client's, so a new Global rule is
 // written on a client: pick it, then the rule builder opens there on the
-// Global tier. Another client means switching to it first.
-function ChooseBaseClientDialog({ firmId, onClose }: { firmId: string; onClose: () => void }) {
+// Global tier. Another client means switching to it first. From a suggestion,
+// only its clients are offered and the builder opens filled in with its
+// payee text and that client's account.
+function ChooseBaseClientDialog({ firmId, suggestion, onClose }: {
+  firmId: string;
+  suggestion?: GlobalSuggestion;
+  onClose: () => void;
+}) {
   const tenants = useFirmTenants(firmId);
   const me = useMe();
   const navigate = useNavigate();
   const switchAndOpen = useSwitchAndOpen();
   const accessible = new Set((me.data?.accessibleTenants ?? []).map((t) => t.tenantId));
   const activeTenantId = me.data?.activeTenantId ?? me.data?.user.tenantId ?? null;
+  const inSuggestion = suggestion ? new Set(suggestion.clients.map((c) => c.tenantId)) : null;
   const clients = (tenants.data?.assignments ?? [])
-    .filter((a) => a.isActive && accessible.has(a.tenantId))
+    .filter((a) => a.isActive && accessible.has(a.tenantId) && (!inSuggestion || inSuggestion.has(a.tenantId)))
     .sort((a, b) => a.tenantName.localeCompare(b.tenantName));
   const [chosen, setChosen] = useState<string>('');
   const value = chosen || (clients.some((c) => c.tenantId === activeTenantId) ? activeTenantId ?? '' : '');
-  const path = '/practice/rules?new=global';
 
   const handleContinue = () => {
     if (!value) return;
+    const path = suggestion ? suggestionBuilderPath(suggestion, value) : '/practice/rules?new=global';
+    if (suggestion) saveSuggestionHandoff(suggestion);
     if (value === activeTenantId) navigate(path);
     else void switchAndOpen(value, path);
   };
@@ -141,9 +185,15 @@ function ChooseBaseClientDialog({ firmId, onClose }: { firmId: string; onClose: 
           </button>
         </div>
         <div className="px-5 py-4 flex flex-col gap-3 text-sm">
+          {suggestion && (
+            <p className="rounded-md bg-sky-50 px-2 py-1.5 text-sky-900">
+              Description contains <span className="font-mono">&ldquo;{suggestion.keyText}&rdquo;</span> &rarr; {suggestion.referenceName}
+            </p>
+          )}
           <p className="text-gray-700">
             Write the rule at one of your clients: it uses that client&apos;s accounts and vendors. After you
-            create it, you choose which accounts and vendors to use at each other client.
+            create it, you choose which accounts and vendors to use at each other client
+            {suggestion ? ' (the account each client already uses for this payee is pre-selected)' : ''}.
           </p>
           {tenants.isLoading || me.isLoading ? (
             <div className="h-9 animate-pulse rounded bg-gray-100" />

@@ -41,6 +41,8 @@ interface Props {
   onRequestDemote?: () => void;
   /** Tier a new rule starts on (Firm → Rules "New global rule" opens on Global). */
   initialScope?: RuleScope;
+  /** A new rule's starting name, conditions and actions (a suggested Global rule). */
+  initialDraft?: { name: string; conditions: ConditionAST; actions: ActionsField };
   /** Called with the rule the server created (create flow only), before onClose. */
   onCreated?: (rule: ConditionalRule) => void;
   onClose: () => void;
@@ -61,7 +63,7 @@ const EMPTY_ACTIONS: ActionsField = [{ type: 'set_account', accountId: '' }];
 // On save, the modal POSTs/PUTs the assembled rule. Server-side
 // Zod is the source of truth for validation; surface errors as
 // inline text rather than blocking the submit until edit time.
-export function RuleBuilderModal({ open, rule, firmRole, onRequestPromote, onRequestDemote, initialScope, onCreated, onClose }: Props) {
+export function RuleBuilderModal({ open, rule, firmRole, onRequestPromote, onRequestDemote, initialScope, initialDraft, onCreated, onClose }: Props) {
   // Per-tier role gates (mirror RulesTable): who may move a rule UP or DOWN
   // from its current scope. The server re-checks; this only governs visibility.
   const canPromote = (s: string) => !!firmRole && (
@@ -107,12 +109,12 @@ export function RuleBuilderModal({ open, rule, firmRole, onRequestPromote, onReq
       setActions(rule.actions);
       setScope(rule.scope);
     } else {
-      setName('');
+      setName(initialDraft?.name ?? '');
       setPriority(100);
       setActive(true);
       setContinueAfterMatch(false);
-      setConditions(EMPTY_CONDITION);
-      setActions(EMPTY_ACTIONS);
+      setConditions(initialDraft?.conditions ?? EMPTY_CONDITION);
+      setActions(initialDraft?.actions ?? EMPTY_ACTIONS);
       setScope(initialScope ?? 'tenant_user');
     }
     setJsonMode('view');
@@ -120,7 +122,7 @@ export function RuleBuilderModal({ open, rule, firmRole, onRequestPromote, onReq
     setJsonError(null);
     setSubmitError(null);
     setActiveTab('builder');
-  }, [open, rule, initialScope]);
+  }, [open, rule, initialScope, initialDraft]);
 
   // Escape-to-close + body scroll lock. The original click-outside
   // backdrop handler stays — these are additive a11y wins.
