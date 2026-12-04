@@ -157,7 +157,10 @@ backup_before_update() {
   info "    docker compose -f $COMPOSE_FILE exec -T db dropdb -U $pg_user --force $pg_db"
   info "    docker compose -f $COMPOSE_FILE exec -T db createdb -U $pg_user -O $pg_user $pg_db"
   info "    docker compose -f $COMPOSE_FILE exec -T db pg_restore -U $pg_user -d $pg_db < $file"
-  info "    then run the earlier version (git checkout $prev_code, and pin VIBE_MYBOOKS_VERSION in .env) and: docker compose -f $COMPOSE_FILE up -d"
+  info "    then go back to the code (git checkout $prev_code) and to the images listed above:"
+  info "    if .env pins VIBE_MYBOOKS_VERSION to a release, set it back to the one you ran before;"
+  info "    on 'latest', set it to that release's number (see the Releases page) before: docker compose -f $COMPOSE_FILE up -d"
+  info "  Backups made by updates are not deleted automatically; remove old ones when you no longer need them."
 }
 
 # ─── Check prerequisites ──────────────────────────────────────
