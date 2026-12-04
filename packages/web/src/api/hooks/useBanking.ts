@@ -308,6 +308,10 @@ export interface BankFileImportResult {
   imported: number;
   items: BankFeedItem[];
   cleansing?: CleansingAggregateDto;
+  /** OFX: bank ids more than one line in the file used (all lines imported). */
+  repeatedFitids?: string[];
+  /** A sentence to show when the engine imported something worth checking. */
+  warning?: string;
 }
 
 export function useImportBankFile() {

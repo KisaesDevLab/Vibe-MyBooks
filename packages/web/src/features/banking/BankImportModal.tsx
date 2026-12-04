@@ -57,6 +57,9 @@ export function BankImportModal({ onClose }: BankImportModalProps) {
               { detail: data.cleansing!.firstError },
             );
           }
+          // An OFX file reused a bank transaction id: every line imported,
+          // but one may be a line the bank listed twice.
+          if (data.warning) toast.info(data.warning);
           onClose();
           navigate('/banking/feed');
         },
