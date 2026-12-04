@@ -226,7 +226,9 @@ export function GlobalMatchPanel({ state, saveVerb = 'promote' }: { state: Globa
                           <option value="">Keep: {today}</option>
                           {extra && <option value={extra.id}>Suggested: {extra.name}</option>}
                           {t.candidates.map((cand) => (
-                            <option key={cand.id} value={cand.id}>{candidateLabel(cand)}</option>
+                            <option key={cand.id} value={cand.id}>
+                              {candidateLabel(cand)}{pre?.id === cand.id ? ' (suggested)' : ''}
+                            </option>
                           ))}
                         </select>
                         {!c.canSave && <p className="mt-0.5 text-gray-500">You do not have banking permission at this client.</p>}
