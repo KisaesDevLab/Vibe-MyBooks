@@ -8,7 +8,9 @@ import type { ConditionalRule, RuleScope } from '@kis-books/shared';
 import { Button } from '../../../components/ui/Button';
 import { usePromoteConditionalRule } from '../../../api/hooks/useConditionalRules';
 import { useAccounts } from '../../../api/hooks/useAccounts';
+import { useSaveGlobalMatches } from '../../../api/hooks/useGlobalRuleMatch';
 import { TierBadge } from './TierBadge';
+import { GlobalMatchPanel, useGlobalMatch } from './GlobalMatchPanel';
 
 interface Props {
   rule: ConditionalRule;
@@ -51,6 +53,11 @@ export function PromoteRuleModal({ rule, onClose, onSuccess }: Props) {
   const promote = usePromoteConditionalRule();
   const isPromoteToGlobal = next === 'global_firm';
   const accounts = useAccounts({ limit: 500, offset: 0 });
+  // Ranked matches at the other clients (engine #146); an older engine
+  // answers 404 and the dialog keeps its plain warning.
+  const match = useGlobalMatch(rule.id, isPromoteToGlobal);
+  const saveMatches = useSaveGlobalMatches();
+  const showMatches = isPromoteToGlobal && !match.unavailable;
 
   if (!next) return null;
 
@@ -59,8 +66,19 @@ export function PromoteRuleModal({ rule, onClose, onSuccess }: Props) {
   const byId = new Map((accounts.data?.data ?? []).map((a) => [a.id, a]));
   const untagged = targets.map((id) => byId.get(id)).filter((a) => a && !a.systemTag).map((a) => a!.name);
 
+  const choices = isPromoteToGlobal ? match.choices : [];
+
   const handlePromote = async () => {
     setError(null);
+    // Save the picks first; if that fails, the rule is not promoted.
+    if (choices.length > 0) {
+      try {
+        await saveMatches.mutateAsync({ ruleId: rule.id, choices });
+      } catch (err) {
+        setError(`Matches not saved, so the rule was not promoted: ${err instanceof Error ? err.message : 'save failed'}`);
+        return;
+      }
+    }
     try {
       await promote.mutateAsync({
         id: rule.id,
@@ -78,15 +96,16 @@ export function PromoteRuleModal({ rule, onClose, onSuccess }: Props) {
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
       role="dialog"
       aria-modal="true"
+      aria-labelledby="promote-rule-title"
     >
       <div
-        className="bg-white rounded-lg shadow-xl w-full max-w-md flex flex-col"
+        className={`bg-white rounded-lg shadow-xl w-full ${showMatches ? 'max-w-3xl' : 'max-w-md'} flex flex-col max-h-[90vh]`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-3 border-b border-gray-200">
           <div className="flex items-center gap-2">
             <ArrowUp className="h-5 w-5 text-sky-600" />
-            <h2 className="text-lg font-semibold text-gray-900">Promote rule</h2>
+            <h2 id="promote-rule-title" className="text-lg font-semibold text-gray-900">Promote rule</h2>
           </div>
           <button
             type="button"
@@ -98,7 +117,7 @@ export function PromoteRuleModal({ rule, onClose, onSuccess }: Props) {
           </button>
         </div>
 
-        <div className="px-5 py-4 flex flex-col gap-3">
+        <div className="px-5 py-4 flex flex-col gap-3 overflow-y-auto">
           <p className="text-sm text-gray-700">
             Move <span className="font-medium">{rule.name}</span> from{' '}
             <TierBadge scope={rule.scope} /> to <TierBadge scope={next} />.
@@ -137,7 +156,9 @@ export function PromoteRuleModal({ rule, onClose, onSuccess }: Props) {
             </div>
           )}
 
-          {error && <p className="text-xs text-rose-700">{error}</p>}
+          {isPromoteToGlobal && <GlobalMatchPanel state={match} />}
+
+          {error && <p className="text-xs text-rose-700" role="alert">{error}</p>}
         </div>
 
         <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-gray-200">
@@ -148,10 +169,16 @@ export function PromoteRuleModal({ rule, onClose, onSuccess }: Props) {
             variant="primary"
             onClick={handlePromote}
             disabled={
-              promote.isPending || (isPromoteToGlobal && !confirmActionShapes)
+              promote.isPending || saveMatches.isPending || (isPromoteToGlobal && !confirmActionShapes)
             }
           >
-            {promote.isPending ? 'Promoting…' : `Promote to ${NEXT_TIER[rule.scope] === 'tenant_firm' ? 'Firm' : 'Global'}`}
+            {saveMatches.isPending
+              ? 'Saving matches…'
+              : promote.isPending
+                ? 'Promoting…'
+                : choices.length > 0
+                  ? `Save ${choices.length} ${choices.length === 1 ? 'match' : 'matches'} and promote`
+                  : `Promote to ${NEXT_TIER[rule.scope] === 'tenant_firm' ? 'Firm' : 'Global'}`}
           </Button>
         </div>
       </div>

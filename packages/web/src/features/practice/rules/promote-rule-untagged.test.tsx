@@ -12,6 +12,15 @@ import type { ConditionalRule } from '@kis-books/shared';
 vi.mock('../../../api/hooks/useConditionalRules', () => ({
   usePromoteConditionalRule: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
+// An engine without ranked matching (engine #146) answers 404: the plain dialog.
+vi.mock('../../../api/hooks/useGlobalRuleMatch', async (orig) => ({
+  ...(await orig<typeof import('../../../api/hooks/useGlobalRuleMatch')>()),
+  useGlobalMatchPreview: () => [{
+    data: undefined, isLoading: false, isFetching: false, refetch: vi.fn(),
+    error: Object.assign(new Error('Not found'), { name: 'ApiError', status: 404 }),
+  }],
+  useSaveGlobalMatches: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}));
 vi.mock('../../../api/hooks/useAccounts', () => ({
   useAccounts: () => ({ data: { total: 2, data: [
     { id: 'a-util', name: 'Utilities', systemTag: null },
@@ -37,6 +46,8 @@ describe('PromoteRuleModal', () => {
     render(<PromoteRuleModal rule={rule([{ type: 'set_account', accountId: 'a-util' }])} onClose={() => {}} />);
     expect(screen.getByTestId('untagged-targets')).toHaveTextContent('Utilities has no standard tag. This rule uses it here as is; at your other clients it sets it only once mapped in Client Rules Overview.');
     expect(screen.queryByText(/system_tag/)).toBeNull();
+    expect(screen.queryByTestId('global-match-panel')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Promote to Global' })).toBeInTheDocument();
   });
 
   it('says nothing extra when every target has a tag, or when promoting to Firm', () => {
