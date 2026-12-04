@@ -44,6 +44,8 @@ import { ReconProofPanel } from './ReconProofPanel';
 import { ReconSignoffPanel } from './ReconSignoffPanel';
 import { ReconFlagBadge } from '../reports/reconciliation/ReconProofSections';
 import { STICKY_TABLE_CARD, STICKY_THEAD } from '../../components/ui/stickyTable';
+import { useAccount } from '../../api/hooks/useAccounts';
+import { printedStatementBalance } from './statementSign';
 
 const money = (v: string | number | null | undefined) =>
   v == null || v === '' ? '—' : `$${parseFloat(String(v)).toFixed(2)}`;
@@ -1278,6 +1280,13 @@ export function ReconciliationPage() {
   };
 
   const recon = reconData?.reconciliation;
+  // The statement balance is shown and edited as printed (statementSign.ts):
+  // the account type says whether the stored figure is flipped. The editor
+  // stays closed until the type is known.
+  const { data: reconAccount } = useAccount(recon?.accountId ?? '');
+  const accountType = reconAccount?.account?.accountType;
+  const isLiability = accountType === 'liability';
+  const printedBalance = printedStatementBalance(recon?.statementEndingBalance ?? '0', accountType);
   const lines = recon?.lines || [];
 
   // Void-duplicates-during-reconciliation: void an uncleared worksheet row
@@ -1475,11 +1484,11 @@ export function ReconciliationPage() {
             </div>
           ) : (
             <div className="flex items-center justify-center gap-1.5">
-              <p className="text-lg font-mono font-bold">${parseFloat(recon.statementEndingBalance).toFixed(2)}</p>
-              {!isComplete && (
+              <p className="text-lg font-mono font-bold" title={isLiability ? 'As printed on the statement (amount owed)' : undefined}>${parseFloat(printedBalance).toFixed(2)}</p>
+              {!isComplete && accountType && (
                 <button
                   type="button"
-                  onClick={() => { setBalanceDraft(recon.statementEndingBalance); setEditingBalance(true); }}
+                  onClick={() => { setBalanceDraft(printedBalance); setEditingBalance(true); }}
                   className="text-gray-400 hover:text-gray-700"
                   aria-label="Edit statement ending balance"
                   title="Edit ending balance"
