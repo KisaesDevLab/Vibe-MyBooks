@@ -35,7 +35,7 @@ describe('PromoteRuleModal', () => {
 
   it('names an account without a standard tag when promoting to Global', () => {
     render(<PromoteRuleModal rule={rule([{ type: 'set_account', accountId: 'a-util' }])} onClose={() => {}} />);
-    expect(screen.getByTestId('untagged-targets')).toHaveTextContent('Utilities has no standard tag, so at your other clients this rule will not set it.');
+    expect(screen.getByTestId('untagged-targets')).toHaveTextContent('Utilities has no standard tag. This rule uses it here as is; at your other clients it sets it only once mapped in Client Rules Overview.');
     expect(screen.queryByText(/system_tag/)).toBeNull();
   });
 

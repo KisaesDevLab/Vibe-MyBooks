@@ -54,7 +54,7 @@ export function PromoteRuleModal({ rule, onClose, onSuccess }: Props) {
 
   if (!next) return null;
 
-  // Accounts this rule sets that have no standard tag: other clients cannot match them.
+  // Accounts this rule sets that have no standard tag: other clients match them only through a mapping.
   const targets = ruleTargetAccountIds(rule.actions);
   const byId = new Map((accounts.data?.data ?? []).map((a) => [a.id, a]));
   const untagged = targets.map((id) => byId.get(id)).filter((a) => a && !a.systemTag).map((a) => a!.name);
@@ -110,15 +110,15 @@ export function PromoteRuleModal({ rule, onClose, onSuccess }: Props) {
               <div className="text-xs text-amber-800 flex flex-col gap-2">
                 <p>
                   Global rules apply to every client your firm manages. Each client has its own
-                  chart of accounts, so an account the rule sets is matched at another client by
-                  its standard account tag. Where a client has no account with that tag, the
-                  action is skipped there.
+                  chart of accounts, so at another client an account the rule sets is matched by
+                  the mapping you choose under Practice → Client Rules Overview, or else by its
+                  standard account tag. Where neither applies, the action is skipped there.
                 </p>
                 {untagged.length > 0 && (
                   <p className="font-medium" data-testid="untagged-targets">
-                    {untagged.join(', ')} {untagged.length === 1 ? 'has' : 'have'} no standard tag, so at
-                    your other clients this rule will not set {untagged.length === 1 ? 'it' : 'them'}.
-                    It still works here.
+                    {untagged.join(', ')} {untagged.length === 1 ? 'has' : 'have'} no standard tag. This
+                    rule uses {untagged.length === 1 ? 'it' : 'them'} here as is; at your other clients it
+                    sets {untagged.length === 1 ? 'it' : 'them'} only once mapped in Client Rules Overview.
                   </p>
                 )}
                 <label className="flex items-start gap-2">
@@ -129,8 +129,8 @@ export function PromoteRuleModal({ rule, onClose, onSuccess }: Props) {
                     className="mt-0.5"
                   />
                   <span>
-                    I understand an account is set at another client only where it has an
-                    account with the same standard tag.
+                    I understand an account is set at another client only where it is mapped
+                    or has a matching standard tag.
                   </span>
                 </label>
               </div>
