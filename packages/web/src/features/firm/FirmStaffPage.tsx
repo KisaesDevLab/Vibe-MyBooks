@@ -264,10 +264,10 @@ function StaffTenantAccessDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true" aria-labelledby="staff-tenant-access-title">
       <div className="bg-white rounded-lg shadow-xl w-full max-w-lg flex flex-col gap-3 p-5" onClick={(e) => e.stopPropagation()}>
         <div>
-          <h2 className="text-lg font-semibold text-gray-900">Tenant access</h2>
+          <h2 id="staff-tenant-access-title" className="text-lg font-semibold text-gray-900">Tenant access</h2>
           <p className="text-xs text-gray-500">
             {firmUser.displayName ? `${firmUser.displayName} · ` : ''}{firmUser.email}. Grant access to the firm&apos;s client tenants and pick a role for each.
           </p>
@@ -356,12 +356,15 @@ function InviteStaffDialog({
   return (
     <div
       className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="invite-staff-title"
     >
       <div
         className="bg-white rounded-lg shadow-xl w-full max-w-md p-5 flex flex-col gap-3"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="text-lg font-semibold text-gray-900">Invite staff</h2>
+        <h2 id="invite-staff-title" className="text-lg font-semibold text-gray-900">Invite staff</h2>
         <p className="text-xs text-gray-500">
           The invitee must already have a Vibe MyBooks account.
         </p>

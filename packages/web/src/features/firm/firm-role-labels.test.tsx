@@ -53,6 +53,7 @@ describe('Firm staff role names', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Invite staff/ }));
     expect(screen.getByText('The invitee must already have a Vibe MyBooks account.')).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Invite staff' })).toBeTruthy();
     const options = screen.getAllByRole('option').map((o) => o.textContent ?? '');
     expect(options).toContain('Staff — works assigned clients; writes firm rules');
     expect(options.some((t) => /firm_|tenant_firm/.test(t))).toBe(false);
