@@ -261,7 +261,7 @@ describe('StateRowsEditor', () => {
 
   it('says a pre-filled resident row is not saved yet, and not once rows are saved', () => {
     const { unmount } = render(<StateRowsEditor rows={[]} canWrite defaultResidentState="OH" onSave={() => {}} />);
-    expect(screen.getByRole('note')).toHaveTextContent('Not saved yet: the estimate includes no state tax until you click Save states.');
+    expect(screen.getByRole('note')).toHaveTextContent('Not saved yet: click Save states so the estimate uses these state settings.');
     unmount();
     render(<StateRowsEditor rows={[row()]} canWrite onSave={() => {}} />);
     expect(screen.queryByRole('note')).toBeNull();
