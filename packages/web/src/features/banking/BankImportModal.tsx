@@ -37,10 +37,11 @@ export type MoneyOutSign = 'negative' | 'positive';
 
 /**
  * Whether a CSV amount is money in or out, given how the file writes money
- * out. Null for a blank, zero or unreadable amount (the import skips those).
+ * out. Null for a blank, zero or unreadable amount: the import reads the cell
+ * as the engine does (parseFloat, so "$15.00" reads as nothing) and skips it.
  */
 export function flowOf(amountText: string | undefined, moneyOut: MoneyOutSign): 'In' | 'Out' | null {
-  const n = Number.parseFloat((amountText ?? '').replace(/[$\s]/g, ''));
+  const n = Number.parseFloat((amountText ?? '').trim());
   if (!Number.isFinite(n) || n === 0) return null;
   return (n < 0) === (moneyOut === 'negative') ? 'Out' : 'In';
 }
@@ -191,7 +192,7 @@ export function BankImportModal({ onClose }: BankImportModalProps) {
                         <tr key={i} className={i === 0 ? 'bg-gray-50 font-medium' : ''}>
                           {row.map((cell, j) => <td key={j} className="px-3 py-1">{cell}</td>)}
                           <td className={'px-3 py-1 ' + (flow === 'Out' ? 'text-red-600' : flow === 'In' ? 'text-green-700' : '')} data-testid={i === 0 ? undefined : 'flow'}>
-                            {i === 0 ? 'In / Out' : flow ?? ''}
+                            {i === 0 ? 'In / Out' : flow ?? 'skipped'}
                           </td>
                         </tr>
                       );

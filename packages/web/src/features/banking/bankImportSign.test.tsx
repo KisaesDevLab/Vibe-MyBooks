@@ -29,7 +29,8 @@ describe('flowOf', () => {
     expect(flowOf('-15.00', 'negative')).toBe('Out');
     expect(flowOf('40.25', 'negative')).toBe('In');
     expect(flowOf('-15.00', 'positive')).toBe('In');
-    expect(flowOf('$ 40.25', 'positive')).toBe('Out');
+    expect(flowOf(' 40.25 ', 'positive')).toBe('Out');
+    expect(flowOf('$15.00', 'negative')).toBeNull(); // the engine reads it as 0 and skips the row
     expect(flowOf('0', 'negative')).toBeNull();
     expect(flowOf('', 'negative')).toBeNull();
   });
