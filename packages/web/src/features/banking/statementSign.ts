@@ -17,3 +17,9 @@ export function printedStatementBalance(stored: string, accountType: string | nu
   if (s.startsWith('-')) return s.slice(1);
   return `-${s.replace(/^\+/, '')}`;
 }
+
+/** A numeric statement figure (beginning or ending balance) as the statement prints it. */
+export function printedStatementAmount(stored: number, accountType: string | null | undefined): number {
+  if (accountType !== 'liability' || stored === 0) return stored;
+  return -stored;
+}

@@ -3,7 +3,7 @@
 // Free for small businesses; see LICENSE for terms.
 
 import { describe, it, expect } from 'vitest';
-import { printedStatementBalance } from './statementSign';
+import { printedStatementAmount, printedStatementBalance } from './statementSign';
 
 describe('printedStatementBalance', () => {
   it('leaves a bank account as stored', () => {
@@ -28,5 +28,15 @@ describe('printedStatementBalance', () => {
     const printed = printedStatementBalance(stored, 'liability');
     // What the engine does on PATCH for a liability: negate.
     expect(printedStatementBalance(printed, 'liability')).toBe(stored);
+  });
+});
+
+describe('printedStatementAmount', () => {
+  it('flips a liability figure and leaves others and zero alone', () => {
+    expect(printedStatementAmount(-250, 'liability')).toBe(250);
+    expect(printedStatementAmount(40, 'liability')).toBe(-40);
+    expect(Object.is(printedStatementAmount(0, 'liability'), 0)).toBe(true);
+    expect(printedStatementAmount(-250, 'asset')).toBe(-250);
+    expect(printedStatementAmount(-250, undefined)).toBe(-250);
   });
 });

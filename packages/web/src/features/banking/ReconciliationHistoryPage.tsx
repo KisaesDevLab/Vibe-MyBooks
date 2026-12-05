@@ -5,6 +5,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useReconciliations, useUndoReconciliation } from '../../api/hooks/useBanking';
+import { useAccount } from '../../api/hooks/useAccounts';
+import { printedStatementBalance } from './statementSign';
 import { AccountSelector } from '../../components/forms/AccountSelector';
 import { Button } from '../../components/ui/Button';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
@@ -21,6 +23,11 @@ type HistorySortKey = 'statementDate' | 'endingBalance' | 'status' | 'completed'
 export function ReconciliationHistoryPage() {
   const [accountId, setAccountId] = useState('');
   const { data, isLoading, isError, refetch } = useReconciliations(accountId);
+  // A card's ending balance is shown as the statement prints it (owed =
+  // positive), like the worksheet; the engine stores it in books sign.
+  const { data: accountData } = useAccount(accountId);
+  const accountType = accountData?.account?.accountType;
+  const printedEnding = (stored: string) => parseFloat(printedStatementBalance(stored, accountType)) || 0;
   const undoRecon = useUndoReconciliation();
   const toast = useToast();
   // Column sort for display only; the undo gate below reads the server
@@ -32,7 +39,7 @@ export function ReconciliationHistoryPage() {
   const rows = selectRows(data?.reconciliations ?? [], view, {
     sortValue: {
       statementDate: (r) => r.statementDate,
-      endingBalance: (r) => parseFloat(r.statementEndingBalance) || 0,
+      endingBalance: (r) => printedEnding(r.statementEndingBalance),
       status: (r) => r.status,
       completed: (r) => r.completedAt ?? null,
     },
@@ -77,7 +84,7 @@ export function ReconciliationHistoryPage() {
               {rows.map((r) => (
                 <tr key={r.id}>
                   <td className="px-4 py-2">{r.statementDate}</td>
-                  <td className="px-4 py-2 text-right font-mono">${parseFloat(r.statementEndingBalance).toFixed(2)}</td>
+                  <td className="px-4 py-2 text-right font-mono">${printedEnding(r.statementEndingBalance).toFixed(2)}</td>
                   <td className="px-4 py-2 text-center">
                     <span className={`text-xs px-2 py-0.5 rounded-full ${r.status === 'complete' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
                       {r.status}
