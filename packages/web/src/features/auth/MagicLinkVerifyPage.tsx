@@ -8,7 +8,7 @@ import { consumePostLoginRedirect } from '../../utils/postLoginRedirect';
 import { AuthLayout } from '../../components/layout/AuthLayout';
 import { Button } from '../../components/ui/Button';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
-import { setTokens, APP_BASE } from '../../api/client';
+import { setTokens, APP_BASE, rememberSignInPage } from '../../api/client';
 import { TfaVerifyStep, type TfaVerifiedPayload } from './TfaVerifyStep';
 
 export function MagicLinkVerifyPage() {
@@ -57,6 +57,7 @@ export function MagicLinkVerifyPage() {
         // in. Store the tokens and go to the app.
         if (data.loggedIn) {
           setTokens(data.tokens);
+          rememberSignInPage('mybooks');
           setTimeout(() => navigate(consumePostLoginRedirect()), 50);
           return;
         }
@@ -86,6 +87,7 @@ export function MagicLinkVerifyPage() {
 
   const handleTfaSuccess = (data: TfaVerifiedPayload) => {
     setTokens(data.tokens);
+    rememberSignInPage('mybooks');
     setTimeout(() => navigate(consumePostLoginRedirect()), 50);
   };
 
