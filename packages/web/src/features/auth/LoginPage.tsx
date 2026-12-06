@@ -13,6 +13,7 @@ import { setTokens, APP_BASE } from '../../api/client';
 import { TfaVerifyStep, type TfaVerifiedPayload } from './TfaVerifyStep';
 import { TurnstileWidget } from '../../components/auth/TurnstileWidget';
 import { AlertCircle, Fingerprint, Mail, KeyRound } from 'lucide-react';
+import { consumeSsoTokenFromHash } from './sso';
 
 // Subpath-aware API bases — mirrors apiClient (../../api/client) and
 // FirstRunSetupWizard. Vite injects `import.meta.env.BASE_URL` from the
@@ -167,6 +168,15 @@ export function LoginPage() {
       setError('For security, administrator sessions must be renewed periodically. Please sign in again.');
     }
   }, []);
+
+  // Firm single sign-on (Vibe Auth): back from the firm sign-in with a
+  // token on the fragment, go straight in. The button itself is on the firm
+  // staff page (/login/firm), so client and tenant users never see it here.
+  useEffect(() => {
+    if (consumeSsoTokenFromHash()) {
+      navigate(consumePostLoginRedirect(), { replace: true });
+    }
+  }, [navigate]);
 
   // Fetch available login methods on mount. Failures are silent — we just
   // fall back to the password-only form rather than blocking the page.
