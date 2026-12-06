@@ -56,7 +56,7 @@ export function FirmMemberCapabilitiesDrawer({
       return 'This firm is managed by the system administrator; only they can change member access rights.';
     }
     if (isApiError(err) && err.code === 'FIRM_ROLE_INELIGIBLE') {
-      return 'Read-only firm members can hold only "Tax Estimator: view taxpayers". Change their firm role to firm_staff for the others.';
+      return 'Read-only firm members can hold only "Tax Estimator: view taxpayers". Change their firm role to Staff for the others.';
     }
     return err instanceof Error ? err.message : 'Could not save access rights';
   };
@@ -102,7 +102,7 @@ export function FirmMemberCapabilitiesDrawer({
           </p>
           {ineligible && (
             <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
-              Read-only firm members can hold only the Tax Estimator view right. Change their firm role to firm_staff for the others.
+              Read-only firm members can hold only the Tax Estimator view right. Change their firm role to Staff for the others.
             </div>
           )}
           {!ineligible && locked && (
