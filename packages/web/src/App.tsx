@@ -23,6 +23,7 @@ import { ToastProvider } from './components/ui/Toaster';
 // modules.
 
 import { LoginPage } from './features/auth/LoginPage';
+import { FirmLoginPage } from './features/auth/FirmLoginPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
 import { CompanyProvider } from './providers/CompanyProvider';
 import { DiagnosticRouter } from './features/diagnostics/DiagnosticRouter';
@@ -374,6 +375,7 @@ export function App() {
         <Routes>
           {/* Public routes */}
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/login/firm" element={<FirmLoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />

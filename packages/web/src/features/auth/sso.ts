@@ -67,6 +67,11 @@ export function consumeSsoTokenFromHash(): boolean {
   return true;
 }
 
+/** Did the current session come from the firm sign-in? (Sign-out then returns to /login/firm.) */
+export function isSsoSession(): boolean {
+  return localStorage.getItem(SSO_SESSION_KEY) === '1';
+}
+
 /**
  * Sign-out of a single sign-on session, as Trial Balance does it: tell the
  * single sign-on layer (it ends this MyBooks session chain and audits it).

@@ -12,8 +12,8 @@ import { Button } from '../../components/ui/Button';
 import { setTokens, APP_BASE } from '../../api/client';
 import { TfaVerifyStep, type TfaVerifiedPayload } from './TfaVerifyStep';
 import { TurnstileWidget } from '../../components/auth/TurnstileWidget';
-import { AlertCircle, Fingerprint, Mail, KeyRound, Building2 } from 'lucide-react';
-import { consumeSsoTokenFromHash, fetchSsoStatus, type SsoStatus } from './sso';
+import { AlertCircle, Fingerprint, Mail, KeyRound } from 'lucide-react';
+import { consumeSsoTokenFromHash } from './sso';
 
 // Subpath-aware API bases — mirrors apiClient (../../api/client) and
 // FirstRunSetupWizard. Vite injects `import.meta.env.BASE_URL` from the
@@ -170,17 +170,12 @@ export function LoginPage() {
   }, []);
 
   // Firm single sign-on (Vibe Auth): back from the firm sign-in with a
-  // token on the fragment, go straight in; otherwise offer the button when
-  // this install has single sign-on. MyBooks's own sign-in always stays.
-  const [sso, setSso] = useState<SsoStatus | null>(null);
+  // token on the fragment, go straight in. The button itself is on the firm
+  // staff page (/login/firm), so client and tenant users never see it here.
   useEffect(() => {
     if (consumeSsoTokenFromHash()) {
       navigate(consumePostLoginRedirect(), { replace: true });
-      return;
     }
-    const ac = new AbortController();
-    fetchSsoStatus(ac.signal).then(setSso);
-    return () => ac.abort();
   }, [navigate]);
 
   // Fetch available login methods on mount. Failures are silent — we just
@@ -432,21 +427,6 @@ export function LoginPage() {
   return (
     <AuthLayout title="Sign in" subtitle="Enter your credentials to access your account">
       <div className="space-y-4">
-        {/* Firm single sign-on (only where Vibe Auth is set up) */}
-        {sso && (
-          <>
-            <a href={sso.startPath}
-              className="flex w-full items-center justify-center rounded-md bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2">
-              <Building2 className="h-5 w-5 mr-2" />
-              Sign in with {sso.idpName}
-            </a>
-            <div className="relative">
-              <div className="absolute inset-0 flex items-center"><div className="w-full border-t border-gray-200" /></div>
-              <div className="relative flex justify-center text-xs"><span className="bg-white px-2 text-gray-400">or sign in with MyBooks</span></div>
-            </div>
-          </>
-        )}
-
         {/* Passkey Login */}
         {hasPasskey && (
           <>
