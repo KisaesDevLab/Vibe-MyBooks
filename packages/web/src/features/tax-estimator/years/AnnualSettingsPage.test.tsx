@@ -60,3 +60,12 @@ describe('AnnualSettingsPage — QA D22', () => {
     expect(afterDelete.filter((c) => c.includes('/scenarios/tmp'))).toEqual([]);
   });
 });
+
+describe('AnnualSettingsPage — section tabs', () => {
+  it('shows the estimator tabs, so Summary is one click away', async () => {
+    renderRoute(<AnnualSettingsPage />, { path: '/tp/:id/annual', route: '/tp/tp1/annual?year=2026' });
+    const nav = await screen.findByRole('navigation', { name: 'Estimator sections' });
+    expect(within(nav).getByRole('link', { name: 'Summary' }).getAttribute('href')).toBe('/tax-estimator/taxpayers/tp1/estimate?year=2026');
+    expect(within(nav).getByRole('link', { name: 'Annual settings' }).getAttribute('aria-current')).toBe('page');
+  });
+});
