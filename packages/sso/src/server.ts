@@ -4,7 +4,7 @@
 
 /**
  * The MyBooks API entry point: registers single sign-on (Vibe Auth) with the
- * engine when the Appliance configured it, then starts the engine exactly as
+ * engine (server mode only), then starts the engine exactly as
  * `engine/packages/api/src/bootstrap.ts` does on its own.
  *
  * Nothing here may import the engine's config/env (it exits the process on a
@@ -12,14 +12,16 @@
  * env-free hook is imported before bootstrap, and the extension loads the
  * rest in its start().
  *
- * Without VIBE_OIDC_ISSUER this is the plain engine: MyBooks's own sign-in
+ * The routes are mounted even before the Appliance configures an issuer:
+ * `vibe identity register` first asks GET /auth/status, and only an app that
+ * answers with the package's status may be registered. Unconfigured, the
+ * status says mode "local" and the login page shows MyBooks's own sign-in
  * only, as before.
  */
 
 import { registerAuthExtension } from '../../../engine/packages/api/src/services/auth-extension.js';
-import { ssoConfigured } from './config.js';
 
-if (ssoConfigured(process.env) && process.env['CL_MODE'] !== 'desktop') {
+if (process.env['CL_MODE'] !== 'desktop') {
   const { createSsoExtension } = await import('./extension.js');
   registerAuthExtension(createSsoExtension(process.env));
 }

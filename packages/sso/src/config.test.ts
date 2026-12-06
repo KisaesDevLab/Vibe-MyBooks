@@ -10,17 +10,10 @@ import {
   isSsoPath,
   pickTenantForNewUser,
   spaPrefixFrom,
-  ssoConfigured,
   withSsoToken,
 } from './config.js';
 
 describe('single sign-on configuration', () => {
-  it('is on only with an issuer', () => {
-    expect(ssoConfigured({})).toBe(false);
-    expect(ssoConfigured({ VIBE_OIDC_ISSUER: '  ' })).toBe(false);
-    expect(ssoConfigured({ VIBE_OIDC_ISSUER: 'https://h/auth/application/o/vibe-mybooks/' })).toBe(true);
-  });
-
   it('reads oidc_only as both, so MyBooks sign-in always stays', () => {
     expect(clampModeEnv({ VIBE_AUTH_MODE: 'oidc_only', X: '1' })).toEqual({ env: { VIBE_AUTH_MODE: 'both', X: '1' }, clamped: true });
     const env = { VIBE_AUTH_MODE: 'both' };

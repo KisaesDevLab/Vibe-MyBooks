@@ -103,6 +103,13 @@ export function createUserAdapter(deps: UserAdapterDeps): UserAdapter {
     /** A firm staff member's first single sign-on: a MyBooks user with no usable password. */
     async create(input: CreateUserInput) {
       const email = input.email.trim().toLowerCase();
+      // MyBooks keeps one user per email. A client user (or any row the staff
+      // lookups skip) with this email is not a new person to create.
+      const taken = (await query('SELECT user_type FROM users WHERE LOWER(email) = $1 LIMIT 1', [email])).rows[0];
+      if (taken) {
+        console.warn(`[sso] did not sign in ${email}: a MyBooks ${String(taken['user_type'])} user has that email; single sign-on is for firm staff.`);
+        throw new Error('Single sign-on is for firm staff. This email belongs to a MyBooks client user.');
+      }
       const tenantRows = (await query('SELECT id, slug FROM tenants ORDER BY created_at ASC')).rows as Array<{ id: string; slug: string }>;
       const pick = pickTenantForNewUser(tenantRows, deps.defaultTenant);
       if ('refused' in pick) {

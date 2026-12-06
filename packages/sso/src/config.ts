@@ -25,11 +25,6 @@ export const MYBOOKS_ROLE_MAP: Readonly<Record<string, string>> = {
   'vibe-staff': 'bookkeeper',
 };
 
-/** Single sign-on is on only when the Appliance gave this install an issuer. */
-export function ssoConfigured(env: NodeJS.ProcessEnv): boolean {
-  return !!env['VIBE_OIDC_ISSUER']?.trim();
-}
-
 /**
  * MyBooks always keeps its own sign-in (password, passkey, magic link, 2FA)
  * as a backup to single sign-on (owner 2026-12-05), so `oidc_only` is read
@@ -86,11 +81,13 @@ export function pickTenantForNewUser(
 }
 
 /**
- * Which /auth/* paths the rate limit covers: the browser-driven sign-in
- * steps. Not the back-channel logout, which the identity provider posts
- * from one address for every user, and not status reads.
+ * Which /auth/* paths the rate limit covers: starting a sign-in (each one
+ * is a start plus a callback, so counting only starts lets an office behind
+ * one address sign ten people in a minute). The callback is bound to a
+ * one-time state; the back-channel logout comes from one address for every
+ * user; status reads are cheap.
  */
-export const RATE_LIMITED_PATHS: ReadonlySet<string> = new Set(['/oidc/start', '/oidc/callback', '/oidc/exchange']);
+export const RATE_LIMITED_PATHS: ReadonlySet<string> = new Set(['/oidc/start', '/oidc/exchange']);
 
 /**
  * The package's paths under /auth. Anything else there is the SPA's (the

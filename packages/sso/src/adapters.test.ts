@@ -55,6 +55,13 @@ describe.skipIf(!run)('single sign-on adapters (database)', () => {
     expect(await users.findById('not-a-uuid')).toBeNull();
   }, 60_000);
 
+  it('never signs in or duplicates a client user', async () => {
+    const users = await adapter();
+    await expect(users.create({ email: `CLIENT-${tag}@example.com`, role: 'owner', emailVerified: true, issuer: 'i', subject: 'c' }))
+      .rejects.toThrow(/firm staff/);
+    expect((await query('SELECT count(*)::int AS n FROM users WHERE LOWER(email) = $1', [`client-${tag}@example.com`])).rows[0]!['n']).toBe(1);
+  }, 60_000);
+
   it('never changes an existing role', async () => {
     const users = await adapter();
     const u = await users.findByEmail(`staff-${tag}@example.com`);

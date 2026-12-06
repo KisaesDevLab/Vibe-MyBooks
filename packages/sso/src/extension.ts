@@ -4,8 +4,10 @@
 
 /**
  * MyBooks single sign-on (Vibe Auth) as an engine sign-in extension
- * (engine services/auth-extension.ts). Built only when the Appliance gives
- * this install an issuer (server.ts). The engine modules and the package
+ * (engine services/auth-extension.ts), registered in server mode (server.ts).
+ * Without VIBE_OIDC_ISSUER the package runs in mode "local": /auth/status
+ * answers (the Appliance's registration probe needs that) and nothing else
+ * changes. The engine modules and the package
  * are loaded in start(), after the engine has validated its environment and
  * run its migrations; until then (and if start fails) the routes answer
  * 503 and MyBooks's own sign-in works as always.
