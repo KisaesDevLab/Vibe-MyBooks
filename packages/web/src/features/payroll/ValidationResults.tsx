@@ -53,15 +53,15 @@ export function ValidationResults({ sessionId, importMode, onComplete }: Props) 
         </div>
         <div className="p-3 bg-green-50 rounded-lg text-center">
           <p className="text-2xl font-bold text-green-600">{result.validRows}</p>
-          <p className="text-xs text-green-700">Valid</p>
+          <p className="text-xs text-green-700">Valid Rows</p>
         </div>
         <div className="p-3 bg-yellow-50 rounded-lg text-center">
           <p className="text-2xl font-bold text-yellow-600">{result.warningRows}</p>
-          <p className="text-xs text-yellow-700">Warnings</p>
+          <p className="text-xs text-yellow-700">Rows with Warnings</p>
         </div>
         <div className="p-3 bg-red-50 rounded-lg text-center">
           <p className="text-2xl font-bold text-red-600">{result.errorRows}</p>
-          <p className="text-xs text-red-700">Errors</p>
+          <p className="text-xs text-red-700">Rows with Errors</p>
         </div>
       </div>
 
