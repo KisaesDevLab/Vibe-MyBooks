@@ -23,10 +23,19 @@ export function FirmLoginPage() {
     });
     return () => ac.abort();
   }, []);
+  // Why the app sent the user here (api/client.ts), as on /login.
+  const [adminExpired] = useState(
+    () => new URLSearchParams(window.location.search).get('reason') === 'admin_session_expired',
+  );
 
   return (
     <AuthLayout title="Firm sign-in" subtitle="For firm staff who sign in with the firm's account">
       <div className="space-y-4">
+        {adminExpired && (
+          <p role="alert" className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">
+            For security, administrator sessions must be renewed periodically. Please sign in again.
+          </p>
+        )}
         {sso === undefined && (
           <div className="h-10 w-full animate-pulse rounded-md bg-gray-100" aria-label="Loading" />
         )}
