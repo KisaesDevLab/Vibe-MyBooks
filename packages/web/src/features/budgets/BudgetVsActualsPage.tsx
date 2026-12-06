@@ -74,6 +74,74 @@ function fmtPct(n: number | null): string {
   return `${n >= 0 ? '+' : ''}${n.toFixed(1)}%`;
 }
 
+/** -$1,234.50, not $-1,234.50. */
+export function money(n: number): string {
+  return `${n < 0 ? '-' : ''}$${fmt(Math.abs(n))}`;
+}
+
+const REVENUE_TYPES = new Set(['revenue', 'other_revenue']);
+const TYPE_LABELS: Record<string, string> = {
+  revenue: 'Revenue', other_revenue: 'Other Revenue', cogs: 'COGS', expense: 'Expense', other_expense: 'Other Expense',
+};
+function accountTypeLabel(t: string): string {
+  return TYPE_LABELS[t] ?? t.replace(/_/g, ' ');
+}
+
+/** Revenue rows first, then cost of sales and expenses (server order kept within each). */
+export function groupBudgetRows(rows: Row[]): { revenue: Row[]; expenses: Row[] } {
+  return {
+    revenue: rows.filter((r) => REVENUE_TYPES.has(r.accountType)),
+    expenses: rows.filter((r) => !REVENUE_TYPES.has(r.accountType)),
+  };
+}
+
+export interface SectionTotal {
+  perPeriod: Array<{ budget: number; actual: number }>;
+  total: Cell;
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+// Variance is "positive is good": revenue Actual − Budget, expenses Budget − Actual.
+function totalCell(budget: number, actual: number, kind: 'revenue' | 'expense'): Cell {
+  const variance = round2(kind === 'revenue' ? actual - budget : budget - actual);
+  return { periodIndex: 0, budget: round2(budget), actual: round2(actual), variance, variancePct: budget === 0 ? null : (variance / Math.abs(budget)) * 100 };
+}
+
+/** One section's per-period and whole-year budget and actual. */
+export function sectionTotal(rows: Row[], periods: number, kind: 'revenue' | 'expense'): SectionTotal {
+  const perPeriod = Array.from({ length: periods }, (_, i) => ({
+    budget: round2(rows.reduce((sum, r) => sum + (r.cells[i]?.budget ?? 0), 0)),
+    actual: round2(rows.reduce((sum, r) => sum + (r.cells[i]?.actual ?? 0), 0)),
+  }));
+  const budget = perPeriod.reduce((sum, c) => sum + c.budget, 0);
+  const actual = perPeriod.reduce((sum, c) => sum + c.actual, 0);
+  return { perPeriod, total: totalCell(budget, actual, kind) };
+}
+
+/** Net income: revenue less expenses, per period and for the year. */
+export function netTotal(rev: SectionTotal, exp: SectionTotal): SectionTotal {
+  const perPeriod = rev.perPeriod.map((r, i) => ({
+    budget: round2(r.budget - (exp.perPeriod[i]?.budget ?? 0)),
+    actual: round2(r.actual - (exp.perPeriod[i]?.actual ?? 0)),
+  }));
+  return { perPeriod, total: totalCell(rev.total.budget - exp.total.budget, rev.total.actual - exp.total.actual, 'revenue') };
+}
+
+function TotalCells({ total }: { total: Cell }) {
+  const good = total.variance >= 0;
+  return (
+    <>
+      <td className="px-3 py-2 text-right font-mono text-sm bg-gray-50">{money(total.budget)}</td>
+      <td className="px-3 py-2 text-right font-mono text-sm bg-gray-50">{money(total.actual)}</td>
+      <td className={`px-3 py-2 text-right font-mono text-sm bg-gray-50 ${good ? 'text-green-700' : 'text-red-700'}`}>{money(total.variance)}</td>
+      <td className={`px-3 py-2 text-right font-mono text-xs bg-gray-50 ${total.variancePct === null ? 'text-gray-400' : good ? 'text-green-600' : 'text-red-600'}`}>
+        {fmtPct(total.variancePct)}
+      </td>
+    </>
+  );
+}
+
 export function BudgetVsActualsPage() {
   const navigate = useNavigate();
   // Persist the chosen budget for the tab session.
@@ -268,53 +336,76 @@ export function BudgetVsActualsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {report.rows.map((row) => (
-                <tr key={row.accountId} className="hover:bg-gray-50">
-                  <td className="px-3 py-2 sticky left-0 bg-white z-10">
-                    <span className="font-medium">
-                      {row.accountNumber ? `${row.accountNumber} — ` : ''}{row.accountName}
-                    </span>
-                    <span className="ml-2 text-xs text-gray-400 capitalize">{row.accountType.replace(/_/g, ' ')}</span>
-                  </td>
-                  {row.cells.map((cell) => {
-                    const hasData = cell.budget !== 0 || cell.actual !== 0;
-                    return (
-                      <td key={cell.periodIndex} className="px-2 py-2 text-right font-mono text-xs">
-                        {hasData ? (
-                          <button
-                            type="button"
-                            onClick={() => drillThrough(row.accountId, cell.periodIndex)}
-                            className="hover:text-primary-600 hover:underline"
-                            title={`Budget: $${fmt(cell.budget)} · Actual: $${fmt(cell.actual)}`}
-                          >
-                            ${fmt(cell.actual)}
-                          </button>
-                        ) : (
-                          <span className="text-gray-300">—</span>
-                        )}
+              {(() => {
+                const { revenue, expenses } = groupBudgetRows(report.rows);
+                const periods = report.totals.perMonth.length;
+                const revTotal = sectionTotal(revenue, periods, 'revenue');
+                const expTotal = sectionTotal(expenses, periods, 'expense');
+                const net = netTotal(revTotal, expTotal);
+                const cols = periods + 5;
+                const renderRow = (row: Row) => (
+                  <tr key={row.accountId} className="hover:bg-gray-50">
+                    <td className="px-3 py-2 sticky left-0 bg-white z-10">
+                      <span className="font-medium">
+                        {row.accountNumber ? `${row.accountNumber} — ` : ''}{row.accountName}
+                      </span>
+                      <span className="ml-2 text-xs text-gray-400">{accountTypeLabel(row.accountType)}</span>
+                    </td>
+                    {row.cells.map((cell) => {
+                      const hasData = cell.budget !== 0 || cell.actual !== 0;
+                      return (
+                        <td key={cell.periodIndex} className="px-2 py-2 text-right font-mono text-xs whitespace-nowrap">
+                          {hasData ? (
+                            <button
+                              type="button"
+                              onClick={() => drillThrough(row.accountId, cell.periodIndex)}
+                              className="hover:text-primary-600 hover:underline text-right"
+                              title={`Budget: ${money(cell.budget)} · Actual: ${money(cell.actual)} · Variance: ${money(cell.variance)}`}
+                            >
+                              <span className={cell.budget !== 0 && cell.variance < 0 ? 'text-red-700' : ''}>{money(cell.actual)}</span>
+                              {cell.budget !== 0 && <span className="block whitespace-nowrap text-[11px] text-gray-400">of {money(cell.budget)}</span>}
+                            </button>
+                          ) : (
+                            <span className="text-gray-300">—</span>
+                          )}
+                        </td>
+                      );
+                    })}
+                    <TotalCells total={row.rowTotal} />
+                  </tr>
+                );
+                const totalRow = (label: string, t: SectionTotal, strong = false) => (
+                  <tr className={strong ? 'font-semibold bg-gray-100 border-t-2 border-gray-300' : 'font-medium bg-gray-50'}>
+                    <td className={`px-3 py-2 sticky left-0 z-10 ${strong ? 'bg-gray-100' : 'bg-gray-50'}`}>{label}</td>
+                    {t.perPeriod.map((c, i) => (
+                      <td key={i} className="px-2 py-2 text-right font-mono text-xs whitespace-nowrap">
+                        {money(c.actual)}
+                        {c.budget !== 0 && <span className="block whitespace-nowrap text-[11px] font-normal text-gray-400">of {money(c.budget)}</span>}
                       </td>
-                    );
-                  })}
-                  <td className="px-3 py-2 text-right font-mono text-sm bg-gray-50">${fmt(row.rowTotal.budget)}</td>
-                  <td className="px-3 py-2 text-right font-mono text-sm bg-gray-50">${fmt(row.rowTotal.actual)}</td>
-                  <td className={`px-3 py-2 text-right font-mono text-sm bg-gray-50 ${row.rowTotal.variance >= 0 ? 'text-green-700' : 'text-red-700'}`}>
-                    ${fmt(row.rowTotal.variance)}
-                  </td>
-                  <td className={`px-3 py-2 text-right font-mono text-xs bg-gray-50 ${row.rowTotal.variancePct === null ? 'text-gray-400' : row.rowTotal.variance >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                    {fmtPct(row.rowTotal.variancePct)}
-                  </td>
-                </tr>
-              ))}
-              {/* Column totals row */}
-              <tr className="font-semibold bg-gray-100 border-t-2 border-gray-300">
-                <td className="px-3 py-2 sticky left-0 bg-gray-100 z-10">Total</td>
-                {report.totals.perMonth.map((c) => (
-                  <td key={c.periodIndex} className="px-2 py-2 text-right font-mono text-xs">${fmt(c.actual)}</td>
-                ))}
-                <td className="px-3 py-2 text-right font-mono text-sm">${fmt(report.totals.perMonth.reduce((s, c) => s + c.budget, 0))}</td>
-                <td className="px-3 py-2 text-right font-mono text-sm">${fmt(report.totals.perMonth.reduce((s, c) => s + c.actual, 0))}</td>
-                <td className="px-3 py-2" colSpan={2} />
-              </tr>
+                    ))}
+                    <TotalCells total={t.total} />
+                  </tr>
+                );
+                return (
+                  <>
+                    {revenue.length > 0 && (
+                      <>
+                        <tr><td colSpan={cols} className="px-3 pt-3 pb-1 text-xs font-semibold uppercase text-gray-500 sticky left-0 bg-white">Revenue</td></tr>
+                        {revenue.map(renderRow)}
+                        {totalRow('Total Revenue', revTotal)}
+                      </>
+                    )}
+                    {expenses.length > 0 && (
+                      <>
+                        <tr><td colSpan={cols} className="px-3 pt-3 pb-1 text-xs font-semibold uppercase text-gray-500 sticky left-0 bg-white">Expenses</td></tr>
+                        {expenses.map(renderRow)}
+                        {totalRow('Total Expenses', expTotal)}
+                      </>
+                    )}
+                    {totalRow('Net Income', net, true)}
+                  </>
+                );
+              })()}
             </tbody>
           </table>
         </div>
