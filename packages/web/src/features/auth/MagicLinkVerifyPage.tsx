@@ -117,7 +117,7 @@ export function MagicLinkVerifyPage() {
         tfaToken={tfaToken}
         availableMethods={tfaMethods}
         preferredMethod={tfaPreferred}
-        verifyEndpoint="/api/v1/auth/magic-link/tfa/verify"
+        verifyEndpoint={`${import.meta.env.BASE_URL}api/v1/auth/magic-link/tfa/verify`}
         phoneMasked={phoneMasked}
         emailMasked={emailMasked}
         onSuccess={handleTfaSuccess}
