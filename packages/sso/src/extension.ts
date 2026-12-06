@@ -21,6 +21,7 @@
  * /auth/settings* is not served: settings come from the Appliance only.
  */
 
+import { createHash, timingSafeEqual } from 'node:crypto';
 import express, { type Request, type RequestHandler, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import type { AuthExtension } from '../../../engine/packages/api/src/services/auth-extension.js';
@@ -64,6 +65,41 @@ export function failurePage(loginPath: string): string {
 <p><a href="${href}">Back to sign in</a></p></body></html>`;
 }
 
+/**
+ * Ties a sign-in to the browser that started it (login CSRF): the start
+ * response sets a short-lived cookie holding a hash of the OIDC `state`, and
+ * the callback is refused unless the browser sends the matching cookie. A
+ * colleague's half-finished sign-in link can't plant their session in
+ * someone else's browser.
+ */
+export const STATE_COOKIE = 'kb_sso_state';
+
+export function stateHash(state: string): string {
+  return createHash('sha256').update(state).digest('base64url');
+}
+
+export function readCookie(header: string | undefined, name: string): string | null {
+  for (const part of (header ?? '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
+  }
+  return null;
+}
+
+function stateCookie(value: string, path: string, secure: boolean, maxAge: number): string {
+  return `${STATE_COOKIE}=${value}; Path=${path}; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
+}
+
+/** The OIDC `state` on the start redirect to the identity provider, if any. */
+export function stateOfRedirect(location: string | undefined): string | null {
+  if (!location) return null;
+  try {
+    return new URL(location).searchParams.get('state');
+  } catch {
+    return null;
+  }
+}
+
 function isHtml(r: HttpResult): boolean {
   return (r.headers['content-type'] ?? '').startsWith('text/html');
 }
@@ -75,6 +111,10 @@ function isJsonObject(v: unknown): v is Record<string, unknown> {
 export function createSsoExtension(env: NodeJS.ProcessEnv = process.env): AuthExtension {
   let auth: VibeAuthInstance | null = null;
   let spaPrefix = '';
+  let secureCookies = false;
+  // Whether single sign-on was ever configured here. Until then no session
+  // can have been revoked, so authenticate() skips the revocation lookup.
+  let everConfigured = false;
   let sendHttpResponse: ((res: Response, r: HttpResult) => void) | null = null;
   let toHttpRequest: ((req: Request, res: Response) => unknown) | null = null;
 
@@ -95,6 +135,20 @@ export function createSsoExtension(env: NodeJS.ProcessEnv = process.env): AuthEx
     if (isSettingsPath(req.path)) {
       res.status(404).json({ error: { message: 'Single sign-on settings are managed by the Vibe Appliance.' } });
       return;
+    }
+    const statePath = `${spaPrefix}/auth/oidc`;
+    if (req.path === '/oidc/callback') {
+      // Only the browser that started this sign-in may finish it.
+      const sent = readCookie(req.headers.cookie, STATE_COOKIE);
+      const state = typeof req.query['state'] === 'string' ? req.query['state'] : '';
+      res.append('set-cookie', stateCookie('', statePath, secureCookies, 0));
+      const want = state ? Buffer.from(stateHash(state)) : null;
+      const got = sent ? Buffer.from(sent) : null;
+      if (!want || !got || want.length !== got.length || !timingSafeEqual(want, got)) {
+        console.warn('[sso] sign-in refused: the callback did not come from the browser that started it');
+        res.status(400).set('content-security-policy', PAGE_CSP).type('html').send(failurePage(`${spaPrefix}/login`));
+        return;
+      }
     }
     let r: HttpResult | null;
     try {
@@ -120,10 +174,19 @@ export function createSsoExtension(env: NodeJS.ProcessEnv = process.env): AuthEx
       return;
     }
 
-    // After sign-in: the MyBooks access token rides the redirect's fragment.
+    // Starting a sign-in: bind its state to this browser (see STATE_COOKIE).
+    if (req.path === '/oidc/start' && r.status >= 300 && r.status < 400) {
+      const state = stateOfRedirect(r.headers['location']);
+      if (state) res.append('set-cookie', stateCookie(stateHash(state), statePath, secureCookies, 600));
+    }
+
+    // After sign-in: the MyBooks access token rides the fragment of the
+    // redirect to MyBooks's own login page, and only that page (it stores
+    // the token and moves on to where the person was going). Never to the
+    // sign-in's return_to: a crafted one could send the token off-site.
     const token = res.locals['ssoAccessToken'] as string | undefined;
     if (token && r.status >= 300 && r.status < 400 && r.headers['location']) {
-      r.headers['location'] = withSsoToken(r.headers['location'], token);
+      r.headers['location'] = withSsoToken(`${spaPrefix}/login`, token);
     }
 
     // Paths the package hands the browser get the app prefix.
@@ -173,8 +236,12 @@ export function createSsoExtension(env: NodeJS.ProcessEnv = process.env): AuthEx
     allowlistExemptPaths: BACKCHANNEL_PATHS,
 
     async isSessionRevoked(session, issuedAtMs) {
-      if (!auth) return false;
-      return auth.isRevoked({ userId: session.userId, sid: session.sid }, issuedAtMs);
+      if (!auth || !everConfigured) return false;
+      // The person's sign-out at the identity provider: tokens issued before it.
+      if (await auth.isRevoked({ userId: session.userId }, issuedAtMs)) return true;
+      // An ended session chain (back-channel logout): every token of it, even
+      // one a refresh minted after the revocation (chain ids are never reused).
+      return !!session.sid && auth.isRevoked({ sid: session.sid }, 0);
     },
 
     async start() {
@@ -185,6 +252,7 @@ export function createSsoExtension(env: NodeJS.ProcessEnv = process.env): AuthEx
       const { encrypt, decrypt } = await import('../../../engine/packages/api/src/utils/encryption.js');
       const authService = await import('../../../engine/packages/api/src/services/auth.service.js');
       const cookies = await import('../../../engine/packages/api/src/utils/refresh-cookie.js');
+      const maintenance = await import('../../../engine/packages/api/src/desktop/maintenance.js');
       const { createUserAdapter, createAuditSink } = await import('./users.js');
       const { createSessionAdapter } = await import('./sessions.js');
 
@@ -195,6 +263,7 @@ export function createSsoExtension(env: NodeJS.ProcessEnv = process.env): AuthEx
 
       const publicUrl = env['VIBE_OIDC_PUBLIC_URL']?.trim().replace(/\/+$/, '') || engineEnv.PUBLIC_URL;
       spaPrefix = spaPrefixFrom(publicUrl);
+      secureCookies = publicUrl.startsWith('https:');
       const { env: packageEnv, clamped } = clampModeEnv(env);
       if (clamped) {
         console.warn('[sso] VIBE_AUTH_MODE=oidc_only is read as "both": MyBooks always keeps its own sign-in as a backup to single sign-on.');
@@ -225,10 +294,13 @@ export function createSsoExtension(env: NodeJS.ProcessEnv = process.env): AuthEx
           spaPrefix,
           // A back-channel logout ends MyBooks session chains: refuse their
           // access tokens too (the provider's logout may name only its own sid).
+          // Kept 8 days: longer than any refresh token of the chain lives.
           revokeChain: async (sid) => {
             const now = new Date();
-            await stores.revocations.revoke({ sid }, now, new Date(now.getTime() + 24 * 60 * 60_000));
+            await stores.revocations.revoke({ sid }, now, new Date(now.getTime() + 8 * 24 * 60 * 60_000));
           },
+          // The holds a password sign-in honours (desktop maintenance).
+          beforeSession: (userId) => maintenance.assertMaintenanceAllowsUser(userId),
           issueSession: (p) => authService.issueSession(p),
           setRefreshCookie: cookies.setRefreshCookie,
           clearRefreshCookie: cookies.clearRefreshCookie,
@@ -260,6 +332,9 @@ export function createSsoExtension(env: NodeJS.ProcessEnv = process.env): AuthEx
       toHttpRequest = pkg.toHttpRequest as unknown as (req: Request, res: Response) => unknown;
       auth = instance as unknown as VibeAuthInstance;
       const s = auth.status();
+      // Configured now, or before (revocations from then may still be live).
+      everConfigured = !!s.oidc.issuer
+        || (await query('SELECT 1 FROM auth_revocations WHERE revoked_until > now() LIMIT 1')).rows.length > 0;
       console.log(`[sso] mode=${s.mode} issuer=${s.oidc.enabled ? s.oidc.issuer : 'off'} prefix=${spaPrefix || '/'}`);
     },
   };

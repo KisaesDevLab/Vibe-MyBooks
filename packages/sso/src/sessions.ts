@@ -31,7 +31,12 @@ export interface SessionDeps {
   clearRefreshCookie(res: Response): void;
   /** Refuse every access token of a session chain from now on (back-channel logout). */
   revokeChain(sid: string): Promise<void>;
+  /** The gates a password sign-in passes after the password (maintenance holds). Throws to refuse. */
+  beforeSession?(userId: string): Promise<void>;
 }
+
+/** A sign-in single sign-on refuses: the callback shows the failure page. */
+export class SsoRefused extends Error {}
 
 interface SessionClaims {
   userId: string;
@@ -81,14 +86,36 @@ export function createSessionAdapter(deps: SessionDeps): SessionAdapter<Request,
 
   return {
     async create(_req, res, user: VibeUser, identity: SessionIdentity) {
-      const r = await query('SELECT id, tenant_id, role, is_super_admin FROM users WHERE id = $1', [user.id]);
+      const r = await query(
+        'SELECT id, tenant_id, role, is_super_admin, is_active, login_locked_until FROM users WHERE id = $1',
+        [user.id],
+      );
       const row = r.rows[0];
-      if (!row) throw new Error('The MyBooks user no longer exists');
+      if (!row) throw new SsoRefused('The MyBooks user no longer exists');
+      const userId = String(row['id']);
+      // The platform administrator signs in with their MyBooks password and
+      // MyBooks two-factor only: an identity provider account with the same
+      // email must never become a super-admin session.
+      if (row['is_super_admin'] === true) throw new SsoRefused('Single sign-on is not used for the platform administrator');
+      if (row['is_active'] === false) throw new SsoRefused('The MyBooks user is deactivated');
+      // A locked account stays locked whichever way it signs in.
+      if (row['login_locked_until'] != null) throw new SsoRefused('The MyBooks account is locked');
+      if (deps.beforeSession) await deps.beforeSession(userId);
+      // The company and role exactly as a password sign-in picks them: the
+      // home company if the person still has active access to it, else the
+      // most recently used company they can open. None: refused.
+      const access = (await query(
+        `SELECT uta.tenant_id, uta.role FROM user_tenant_access uta JOIN tenants t ON t.id = uta.tenant_id
+          WHERE uta.user_id = $1 AND uta.is_active = true
+          ORDER BY (uta.tenant_id = $2) DESC, uta.last_accessed_at DESC NULLS LAST, t.name`,
+        [userId, row['tenant_id']],
+      )).rows[0];
+      if (!access) throw new SsoRefused('The MyBooks user has no company they can open');
       const { accessToken, refreshToken } = await deps.issueSession({
-        userId: String(row['id']),
-        tenantId: String(row['tenant_id']),
-        role: String(row['role']),
-        isSuperAdmin: row['is_super_admin'] === true,
+        userId,
+        tenantId: String(access['tenant_id']),
+        role: String(access['role']),
+        isSuperAdmin: false,
       });
       const sid = (jwt.decode(accessToken) as { sid?: string } | null)?.sid;
       if (sid) {
@@ -142,20 +169,36 @@ export function createSessionAdapter(deps: SessionDeps): SessionAdapter<Request,
     },
 
     /**
-     * The identity provider's back-channel logout: end every MyBooks session
-     * chain that came from that provider session (or subject, or user).
+     * The identity provider's back-channel logout: end the MyBooks session
+     * chains that came from that provider session. Only when the logout names
+     * no session: every chain of that subject (or user).
      */
     async destroyByIdentity(i) {
-      const conds: string[] = [];
-      const params: unknown[] = [];
-      if (i.sid) { params.push(i.sid); conds.push(`oidc_sid = $${params.length}`); }
-      if (i.subject) { params.push(i.issuer, i.subject); conds.push(`(issuer = $${params.length - 1} AND subject = $${params.length})`); }
-      if (i.userId) { params.push(String(i.userId)); conds.push(`user_id = $${params.length}`); }
-      if (conds.length === 0) return 0;
-      const gone = await query(`DELETE FROM auth_sessions_oidc WHERE ${conds.join(' OR ')} RETURNING sid, user_id`, params);
+      let where: string;
+      let params: unknown[];
+      if (i.sid) {
+        // One provider session (one device): only its chains, and only from
+        // that issuer.
+        where = 'issuer = $1 AND oidc_sid = $2';
+        params = [i.issuer, i.sid];
+      } else if (i.subject) {
+        where = 'issuer = $1 AND subject = $2';
+        params = [i.issuer, i.subject];
+      } else if (i.userId) {
+        where = 'user_id = $1';
+        params = [String(i.userId)];
+      } else {
+        return 0;
+      }
+      const gone = await query(`DELETE FROM auth_sessions_oidc WHERE ${where} RETURNING sid, user_id`, params);
       for (const row of gone.rows) {
-        await query('DELETE FROM sessions WHERE chain_id::text = $1 AND user_id::text = $2', [String(row['sid']), String(row['user_id'])]);
-        await deps.revokeChain(String(row['sid']));
+        const chain = [String(row['sid']), String(row['user_id'])];
+        await query('DELETE FROM sessions WHERE chain_id::text = $1 AND user_id::text = $2', chain);
+        await deps.revokeChain(chain[0]!);
+        // A refresh running at the same moment may have committed its new
+        // row after the first delete: delete again now the chain is revoked.
+        // (Revocation also refuses every later token of the chain.)
+        await query('DELETE FROM sessions WHERE chain_id::text = $1 AND user_id::text = $2', chain);
       }
       return gone.rows.length;
     },

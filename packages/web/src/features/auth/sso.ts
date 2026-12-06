@@ -53,8 +53,14 @@ export function parseSsoStatus(body: unknown): SsoStatus | null {
 export function consumeSsoTokenFromHash(): boolean {
   const hash = window.location.hash;
   if (!hash.startsWith('#sso_token=')) return false;
-  const token = decodeURIComponent(hash.slice('#sso_token='.length));
+  // Off the address bar first, so a bad fragment can't stick on reload.
   window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  let token: string;
+  try {
+    token = decodeURIComponent(hash.slice('#sso_token='.length));
+  } catch {
+    return false;
+  }
   if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token)) return false;
   setTokens({ accessToken: token });
   localStorage.setItem(SSO_SESSION_KEY, '1');

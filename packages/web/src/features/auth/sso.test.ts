@@ -45,6 +45,11 @@ describe('firm single sign-on (web)', () => {
     expect(consumeSsoTokenFromHash()).toBe(false);
     expect(getAccessToken()).toBeNull();
     expect(consumeSsoTokenFromHash()).toBe(false);
+
+    // A malformed escape neither throws nor stays on the address bar.
+    window.history.replaceState(null, '', '/login#sso_token=%E0%A4%A');
+    expect(consumeSsoTokenFromHash()).toBe(false);
+    expect(window.location.hash).toBe('');
   });
 
   it('signs out at the firm only for a single sign-on session', async () => {

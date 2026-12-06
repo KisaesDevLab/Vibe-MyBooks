@@ -45,7 +45,8 @@ describe.skipIf(!run)('single sign-on adapters (database)', () => {
     const users = await adapter();
     const staff = `staff-${tag}@example.com`;
     const client = `client-${tag}@example.com`;
-    await query(`INSERT INTO users (tenant_id, email, password_hash, role, user_type) VALUES ($1, $2, 'x', 'accountant', 'staff')`, [tenantA, staff]);
+    const sid = (await query(`INSERT INTO users (tenant_id, email, password_hash, role, user_type) VALUES ($1, $2, 'x', 'accountant', 'staff') RETURNING id`, [tenantA, staff])).rows[0]!['id'];
+    await query(`INSERT INTO user_tenant_access (user_id, tenant_id, role) VALUES ($1, $2, 'accountant')`, [sid, tenantA]);
     await query(`INSERT INTO users (tenant_id, email, password_hash, role, user_type) VALUES ($1, $2, 'x', 'readonly', 'client')`, [tenantA, client]);
     const found = await users.findByEmail(staff.toUpperCase());
     expect(found).toMatchObject({ email: staff, role: 'accountant', active: true });
@@ -87,12 +88,13 @@ describe.skipIf(!run)('single sign-on adapters (database)', () => {
     expect(audits.at(-1)).toMatchObject({ tenantId: tenantB, action: 'create' });
   }, 60_000);
 
-  it('signs in with a normal MyBooks session, and sign-out and back-channel logout end it', async () => {
+  async function sessionAdapter() {
     const { env } = await import('../../../engine/packages/api/src/config/env.js');
     const { issueSession } = await import('../../../engine/packages/api/src/services/auth.service.js');
     const { createSessionAdapter, verifySessionToken } = await import('./sessions.js');
     const cookies: string[] = [];
     const revoked: string[] = [];
+    const gated: string[] = [];
     const sessions = createSessionAdapter({
       query,
       jwtSecret: env.JWT_SECRET,
@@ -101,7 +103,27 @@ describe.skipIf(!run)('single sign-on adapters (database)', () => {
       setRefreshCookie: (_res, t) => { cookies.push(`set:${t.length}`); },
       clearRefreshCookie: () => { cookies.push('clear'); },
       revokeChain: async (sid) => { revoked.push(sid); },
+      beforeSession: async (userId) => { gated.push(userId); },
     });
+    const signIn = async (user: { id: string } & Record<string, unknown>, idpSid: string) => {
+      const res = { locals: {}, req: { headers: {} } } as unknown as Response;
+      await sessions.create(res.req as Request, res, user as never, { issuer: 'https://idp/', subject: `sub-${tag}`, sid: idpSid });
+      return verifySessionToken(res.locals['ssoAccessToken'] as string, env.JWT_SECRET)!;
+    };
+    return { env, sessions, verifySessionToken, cookies, revoked, gated, signIn };
+  }
+
+  async function staffUser(email: string, opts: { superAdmin?: boolean; locked?: boolean; home?: string } = {}) {
+    const id = String((await query(
+      `INSERT INTO users (tenant_id, email, password_hash, role, user_type, is_super_admin, login_locked_until)
+       VALUES ($1, $2, 'x', 'bookkeeper', 'staff', $3, $4) RETURNING id`,
+      [opts.home ?? tenantA, email, !!opts.superAdmin, opts.locked ? new Date() : null],
+    )).rows[0]!['id']);
+    return { id, email, role: 'bookkeeper', active: true };
+  }
+
+  it('signs in with a normal MyBooks session, and sign-out and back-channel logout end it', async () => {
+    const { env, sessions, verifySessionToken, cookies, revoked, gated } = await sessionAdapter();
     const users = await adapter();
     const user = (await users.findByEmail(`staff-${tag}@example.com`))!;
     const req = { headers: {} } as unknown as Request;
@@ -113,6 +135,7 @@ describe.skipIf(!run)('single sign-on adapters (database)', () => {
     const claims = verifySessionToken(token, env.JWT_SECRET)!;
     expect(claims).toMatchObject({ userId: user.id, tenantId: tenantA, role: 'accountant' });
     expect(claims.sid).toBeTruthy();
+    expect(gated).toEqual([user.id]);
     expect(cookies[0]).toMatch(/^set:/);
     expect(req.headers['x-app-base']).toBe('/mybooks');
 
@@ -143,6 +166,46 @@ describe.skipIf(!run)('single sign-on adapters (database)', () => {
     expect((await query('SELECT count(*)::int AS n FROM sessions WHERE chain_id::text = $1', [sid2])).rows[0]!['n']).toBe(0);
     expect(cookies.at(-1)).toBe('clear');
   }, 120_000);
+
+  it('opens the company a password sign-in would, and refuses without one', async () => {
+    const { signIn } = await sessionAdapter();
+    const u = await staffUser(`moved-${tag}@example.com`);
+    // Home company access turned off on the Team page; still active in B.
+    await query(`INSERT INTO user_tenant_access (user_id, tenant_id, role, is_active) VALUES ($1, $2, 'owner', false)`, [u.id, tenantA]);
+    await query(`INSERT INTO user_tenant_access (user_id, tenant_id, role) VALUES ($1, $2, 'accountant')`, [u.id, tenantB]);
+    expect(await signIn(u, `m1-${tag}`)).toMatchObject({ tenantId: tenantB, role: 'accountant' });
+    // No company left at all: refused.
+    await query('UPDATE user_tenant_access SET is_active = false WHERE user_id = $1', [u.id]);
+    await expect(signIn(u, `m2-${tag}`)).rejects.toThrow(/no company/);
+  }, 60_000);
+
+  it('refuses the platform administrator and a locked account', async () => {
+    const { signIn } = await sessionAdapter();
+    const admin = await staffUser(`root-${tag}@example.com`, { superAdmin: true });
+    await query(`INSERT INTO user_tenant_access (user_id, tenant_id, role) VALUES ($1, $2, 'owner')`, [admin.id, tenantA]);
+    await expect(signIn(admin, `r-${tag}`)).rejects.toThrow(/platform administrator/);
+    const locked = await staffUser(`locked-${tag}@example.com`, { locked: true });
+    await query(`INSERT INTO user_tenant_access (user_id, tenant_id, role) VALUES ($1, $2, 'bookkeeper')`, [locked.id, tenantA]);
+    await expect(signIn(locked, `l-${tag}`)).rejects.toThrow(/locked/);
+    const n = (await query('SELECT count(*)::int AS n FROM sessions WHERE user_id = ANY($1::uuid[])', [[admin.id, locked.id]])).rows[0]!['n'];
+    expect(n).toBe(0);
+  }, 60_000);
+
+  it('a back-channel logout naming one provider session ends only that device', async () => {
+    const { sessions, revoked, signIn } = await sessionAdapter();
+    const u = await staffUser(`two-${tag}@example.com`);
+    await query(`INSERT INTO user_tenant_access (user_id, tenant_id, role) VALUES ($1, $2, 'bookkeeper')`, [u.id, tenantA]);
+    const laptop = await signIn(u, `laptop-${tag}`);
+    const phone = await signIn(u, `phone-${tag}`);
+    expect(await sessions.destroyByIdentity!({ issuer: 'https://idp/', subject: `sub-${tag}`, sid: `laptop-${tag}`, userId: u.id })).toBe(1);
+    expect(revoked).toEqual([laptop.sid]);
+    const alive = async (sid?: string) => (await query('SELECT count(*)::int AS n FROM sessions WHERE chain_id::text = $1', [sid])).rows[0]!['n'];
+    expect(await alive(laptop.sid)).toBe(0);
+    expect(await alive(phone.sid)).toBe(1);
+    // The same sid from another issuer ends nothing.
+    expect(await sessions.destroyByIdentity!({ issuer: 'https://other/', sid: `phone-${tag}` })).toBe(0);
+    expect(await alive(phone.sid)).toBe(1);
+  }, 60_000);
 
   it('rejects tokens that are not full sessions', async () => {
     const { verifySessionToken } = await import('./sessions.js');
