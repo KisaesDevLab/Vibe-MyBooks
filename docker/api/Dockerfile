@@ -113,6 +113,16 @@ COPY scripts/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh \
   && chmod 0755 /usr/local/bin/docker-entrypoint.sh
 
+# What this image was built from, readable without the registry: the release
+# version and the engine (engine/ submodule) commit. Set by the publish
+# workflow; a local `docker build .` shows dev / unknown. Declared last so
+# they never invalidate the layers above.
+ARG VERSION=dev
+ARG ENGINE_COMMIT=unknown
+ENV VIBE_MYBOOKS_BUILD_VERSION=$VERSION
+ENV VIBE_MYBOOKS_ENGINE_COMMIT=$ENGINE_COMMIT
+LABEL com.kisaes.vibe-mybooks.engine-revision=$ENGINE_COMMIT
+
 EXPOSE 3001
 
 # Entry runs as root to chown /data, then su-exec's down to `app`.
