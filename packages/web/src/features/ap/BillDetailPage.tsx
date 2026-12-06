@@ -11,6 +11,7 @@ import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { RelatedTransactionsCard } from '../transactions/RelatedTransactionsCard';
 import { TransactionReportButton } from '../transactions/TransactionReportButton';
 import { usePermissions } from '../../api/hooks/usePermissions';
+import { findPaymentTerm } from '@kis-books/shared';
 
 const STATUS_COLORS: Record<string, string> = {
   unpaid: 'bg-yellow-100 text-yellow-800',
@@ -90,7 +91,7 @@ export function BillDetailPage() {
           </div>
           <div>
             <div className="text-gray-500 text-xs uppercase">Payment Terms</div>
-            <div>{bill.paymentTerms || '—'}</div>
+            <div>{bill.paymentTerms ? (findPaymentTerm(bill.paymentTerms)?.label ?? bill.paymentTerms) : '—'}</div>
           </div>
           <div>
             <div className="text-gray-500 text-xs uppercase">Memo</div>
