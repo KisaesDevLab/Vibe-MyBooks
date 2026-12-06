@@ -8,7 +8,7 @@
 // a reply that is not JSON means "no single sign-on" and the login page is
 // exactly as before. MyBooks's own sign-in always stays (owner 2026-12-05).
 
-import { APP_BASE, getAccessToken, setTokens } from '../../api/client';
+import { APP_BASE, getAccessToken, rememberSignInPage, setTokens } from '../../api/client';
 
 export interface SsoStatus {
   mode: 'local' | 'both' | 'oidc_only';
@@ -64,12 +64,8 @@ export function consumeSsoTokenFromHash(): boolean {
   if (!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token)) return false;
   setTokens({ accessToken: token });
   localStorage.setItem(SSO_SESSION_KEY, '1');
+  rememberSignInPage('firm');
   return true;
-}
-
-/** Did the current session come from the firm sign-in? (Sign-out then returns to /login/firm.) */
-export function isSsoSession(): boolean {
-  return localStorage.getItem(SSO_SESSION_KEY) === '1';
 }
 
 /**

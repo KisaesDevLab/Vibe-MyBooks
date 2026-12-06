@@ -24,6 +24,7 @@ import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { Plus, Trash2 } from 'lucide-react';
 
+import { formatMoney } from '../../utils/money';
 interface SaleLine {
   accountId: string;
   description: string;
@@ -237,7 +238,7 @@ export function CashSaleForm() {
                     </td>
                     <td className="col-span-2 lg:table-cell lg:px-2 lg:py-1 lg:text-right lg:pt-2.5">
                       <span className={lbl}>Amount</span>
-                      <span className="block font-mono text-sm leading-[38px] lg:leading-normal">${lineAmount.toFixed(2)}</span>
+                      <span className="block font-mono text-sm leading-[38px] lg:leading-normal">{formatMoney(lineAmount)}</span>
                     </td>
                     {ENTRY_FORMS_V2 && (
                       <td className="col-span-2 order-last lg:order-none lg:table-cell lg:px-1 lg:py-1">
@@ -262,9 +263,9 @@ export function CashSaleForm() {
             className="mt-3 flex items-center gap-1 text-sm text-primary-600"><Plus className="h-4 w-4" /> Add line</button>
           <div className="flex justify-end mt-4 border-t pt-4">
             <div className="w-64 space-y-1 text-sm">
-              <div className="flex justify-between"><span>Subtotal</span><span className="font-mono">${subtotal.toFixed(2)}</span></div>
-              {totalTax > 0 && <div className="flex justify-between text-gray-600"><span>Tax</span><span className="font-mono">${totalTax.toFixed(2)}</span></div>}
-              <div className="flex justify-between font-bold text-lg border-t pt-2"><span>Total</span><span className="font-mono">${grandTotal.toFixed(2)}</span></div>
+              <div className="flex justify-between"><span>Subtotal</span><span className="font-mono">{formatMoney(subtotal)}</span></div>
+              {totalTax > 0 && <div className="flex justify-between text-gray-600"><span>Tax</span><span className="font-mono">{formatMoney(totalTax)}</span></div>}
+              <div className="flex justify-between font-bold text-lg border-t pt-2"><span>Total</span><span className="font-mono">{formatMoney(grandTotal)}</span></div>
             </div>
           </div>
         </div>

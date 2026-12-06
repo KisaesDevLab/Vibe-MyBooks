@@ -19,6 +19,7 @@ import { useToast } from '../../components/ui/Toaster';
 import { CHECK_MEMO_PRINT_LIMIT, type BillPaymentMethod } from '@kis-books/shared';
 import { displayBalanceMoney, subCentPart, wholeCentsDown } from './subCentBalance';
 
+import { formatMoney } from '../../utils/money';
 interface BillSelection {
   selected: boolean;
   amount: string;
@@ -502,17 +503,17 @@ export function PayBillsPage() {
           <div className="w-80 space-y-1 text-sm">
             <div className="flex justify-between">
               <span>Bills selected ({selectedBillIds.length})</span>
-              <span className="font-mono">${totalBills.toFixed(2)}</span>
+              <span className="font-mono">{formatMoney(totalBills)}</span>
             </div>
             {totalCredits > 0 && (
               <div className="flex justify-between text-gray-600">
                 <span>Credits applied ({selectedCreditIds.length})</span>
-                <span className="font-mono">-${totalCredits.toFixed(2)}</span>
+                <span className="font-mono">-{formatMoney(totalCredits)}</span>
               </div>
             )}
             <div className="flex justify-between font-bold text-lg border-t pt-2">
               <span>Net Payment</span>
-              <span className="font-mono">${netPayment.toFixed(2)}</span>
+              <span className="font-mono">{formatMoney(netPayment)}</span>
             </div>
           </div>
         </div>

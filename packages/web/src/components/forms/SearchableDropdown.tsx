@@ -52,9 +52,12 @@ interface SearchableDropdownProps {
   // the dropdown falls back to the next focusable field in DOM order
   // (see focusNextField). Ignored when `onNavigate` is set (grids).
   onAdvance?: () => boolean | void;
+  // Focus the input (and open the list) on mount: for a picker that
+  // replaces a click target in place, so typing goes straight into it.
+  autoFocus?: boolean;
 }
 
-export function SearchableDropdown({ value, onChange, options, placeholder = 'Search...', label, required, className, onAddNew, addNewLabel, compact, onQueryChange, selectedLabel, onNavigate, dataCell, onAdvance }: SearchableDropdownProps) {
+export function SearchableDropdown({ value, onChange, options, placeholder = 'Search...', label, required, className, onAddNew, addNewLabel, compact, onQueryChange, selectedLabel, onNavigate, dataCell, onAdvance, autoFocus }: SearchableDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [highlightIndex, setHighlightIndex] = useState(0);
@@ -224,6 +227,9 @@ export function SearchableDropdown({ value, onChange, options, placeholder = 'Se
   return (
     <div className={clsx('relative', className)} ref={wrapperRef}>
       {label && <label className="block text-sm font-medium text-gray-700 mb-1">{label}</label>}
+      {/* Input and ✕ share their own box, so the ✕ stays centred on the
+          input even when a grid stretches the wrapper to a taller row. */}
+      <div className="relative">
       <input
         ref={inputRef}
         type="text"
@@ -256,6 +262,7 @@ export function SearchableDropdown({ value, onChange, options, placeholder = 'Se
           value ? 'text-gray-900' : 'text-gray-500',
         )}
         autoComplete="off"
+        autoFocus={autoFocus}
       />
 
       {/* Clear button */}
@@ -263,12 +270,13 @@ export function SearchableDropdown({ value, onChange, options, placeholder = 'Se
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); onChange(''); setSearch(''); inputRef.current?.focus(); }}
+          aria-label="Clear"
           className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-xs"
-          style={label ? { top: 'calc(50% + 10px)' } : undefined}
         >
           ✕
         </button>
       )}
+      </div>
 
       {/* Dropdown list — rendered in a portal with fixed positioning so it is
           never clipped by an ancestor's overflow (modals, scroll containers)
