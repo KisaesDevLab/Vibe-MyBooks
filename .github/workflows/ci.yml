@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   typecheck:
@@ -30,12 +31,18 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+          # @kisaesdevlab/vibe-auth (packages/sso) is on GitHub Packages,
+          # which wants a token even for reads: NODE_AUTH_TOKEN below.
+          registry-url: https://npm.pkg.github.com
+          scope: '@kisaesdevlab'
       - name: Install dependencies
         # --ignore-scripts avoids running Puppeteer's Chromium download
         # and husky hook install during CI; neither is needed for
         # typecheck / test, and the workflow explicitly performs
         # anything it needs below.
         run: npm ci --ignore-scripts
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Build shared
         run: npm run build --workspace=@kis-books/shared
       - name: Typecheck web
@@ -67,8 +74,14 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+          # @kisaesdevlab/vibe-auth (packages/sso) is on GitHub Packages,
+          # which wants a token even for reads: NODE_AUTH_TOKEN below.
+          registry-url: https://npm.pkg.github.com
+          scope: '@kisaesdevlab'
       - name: Install dependencies
         run: npm ci --ignore-scripts
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Build shared
         run: npm run build --workspace=@kis-books/shared
       - name: Run web unit tests
@@ -108,8 +121,14 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+          # @kisaesdevlab/vibe-auth (packages/sso) is on GitHub Packages,
+          # which wants a token even for reads: NODE_AUTH_TOKEN below.
+          registry-url: https://npm.pkg.github.com
+          scope: '@kisaesdevlab'
       - name: Install dependencies
         run: npm ci --ignore-scripts
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Synthesize CI-only .env
         # docker-compose.yml interpolates ${ENCRYPTION_KEY:?...} etc. and
         # also references `env_file: .env` on api + worker. Both the
@@ -168,6 +187,8 @@ jobs:
         # (or a 10m timeout). api has a 60s start_period for migrations,
         # so the first build can legitimately take a few minutes.
         run: docker compose -f docker-compose.yml up -d --wait db redis api web worker
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Show api logs on failure
         if: failure()
         run: |

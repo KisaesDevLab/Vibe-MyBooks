@@ -1,0 +1,63 @@
+// Copyright 2026 Kisaes LLC
+// Licensed under the PolyForm Small Business License 1.0.0.
+// Free for small businesses; see LICENSE for terms.
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { consumeSsoTokenFromHash, fetchSsoStatus, parseSsoStatus, ssoSignOut } from './sso';
+import { getAccessToken, clearTokens } from '../../api/client';
+
+const status = { mode: 'both', oidc: { enabled: true, idpName: 'Acme CPAs', startPath: '/mybooks/auth/oidc/start' }, localLoginVisible: true };
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  clearTokens();
+  window.history.replaceState(null, '', '/login');
+});
+
+describe('firm single sign-on (web)', () => {
+  it('offers single sign-on only for an enabled, on-site start path', () => {
+    expect(parseSsoStatus(status)).toEqual({ mode: 'both', idpName: 'Acme CPAs', startPath: '/mybooks/auth/oidc/start' });
+    expect(parseSsoStatus({ ...status, mode: 'local' })).toBeNull();
+    expect(parseSsoStatus({ ...status, oidc: { ...status.oidc, enabled: false } })).toBeNull();
+    expect(parseSsoStatus({ ...status, oidc: { ...status.oidc, startPath: 'https://evil.example/' } })).toBeNull();
+    expect(parseSsoStatus({ ...status, oidc: { ...status.oidc, startPath: '//evil.example/' } })).toBeNull();
+    expect(parseSsoStatus({ ...status, oidc: { ...status.oidc, idpName: '' } })?.idpName).toBe('your firm');
+    expect(parseSsoStatus('<!doctype html>')).toBeNull();
+  });
+
+  it('reads the SPA fallback page (no single sign-on here) as none', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('<!doctype html><html></html>', { status: 200, headers: { 'content-type': 'text/html' } }));
+    expect(await fetchSsoStatus()).toBeNull();
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('offline'));
+    expect(await fetchSsoStatus()).toBeNull();
+  });
+
+  it('takes the token off the fragment and the address bar', () => {
+    window.history.replaceState(null, '', '/login?x=1#sso_token=aaa.bbb.ccc');
+    expect(consumeSsoTokenFromHash()).toBe(true);
+    expect(getAccessToken()).toBe('aaa.bbb.ccc');
+    expect(window.location.hash).toBe('');
+    expect(window.location.search).toBe('?x=1');
+    expect(localStorage.getItem('ssoSession')).toBe('1');
+
+    window.history.replaceState(null, '', '/login#sso_token=not-a-jwt');
+    clearTokens();
+    expect(consumeSsoTokenFromHash()).toBe(false);
+    expect(getAccessToken()).toBeNull();
+    expect(consumeSsoTokenFromHash()).toBe(false);
+  });
+
+  it('signs out at the firm only for a single sign-on session', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    expect(await ssoSignOut()).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    window.history.replaceState(null, '', '/login#sso_token=aaa.bbb.ccc');
+    consumeSsoTokenFromHash();
+    fetchSpy.mockResolvedValue(new Response(JSON.stringify({ location: 'https://firm.example/auth/end-session/?id_token_hint=x' }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    expect(await ssoSignOut()).toBe('https://firm.example/auth/end-session/?id_token_hint=x');
+    const init = fetchSpy.mock.calls[0]![1] as RequestInit;
+    expect((init.headers as Record<string, string>)['Authorization']).toBe('Bearer aaa.bbb.ccc');
+    expect(localStorage.getItem('ssoSession')).toBeNull();
+  });
+});
