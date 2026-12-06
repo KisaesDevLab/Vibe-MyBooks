@@ -9,7 +9,7 @@ import { startAuthentication } from '@simplewebauthn/browser';
 import { AuthLayout } from '../../components/layout/AuthLayout';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
-import { setTokens, APP_BASE } from '../../api/client';
+import { setTokens, APP_BASE, rememberSignInPage } from '../../api/client';
 import { TfaVerifyStep, type TfaVerifiedPayload } from './TfaVerifyStep';
 import { TurnstileWidget } from '../../components/auth/TurnstileWidget';
 import { AlertCircle, Fingerprint, Mail, KeyRound } from 'lucide-react';
@@ -259,6 +259,7 @@ export function LoginPage() {
       }
 
       setTokens(data.tokens);
+      rememberSignInPage('mybooks');
       setTimeout(() => navigate(consumePostLoginRedirect()), 50);
     } catch (err) {
       setError(describeAuthError({ thrown: err, defaultMessage: 'Sign in failed. Please try again.' }));
@@ -314,6 +315,7 @@ export function LoginPage() {
       }
 
       setTokens(data.tokens);
+      rememberSignInPage('mybooks');
       setTimeout(() => navigate(consumePostLoginRedirect()), 50);
     } catch (err: unknown) {
       // WebAuthn-specific errors thrown by the browser API
@@ -374,6 +376,7 @@ export function LoginPage() {
 
   const handleTfaSuccess = (data: TfaVerifiedPayload) => {
     setTokens(data.tokens);
+    rememberSignInPage('mybooks');
     setTimeout(() => navigate(consumePostLoginRedirect()), 50);
   };
 

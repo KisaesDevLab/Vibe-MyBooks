@@ -7,6 +7,37 @@ import { PAYROLL_STANDARD_FIELDS } from '@kis-books/shared';
 import { Button } from '../../components/ui/Button';
 import { useApplyMapping } from '../../api/hooks/usePayrollImport';
 
+const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/**
+ * First guess at the column for each standard field. Exact matches (on the
+ * field key or its label) win, and each column is offered to one field
+ * only: a loose "contains" match used to give "Roth 401(k) (Employee)" the
+ * "401(k) (Employee)" column too, counting the deduction twice.
+ */
+export function suggestColumnMappings(
+  headers: readonly string[],
+  fields: Record<string, { label: string }> = PAYROLL_STANDARD_FIELDS,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  const used = new Set<string>();
+  const entries = Object.entries(fields);
+  for (const [field, meta] of entries) {
+    const match = headers.find((h) => !used.has(h) && (squash(h) === squash(field) || squash(h) === squash(meta.label)));
+    if (match) { out[field] = match; used.add(match); }
+  }
+  for (const [field, meta] of entries) {
+    if (out[field]) continue;
+    const label = meta.label.toLowerCase();
+    const match = headers.find((h) => {
+      const head = h.toLowerCase().trim();
+      return head !== '' && !used.has(h) && (head.includes(label) || label.includes(head));
+    });
+    if (match) { out[field] = match; used.add(match); }
+  }
+  return out;
+}
+
 interface Props {
   sessionId: string;
   headers: string[];
@@ -21,17 +52,7 @@ export function ColumnMapper({ sessionId, headers, sampleRows, onComplete }: Pro
 
   // Initialize mapping state
   const [mappings, setMappings] = useState<Record<string, string>>(() => {
-    const initial: Record<string, string> = {};
-    // Auto-map by fuzzy name matching
-    for (const [field, meta] of standardFields) {
-      const match = headers.find(h =>
-        h.toLowerCase().replace(/[^a-z0-9]/g, '') === field.replace(/_/g, '') ||
-        h.toLowerCase().includes(meta.label.toLowerCase()) ||
-        meta.label.toLowerCase().includes(h.toLowerCase())
-      );
-      if (match) initial[field] = match;
-    }
-    return initial;
+    return suggestColumnMappings(headers);
   });
 
   const [headerRow, setHeaderRow] = useState(0);

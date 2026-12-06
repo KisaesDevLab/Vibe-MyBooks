@@ -21,6 +21,7 @@ import { ShortcutTooltip } from '../../components/ui/ShortcutTooltip';
 import { numberToWords, addressText, vendorAccountMemo, CHECK_MEMO_PRINT_LIMIT } from '@kis-books/shared';
 import { Plus, Trash2 } from 'lucide-react';
 
+import { formatMoney } from '../../utils/money';
 interface ExpenseLine {
   accountId: string;
   description: string;
@@ -74,6 +75,7 @@ export function WriteCheckPage() {
   // and address book. Typing a name/address without picking (or adding) a
   // contact is the mistake this warning catches; submit is blocked on it.
   const [contactError, setContactError] = useState<string | null>(null);
+  const [lineError, setLineError] = useState<string | null>(null);
   const contactMissing = !contactId && (payeeNameOnCheck.trim() !== '' || payeeAddress.trim() !== '');
 
   // The vendor's address on file. Billing is the payment address; shipping
@@ -162,6 +164,26 @@ export function WriteCheckPage() {
       return;
     }
     setContactError(null);
+    // One expense line with no amount takes the check amount (the usual
+    // single-account check). Otherwise the lines must add up to the check.
+    let useLines = lines;
+    const withAccount = lines.filter((l) => l.accountId);
+    if (withAccount.length === 1 && !withAccount[0]!.amount && amount) {
+      useLines = lines.map((l) => (l === withAccount[0] ? { ...l, amount } : l));
+      setLines(useLines);
+    }
+    const posted = useLines.filter((l) => l.accountId && l.amount);
+    const cents = (v: string) => Math.round((parseFloat(v) || 0) * 100);
+    const linesCents = posted.reduce((sum, l) => sum + cents(l.amount), 0);
+    if (posted.length === 0) {
+      setLineError('Choose an expense account for the check under Expense Line Items.');
+      return;
+    }
+    if (linesCents !== cents(amount)) {
+      setLineError(`The expense lines total ${formatMoney(linesCents / 100)}, but the check is for ${formatMoney(cents(amount) / 100)}. Make them match before saving.`);
+      return;
+    }
+    setLineError(null);
     writeCheck.mutate(
       {
         bankAccountId,
@@ -175,8 +197,7 @@ export function WriteCheckPage() {
         printLater: queueForPrint,
         draftAttachmentId: draftId,
         checkNumber: !queueForPrint && checkNumber.trim() ? Number(checkNumber) : undefined,
-        lines: lines
-          .filter((l) => l.accountId && l.amount)
+        lines: posted
           .map((l) => ({
             accountId: l.accountId,
             description: l.description || undefined,
@@ -416,12 +437,12 @@ export function WriteCheckPage() {
             <div className="w-64 space-y-1 text-sm">
               <div className="flex justify-between">
                 <span>Lines Total</span>
-                <span className="font-mono">${linesTotal.toFixed(2)}</span>
+                <span className="font-mono">{formatMoney(linesTotal)}</span>
               </div>
               <div className="flex justify-between font-bold text-lg border-t pt-2">
                 <span>Check Amount</span>
                 <span className="font-mono">
-                  ${(parseFloat(amount) || 0).toFixed(2)}
+                  {formatMoney((parseFloat(amount) || 0))}
                 </span>
               </div>
               {amount &&
@@ -459,6 +480,9 @@ export function WriteCheckPage() {
         </div>
 
         {/* Error */}
+        {lineError && (
+          <p role="alert" className="text-sm text-red-600">{lineError}</p>
+        )}
         {writeCheck.error && (
           <p className="text-sm text-red-600">{writeCheck.error.message}</p>
         )}

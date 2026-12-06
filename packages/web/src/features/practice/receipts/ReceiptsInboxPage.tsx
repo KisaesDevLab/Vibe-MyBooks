@@ -13,6 +13,7 @@ import { bankConnectionLabel, type BankConnectionOption } from '../bankConnectio
 import { CommitInput } from '../../../components/forms/CommitInput';
 import { STICKY_TABLE_CARD, STICKY_THEAD } from '../../../components/ui/stickyTable';
 
+import { formatMoney } from '../../../utils/money';
 // VIBE_MYBOOKS_PRACTICE_BUILD_PLAN Phase 18.8 — bookkeeper Receipts Inbox.
 // Replaces the prior placeholder. Talks to /api/v1/practice/receipts.
 
@@ -248,7 +249,7 @@ export function ReceiptsInboxPage() {
                   <td className="px-4 py-3 text-gray-700">{r.companyName}</td>
                   <td className="px-4 py-3 text-gray-700">{r.extractedVendor ?? '—'}</td>
                   <td className="px-4 py-3 text-gray-900 text-right">
-                    {r.extractedTotal ? `$${Number(r.extractedTotal).toFixed(2)}` : '—'}
+                    {r.extractedTotal ? formatMoney(Number(r.extractedTotal)) : '—'}
                   </td>
                   <td className="px-4 py-3">
                     <ReceiptStatusPill status={r.status} />

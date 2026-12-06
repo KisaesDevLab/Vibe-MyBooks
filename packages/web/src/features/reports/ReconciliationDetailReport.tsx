@@ -25,6 +25,7 @@ import {
 } from './reconciliation/ReconProofSections';
 import { ReconSignoffPanel } from '../banking/ReconSignoffPanel';
 
+import { formatMoney } from '../../utils/money';
 interface DetailLine {
   txnDate: string;
   txnType: string;
@@ -70,7 +71,7 @@ interface DetailResponse {
   };
 }
 
-const money = (v: number | null | undefined) => (v == null ? '—' : `$${v.toFixed(2)}`);
+const money = (v: number | null | undefined) => (v == null ? '—' : formatMoney(v));
 
 const lineColumns = [
   { key: 'txn_date', label: 'Date' },

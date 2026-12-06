@@ -15,7 +15,9 @@ import { useColumnView } from '../../hooks/useColumnView';
 import { selectRows } from '../../utils/columnView';
 import { reconSignoffBadge } from '@kis-books/shared';
 import { ReconSignoffStatusBadge } from '../reports/reconciliation/ReconProofSections';
+import { reconcileErrorMessage } from './reconcileErrors';
 
+import { formatMoney } from '../../utils/money';
 type HistorySortKey = 'statementDate' | 'endingBalance' | 'status' | 'completed';
 
 export function ReconciliationHistoryPage() {
@@ -23,6 +25,9 @@ export function ReconciliationHistoryPage() {
   const { data, isLoading, isError, refetch } = useReconciliations(accountId);
   const undoRecon = useUndoReconciliation();
   const toast = useToast();
+  // Undo is open to staff with banking rights, as it was before (owner
+  // decision 2026-12-02). The engine decides: in server mode its banking
+  // write permission; a refusal shows the engine's reason.
   // Column sort for display only; the undo gate below reads the server
   // order (newest first), never the sorted rows.
   const view = useColumnView<HistorySortKey>('vibe:reconcile-history:view', {
@@ -40,9 +45,10 @@ export function ReconciliationHistoryPage() {
   // History is ordered by statement date DESC, so the first completed row is the
   // most recent — the ONLY one eligible to undo (server enforces this too).
   const latestCompleteId = data?.reconciliations.find((r) => r.status === 'complete')?.id;
-  const onUndo = (id: string) => undoRecon.mutate(id, {
+  // clear_checks: reopen with every line unticked, as this screen always did.
+  const onUndo = (id: string) => undoRecon.mutate({ id, mode: 'clear_checks' }, {
     onSuccess: () => toast.success('Reconciliation undone.'),
-    onError: (err) => toast.error(err instanceof Error ? err.message : 'Could not undo reconciliation.'),
+    onError: (err) => toast.error(reconcileErrorMessage(err, 'Could not undo reconciliation.')),
   });
 
   return (
@@ -77,7 +83,7 @@ export function ReconciliationHistoryPage() {
               {rows.map((r) => (
                 <tr key={r.id}>
                   <td className="px-4 py-2">{r.statementDate}</td>
-                  <td className="px-4 py-2 text-right font-mono">${parseFloat(r.statementEndingBalance).toFixed(2)}</td>
+                  <td className="px-4 py-2 text-right font-mono">{formatMoney(parseFloat(r.statementEndingBalance))}</td>
                   <td className="px-4 py-2 text-center">
                     <span className={`text-xs px-2 py-0.5 rounded-full ${r.status === 'complete' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
                       {r.status}

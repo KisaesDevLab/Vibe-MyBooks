@@ -12,6 +12,7 @@ import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { Pagination } from '../../components/ui/Pagination';
 import { Plus, Settings, AlertTriangle, RefreshCw, FileText, Paperclip } from 'lucide-react';
 
+import { formatMoney } from '../../utils/money';
 // Rows-per-page choices — GET /daily-sales/entries caps limit at 500.
 const PAGE_SIZE_OPTIONS = ['25', '50', '100', '250', '500'];
 const DEFAULT_PAGE_SIZE = '50';
@@ -23,7 +24,7 @@ function statusBadge(status: string): { label: string; cls: string } {
   if (status === 'void') return { label: 'Void', cls: 'bg-gray-100 text-gray-500' };
   return { label: 'Draft', cls: 'bg-amber-100 text-amber-700' };
 }
-const money = (s: string | null) => `$${parseFloat(s || '0').toFixed(2)}`;
+const money = (s: string | null) => formatMoney(parseFloat(s || '0'));
 
 export function DailySalesEntriesPage() {
   const navigate = useNavigate();
