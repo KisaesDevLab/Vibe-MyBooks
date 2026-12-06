@@ -63,9 +63,11 @@ function mockApi() {
         failed: 0,
       });
     }
-    if (path.endsWith('/mapping-options')) {
+    if (path.includes('/mapping-options')) {
+      // Ranked by the source account's name (engine #146) when asked.
+      const ranked = path.includes('?matchText=Software%20%26%20Subscriptions');
       return Promise.resolve({
-        accounts: [{ id: 'acct-a', name: 'Computer Expense', accountNumber: '6100', accountType: 'expense' }],
+        accounts: [{ id: 'acct-a', name: 'Computer Expense', accountNumber: '6100', accountType: 'expense', ...(ranked ? { percent: 41 } : {}) }],
         mappings: [],
       });
     }
@@ -127,6 +129,7 @@ describe('ClientRulesOverviewPage', () => {
     expect(screen.getByText('Global')).toBeTruthy();
 
     const select = await screen.findByLabelText('Account in Acme LLC for Software & Subscriptions');
+    expect(within(select).getByRole('option', { name: '6100 · Computer Expense — 41%' })).toBeInTheDocument();
     fireEvent.change(select, { target: { value: 'acct-a' } });
     fireEvent.click(within(select.closest('li')!).getByRole('button', { name: 'Save' }));
     await waitFor(() => {
