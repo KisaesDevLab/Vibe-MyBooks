@@ -54,6 +54,9 @@ services:
     build:
       context: .
       dockerfile: docker/api/Dockerfile
+      # @kisaesdevlab/vibe-auth (packages/sso) comes from GitHub Packages:
+      # export NODE_AUTH_TOKEN (a token with read:packages) before building.
+      secrets: [NODE_AUTH_TOKEN]
     restart: unless-stopped
     ports:
       - "${PORT:-3001}:3001"
@@ -125,6 +128,9 @@ services:
     build:
       context: .
       dockerfile: docker/api/Dockerfile
+      # @kisaesdevlab/vibe-auth (packages/sso) comes from GitHub Packages:
+      # export NODE_AUTH_TOKEN (a token with read:packages) before building.
+      secrets: [NODE_AUTH_TOKEN]
     restart: unless-stopped
     command: ["npx", "tsx", "packages/worker/src/index.ts"]
     env_file: .env
@@ -224,3 +230,7 @@ volumes:
   redis-data:
   ts-state:
   ts-socket:
+
+secrets:
+  NODE_AUTH_TOKEN:
+    environment: NODE_AUTH_TOKEN

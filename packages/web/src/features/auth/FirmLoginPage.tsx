@@ -1,0 +1,53 @@
+// Copyright 2026 Kisaes LLC
+// Licensed under the PolyForm Small Business License 1.0.0.
+// Free for small businesses; see LICENSE for terms.
+
+// The firm staff sign-in page (`/login/firm`): "Sign in with <firm>" through
+// Vibe Auth. It is a page of its own so client and tenant users, who sign in
+// on `/login`, never see a button that isn't for them (owner 2026-12-06).
+// The firm sign-in comes back to `/login#sso_token=…`, which LoginPage takes.
+
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Building2 } from 'lucide-react';
+import { AuthLayout } from '../../components/layout/AuthLayout';
+import { fetchSsoStatus, type SsoStatus } from './sso';
+
+export function FirmLoginPage() {
+  // undefined: still asking; null: single sign-on is not set up here.
+  const [sso, setSso] = useState<SsoStatus | null | undefined>(undefined);
+  useEffect(() => {
+    const ac = new AbortController();
+    fetchSsoStatus(ac.signal).then((s) => {
+      if (!ac.signal.aborted) setSso(s);
+    });
+    return () => ac.abort();
+  }, []);
+
+  return (
+    <AuthLayout title="Firm sign-in" subtitle="For firm staff who sign in with the firm's account">
+      <div className="space-y-4">
+        {sso === undefined && (
+          <div className="h-10 w-full animate-pulse rounded-md bg-gray-100" aria-label="Loading" />
+        )}
+        {sso && (
+          <a href={sso.startPath}
+            className="flex w-full items-center justify-center rounded-md bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2">
+            <Building2 className="h-5 w-5 mr-2" />
+            Sign in with {sso.idpName}
+          </a>
+        )}
+        {sso === null && (
+          <p className="text-sm text-gray-600 text-center">
+            Firm sign-in isn't set up on this server. Sign in with your MyBooks email and password instead.
+          </p>
+        )}
+        <p className="text-center text-sm">
+          <Link to="/login" className="text-primary-600 hover:text-primary-500">
+            Sign in with a MyBooks email and password
+          </Link>
+        </p>
+      </div>
+    </AuthLayout>
+  );
+}
