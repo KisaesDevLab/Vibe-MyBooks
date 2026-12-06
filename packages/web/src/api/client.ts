@@ -64,6 +64,8 @@ export function clearTokens() {
   accessToken = null;
   localStorage.removeItem('accessToken');
   localStorage.removeItem('refreshToken');
+  // The firm single sign-on marker (features/auth/sso.ts) ends with the session.
+  localStorage.removeItem('ssoSession');
   emitTokenChange();
 }
 
