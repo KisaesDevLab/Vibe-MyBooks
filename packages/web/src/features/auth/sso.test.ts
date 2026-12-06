@@ -4,7 +4,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { consumeSsoTokenFromHash, fetchSsoStatus, parseSsoStatus, ssoSignOut } from './sso';
-import { getAccessToken, clearTokens } from '../../api/client';
+import { getAccessToken, clearTokens, rememberSignInPage, signInRoute } from '../../api/client';
 
 const status = { mode: 'both', oidc: { enabled: true, idpName: 'Acme CPAs', startPath: '/mybooks/auth/oidc/start' }, localLoginVisible: true };
 
@@ -71,5 +71,19 @@ describe('firm single sign-on (web)', () => {
     fetchSpy.mockRejectedValue(new TypeError('offline'));
     await expect(ssoSignOut()).resolves.toBeUndefined();
     expect(localStorage.getItem('ssoSession')).toBeNull();
+  });
+
+  it('after a firm sign-in, an ended session goes back to the firm sign-in page', () => {
+    localStorage.removeItem('signInPage');
+    expect(signInRoute()).toBe('/login');
+    window.history.replaceState(null, '', '/login#sso_token=aaa.bbb.ccc');
+    consumeSsoTokenFromHash();
+    expect(signInRoute()).toBe('/login/firm');
+    // Sign-out or expiry clears the session, not where to sign in again.
+    clearTokens();
+    expect(signInRoute()).toBe('/login/firm');
+    // A MyBooks sign-in (password, passkey, magic link) goes back to /login.
+    rememberSignInPage('mybooks');
+    expect(signInRoute()).toBe('/login');
   });
 });
