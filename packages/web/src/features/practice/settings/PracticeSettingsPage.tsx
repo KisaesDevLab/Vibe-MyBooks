@@ -174,7 +174,7 @@ const TUNABLE_CHECKS: Record<string, { paramKey: string; label: string; hint: st
   vendor_1099_threshold_no_w9: {
     paramKey: 'thresholdAmount',
     label: '1099 / no-W-9 threshold ($)',
-    hint: '1099-eligible vendors paid this much or more without a W-9 on file are flagged. Default $600.',
+    hint: '1099-eligible vendors paid this much or more without a W-9 on file are flagged. Leave blank to use the 1099 threshold for the year ($2,000 from 2026, $600 before).',
   },
 };
 

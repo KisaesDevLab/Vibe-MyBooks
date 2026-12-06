@@ -60,6 +60,25 @@ export function setTokens(tokens: AuthTokens) {
   emitTokenChange();
 }
 
+/**
+ * Which sign-in page this browser last used: 'firm' after the firm sign-in
+ * (Vibe Auth, /login/firm). It survives sign-out and expiry on purpose, so a
+ * firm staff member whose session ends is sent back to the firm page, not to
+ * /login, which has no firm button (owner 2026-12-06). A MyBooks sign-in
+ * clears it.
+ */
+const SIGN_IN_PAGE_KEY = 'signInPage';
+
+export function rememberSignInPage(page: 'firm' | 'mybooks'): void {
+  if (page === 'firm') localStorage.setItem(SIGN_IN_PAGE_KEY, 'firm');
+  else localStorage.removeItem(SIGN_IN_PAGE_KEY);
+}
+
+/** The router path to sign in again on. */
+export function signInRoute(): '/login' | '/login/firm' {
+  return localStorage.getItem(SIGN_IN_PAGE_KEY) === 'firm' ? '/login/firm' : '/login';
+}
+
 export function clearTokens() {
   accessToken = null;
   localStorage.removeItem('accessToken');
@@ -170,7 +189,7 @@ export async function apiClient<T>(
 
     const tokens = await refreshPromise;
     if (!tokens) {
-      window.location.href = `${import.meta.env.BASE_URL}login`;
+      window.location.href = `${import.meta.env.BASE_URL}${signInRoute().slice(1)}`;
       throw new Error('Session expired');
     }
     headers['Authorization'] = `Bearer ${accessToken}`;
@@ -183,11 +202,11 @@ export async function apiClient<T>(
     // token refresh cannot fix this (auth_time is carried across refresh),
     // so the only way forward is a fresh sign-in. Drop the session and send
     // the user to the login page with a reason instead of leaving admin
-    // pages erroring forever.
+    // pages erroring forever. After a firm sign-in that is the firm page.
     if (res.status === 403 && body?.error?.code === 'ADMIN_SESSION_EXPIRED') {
       clearTokens();
       localStorage.removeItem(IMPERSONATION_KEY);
-      window.location.href = `${import.meta.env.BASE_URL}login?reason=admin_session_expired`;
+      window.location.href = `${import.meta.env.BASE_URL}${signInRoute().slice(1)}?reason=admin_session_expired`;
       throw new ApiError(body?.error?.message || 'Session expired', 'ADMIN_SESSION_EXPIRED', undefined, 403);
     }
     throw new ApiError(
