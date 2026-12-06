@@ -19,6 +19,7 @@ import { useColumnView } from '../../hooks/useColumnView';
 import { distinctOptions, selectRows } from '../../utils/columnView';
 import { CheckCircle, Printer, AlertTriangle, RotateCcw, Mail, PenLine, ShieldCheck } from 'lucide-react';
 
+import { formatMoney } from '../../utils/money';
 type FlowStep = 'select' | 'rendering' | 'confirm';
 
 // The queue loads whole (no paging), so it sorts and filters client-side.
@@ -362,7 +363,7 @@ export function PrintChecksPage() {
     setFlowStep('select');
   };
 
-  const formatAmount = (amount: string) => `$${(parseFloat(amount) || 0).toFixed(2)}`;
+  const formatAmount = (amount: string) => formatMoney((parseFloat(amount) || 0));
 
   if (isLoading) return <LoadingSpinner className="py-12" />;
   if (isError) return <ErrorMessage onRetry={() => refetch()} />;
@@ -434,7 +435,7 @@ export function PrintChecksPage() {
               )}
               {selectedSignature?.maxAmount && (
                 <span className="text-xs text-gray-500">
-                  signs up to ${Number(selectedSignature.maxAmount).toFixed(2)}
+                  signs up to {formatMoney(Number(selectedSignature.maxAmount))}
                 </span>
               )}
               {signatureId && (
@@ -454,7 +455,7 @@ export function PrintChecksPage() {
             <p className="flex items-center gap-2 font-medium">
               <AlertTriangle className="h-4 w-4" />
               {overCapItems.length} of {selectedItems.length} selected check{overCapItems.length > 1 ? 's exceed' : ' exceeds'} the
-              ${Number(selectedSignature!.maxAmount).toFixed(2)} limit for “{selectedSignature!.label}” and will print
+              {formatMoney(Number(selectedSignature!.maxAmount))} limit for “{selectedSignature!.label}” and will print
               <span className="font-semibold"> without a signature</span>:
             </p>
             <ul className="mt-1 ml-6 list-disc">
@@ -528,7 +529,7 @@ export function PrintChecksPage() {
                 <div className="text-sm text-gray-600">{selected.size} of {items.length} checks selected</div>
                 <div className="text-right">
                   <p className="text-xs text-gray-500 uppercase">Selected Total</p>
-                  <p className="text-xl font-mono font-bold text-gray-900">${selectedTotal.toFixed(2)}</p>
+                  <p className="text-xl font-mono font-bold text-gray-900">{formatMoney(selectedTotal)}</p>
                 </div>
               </div>
             </>
@@ -592,7 +593,10 @@ export function PrintChecksPage() {
           <div className="bg-white rounded-lg shadow-xl w-full max-w-md mx-4 p-6 space-y-4">
             <h2 className="text-lg font-semibold text-gray-900">Did the checks print correctly?</h2>
             <p className="text-sm text-gray-600">
-              Check numbers {printedStartNumber}–{printedStartNumber + printedCheckIds.length - 1} have been assigned. Verify the printed checks match before confirming.
+              {printedCheckIds.length === 1
+                ? `Check number ${printedStartNumber} has been assigned.`
+                : `Check numbers ${printedStartNumber}–${printedStartNumber + printedCheckIds.length - 1} have been assigned.`}{' '}
+              Verify the printed checks match before confirming.
             </p>
             <div className="flex flex-col gap-2">
               <Button onClick={handleConfirmPrinted}>

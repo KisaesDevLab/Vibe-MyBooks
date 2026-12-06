@@ -42,6 +42,7 @@ import {
 } from '../billFormShared';
 import { AlertTriangle, ArrowLeft, ChevronRight, Copy, RefreshCw, RotateCw, Sparkles, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 
+import { formatMoney } from '../../../utils/money';
 type LinesMode = 'detailed' | 'single';
 
 interface ApiErrorLike { message: string; code?: string; details?: Record<string, unknown> }
@@ -537,7 +538,7 @@ export function BillCaptureReviewPage() {
             : <BillLinesTable lines={detailedLines} onChange={setDetailedLines} />}
 
           {linesMode === 'single' && capture.extraction?.total && Math.abs(total - Number(capture.extraction.total)) > 0.005 && (
-            <p className="text-xs text-amber-700">The bill reads a total of ${Number(capture.extraction.total).toFixed(2)}; this line is ${total.toFixed(2)}.</p>
+            <p className="text-xs text-amber-700">The bill reads a total of {formatMoney(Number(capture.extraction.total))}; this line is {formatMoney(total)}.</p>
           )}
 
           <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-6 space-y-4">

@@ -1153,7 +1153,7 @@ export function BankFeedPage() {
                       })()}
                     </td>
                     <td className={`px-3 py-3 text-sm text-right font-mono font-medium whitespace-nowrap ${amt > 0 ? 'text-red-600' : 'text-green-600'}`}>
-                      {amt > 0 ? '-' : '+'}${Math.abs(amt).toFixed(2)}
+                      {amt > 0 ? '-' : '+'}{formatMoney(Math.abs(amt))}
                     </td>
                     <td className="px-3 py-3 text-sm">
                       <span className={`text-xs px-2 py-0.5 rounded-full ${statusColors[item.status] || ''}`}

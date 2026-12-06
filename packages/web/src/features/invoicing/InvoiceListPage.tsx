@@ -20,6 +20,7 @@ import { Plus, Search, Columns } from 'lucide-react';
 import { CommitInput } from '../../components/forms/CommitInput';
 import { STICKY_TABLE_CARD, STICKY_THEAD } from '../../components/ui/stickyTable';
 
+import { formatMoney } from '../../utils/money';
 const PAGE_SIZE = 50;
 
 // Column keys on this page; 'customer' maps to the endpoint's 'payee' sort.
@@ -268,7 +269,8 @@ export function InvoiceListPage() {
             </thead>
             <tbody className="divide-y divide-gray-200">
               {invoices.map((inv) => {
-                const isOverdue = inv.dueDate && new Date(inv.dueDate) < new Date() && inv.invoiceStatus !== 'paid' && inv.invoiceStatus !== 'void';
+                // A draft hasn't been sent, so it can't be overdue.
+                const isOverdue = inv.dueDate && new Date(inv.dueDate) < new Date() && !['paid', 'void', 'draft'].includes(inv.invoiceStatus ?? '');
                 return (
                   <tr key={inv.id} className="hover:bg-gray-50 cursor-pointer" onClick={() => navigate(`/invoices/${inv.id}`)}>
                     {columnPrefs.number   && <td className="px-6 py-3 text-sm font-medium text-gray-900">{inv.txnNumber || '—'}</td>}
@@ -287,8 +289,8 @@ export function InvoiceListPage() {
                         </span>
                       </td>
                     )}
-                    {columnPrefs.total   && <td className="px-6 py-3 text-sm text-gray-900 text-right font-mono">${parseFloat(inv.total || '0').toFixed(2)}</td>}
-                    {columnPrefs.balance && <td className="px-6 py-3 text-sm text-gray-900 text-right font-mono">${parseFloat(inv.balanceDue || '0').toFixed(2)}</td>}
+                    {columnPrefs.total   && <td className="px-6 py-3 text-sm text-gray-900 text-right font-mono">{formatMoney(parseFloat(inv.total || '0'))}</td>}
+                    {columnPrefs.balance && <td className="px-6 py-3 text-sm text-gray-900 text-right font-mono">{formatMoney(parseFloat(inv.balanceDue || '0'))}</td>}
                   </tr>
                 );
               })}

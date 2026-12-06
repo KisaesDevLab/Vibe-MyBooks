@@ -44,11 +44,11 @@ import { ReconProofPanel } from './ReconProofPanel';
 import { ReconSignoffPanel } from './ReconSignoffPanel';
 import { ReconFlagBadge } from '../reports/reconciliation/ReconProofSections';
 import { STICKY_TABLE_CARD, STICKY_THEAD } from '../../components/ui/stickyTable';
-import { formatExactMoney, exactAbs, isExactZero } from '../../utils/money';
+import { formatExactMoney, exactAbs, isExactZero, formatMoney } from '../../utils/money';
 import { reconcileErrorMessage } from './reconcileErrors';
 
 const money = (v: string | number | null | undefined) =>
-  v == null || v === '' ? '—' : `$${parseFloat(String(v)).toFixed(2)}`;
+  v == null || v === '' ? '—' : formatMoney(parseFloat(String(v)));
 
 function StatementStatusChip({ status }: { status: BankStatementRow['status'] }) {
   const styles: Record<BankStatementRow['status'], string> = {
@@ -329,7 +329,7 @@ function StatementsTable({ onStarted }: { onStarted: (reconId: string) => void }
                       {s.goldenRuleStatus === 'discrepancy' && (
                         <span
                           className="inline-flex ml-2 text-amber-600 align-middle"
-                          title={`Statement didn't reconcile at import (opening + transactions ≠ closing)${s.goldenRuleDelta ? ` — off by $${Math.abs(parseFloat(s.goldenRuleDelta)).toFixed(2)}` : ''}`}
+                          title={`Statement didn't reconcile at import (opening + transactions ≠ closing)${s.goldenRuleDelta ? ` — off by ${formatMoney(Math.abs(parseFloat(s.goldenRuleDelta)))}` : ''}`}
                         >
                           <AlertTriangle className="h-4 w-4" />
                         </span>
@@ -406,7 +406,7 @@ function StatementsTable({ onStarted }: { onStarted: (reconId: string) => void }
                 {ofxPending.summary.maskedAccountNumber ? `account ··${ofxPending.summary.maskedAccountNumber}, ` : ''}
                 {ofxPending.summary.transactionCount} transaction{ofxPending.summary.transactionCount === 1 ? '' : 's'}
                 {ofxPending.summary.periodEnd ? `, period ending ${ofxPending.summary.periodEnd}` : ''}
-                {ofxPending.summary.closingBalance ? `, ending balance $${parseFloat(ofxPending.summary.closingBalance).toFixed(2)}` : ''}.
+                {ofxPending.summary.closingBalance ? `, ending balance ${formatMoney(parseFloat(ofxPending.summary.closingBalance))}` : ''}.
               </p>
               <p className="text-xs text-gray-400">Your choice is remembered — future files for this account number import without asking.</p>
             </div>
@@ -426,7 +426,7 @@ function StatementsTable({ onStarted }: { onStarted: (reconId: string) => void }
 
 const fmtMoney = (v: string | number) => {
   const n = typeof v === 'number' ? v : parseFloat(v);
-  return `${n < 0 ? '-' : ''}$${Math.abs(n).toFixed(2)}`;
+  return `${n < 0 ? '-' : ''}${formatMoney(Math.abs(n))}`;
 };
 
 // Human evidence chips for one candidate: why the engine thinks this is it.
@@ -434,7 +434,7 @@ function evidenceChips(c: StatementMatchCandidate): string[] {
   const chips: string[] = [];
   if (c.idLinked) chips.push('Matched via bank feed');
   if (c.pool === 'A') chips.push('Exact amount');
-  else chips.push(`Amount differs by $${Math.abs(c.amountDelta).toFixed(2)}`);
+  else chips.push(`Amount differs by ${formatMoney(Math.abs(c.amountDelta))}`);
   const d = Math.abs(c.dateDiffDays);
   chips.push(d === 0 ? 'Same day' : `${d} day${d === 1 ? '' : 's'} apart`);
   if (c.checkExact && c.checkNumber != null) chips.push(`Check #${c.checkNumber}`);
@@ -1301,7 +1301,7 @@ export function ReconciliationPage() {
     const amt = parseFloat(line.debit) > 0 ? line.debit : line.credit;
     setVoidTarget({
       transactionId: line.transaction_id,
-      label: `${line.txn_date} · ${line.txn_type} · $${parseFloat(amt).toFixed(2)} — ${line.description || line.memo || 'no description'}`,
+      label: `${line.txn_date} · ${line.txn_type} · ${formatMoney(parseFloat(amt))} — ${line.description || line.memo || 'no description'}`,
     });
     setVoidReason(`Duplicate entry — voided during reconciliation of ${recon?.statementDate ?? ''}`.trim());
   };
@@ -1414,7 +1414,7 @@ export function ReconciliationPage() {
   // exact string decides, never the rounded legacy number ("0.0040" is not
   // zero although it shows as $0.00).
   const isBalanced = isExactZero(recon.differenceExact);
-  const m = (n: number) => `$${n.toFixed(2)}`;
+  const m = (n: number) => formatMoney(n);
   const isComplete = recon.status === 'complete';
   // Select-all state is derived from the currently-visible (filtered) rows.
   const allVisibleCleared = view.length > 0 && view.every((l) => l.is_cleared);
@@ -1486,7 +1486,7 @@ export function ReconciliationPage() {
             </div>
           ) : (
             <div className="flex items-center justify-center gap-1.5">
-              <p className="text-lg font-mono font-bold">${parseFloat(recon.statementEndingBalance).toFixed(2)}</p>
+              <p className="text-lg font-mono font-bold">{formatMoney(parseFloat(recon.statementEndingBalance))}</p>
               {!isComplete && (
                 <button
                   type="button"
@@ -1503,7 +1503,7 @@ export function ReconciliationPage() {
         </div>
         <div className="bg-white rounded-lg border p-4 text-center">
           <p className="text-xs text-gray-500 uppercase">Beginning</p>
-          <p className="text-lg font-mono">${parseFloat(recon.beginningBalance).toFixed(2)}</p>
+          <p className="text-lg font-mono">{formatMoney(parseFloat(recon.beginningBalance))}</p>
         </div>
         <div className="bg-white rounded-lg border p-4 text-center">
           <p className="text-xs text-gray-500 uppercase">Cleared</p>
@@ -1645,8 +1645,8 @@ export function ReconciliationPage() {
                     <ReconFlagBadge item={flagByLine.get(line.journal_line_id)!} />
                   )}
                 </td>
-                <td className="px-4 py-2 text-right font-mono">{parseFloat(line.credit) > 0 ? `$${parseFloat(line.credit).toFixed(2)}` : ''}</td>
-                <td className="px-4 py-2 text-right font-mono">{parseFloat(line.debit) > 0 ? `$${parseFloat(line.debit).toFixed(2)}` : ''}</td>
+                <td className="px-4 py-2 text-right font-mono">{parseFloat(line.credit) > 0 ? formatMoney(parseFloat(line.credit)) : ''}</td>
+                <td className="px-4 py-2 text-right font-mono">{parseFloat(line.debit) > 0 ? formatMoney(parseFloat(line.debit)) : ''}</td>
                 {!isComplete && (
                   <td className="px-2 py-2 text-right">
                     {!line.is_cleared && (

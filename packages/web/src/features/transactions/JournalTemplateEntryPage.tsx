@@ -26,7 +26,8 @@ import { useToast } from '../../components/ui/Toaster';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { Check, AlertTriangle, Send } from 'lucide-react';
 
-const usd = (n: number) => `$${n.toFixed(2)}`;
+import { formatMoney } from '../../utils/money';
+const usd = (n: number) => formatMoney(n);
 
 function SideChip({ side }: { side: 'debit' | 'credit' }) {
   return (
