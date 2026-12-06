@@ -20,6 +20,7 @@ import { usePermissions } from '../../api/hooks/usePermissions';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { isNonZeroAmount, voidInvoiceErrorMessage } from './voidInvoiceError';
+import { findPaymentTerm } from '@kis-books/shared';
 
 const statusColors: Record<string, string> = {
   draft: 'bg-gray-100 text-gray-700',
@@ -171,7 +172,7 @@ export function InvoiceDetailPage() {
             <div>
               <p className="text-sm text-gray-500">Date: {inv.txnDate}</p>
               {inv.dueDate && <p className="text-sm text-gray-500">Due: {inv.dueDate}</p>}
-              {inv.paymentTerms && <p className="text-sm text-gray-500">Terms: {inv.paymentTerms.replace(/_/g, ' ')}</p>}
+              {inv.paymentTerms && <p className="text-sm text-gray-500">Terms: {findPaymentTerm(inv.paymentTerms)?.label ?? inv.paymentTerms.replace(/_/g, ' ')}</p>}
             </div>
           </div>
 
