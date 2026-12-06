@@ -51,6 +51,7 @@ jobs:
     uses: ./.github/workflows/license-check.yml
     permissions:
       contents: read
+      packages: read
       issues: write
 
   ci:
@@ -59,6 +60,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
+      packages: read
 
   build:
     needs: [license-check, ci]
@@ -119,6 +121,10 @@ jobs:
         with:
           context: .
           file: ./${{ matrix.target.dockerfile }}
+          # The API image installs @kisaesdevlab/vibe-auth from GitHub Packages
+          # (docker/api/Dockerfile reads this BuildKit secret; no layer keeps it).
+          secrets: |
+            NODE_AUTH_TOKEN=${{ secrets.GITHUB_TOKEN }}
           platforms: ${{ matrix.platform.name }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
