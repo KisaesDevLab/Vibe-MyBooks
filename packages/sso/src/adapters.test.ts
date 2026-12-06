@@ -108,7 +108,9 @@ describe.skipIf(!run)('single sign-on adapters (database)', () => {
     const signIn = async (user: { id: string } & Record<string, unknown>, idpSid: string) => {
       const res = { locals: {}, req: { headers: {} } } as unknown as Response;
       await sessions.create(res.req as Request, res, user as never, { issuer: 'https://idp/', subject: `sub-${tag}`, sid: idpSid });
-      return verifySessionToken(res.locals['ssoAccessToken'] as string, env.JWT_SECRET)!;
+      const token = res.locals['ssoAccessToken'] as string;
+      const { isSuperAdmin } = (await import('jsonwebtoken')).default.decode(token) as { isSuperAdmin?: boolean };
+      return { ...verifySessionToken(token, env.JWT_SECRET)!, isSuperAdmin };
     };
     return { env, sessions, verifySessionToken, cookies, revoked, gated, signIn };
   }
@@ -173,21 +175,25 @@ describe.skipIf(!run)('single sign-on adapters (database)', () => {
     // Home company access turned off on the Team page; still active in B.
     await query(`INSERT INTO user_tenant_access (user_id, tenant_id, role, is_active) VALUES ($1, $2, 'owner', false)`, [u.id, tenantA]);
     await query(`INSERT INTO user_tenant_access (user_id, tenant_id, role) VALUES ($1, $2, 'accountant')`, [u.id, tenantB]);
-    expect(await signIn(u, `m1-${tag}`)).toMatchObject({ tenantId: tenantB, role: 'accountant' });
-    // No company left at all: refused.
+    expect(await signIn(u, `m1-${tag}`)).toMatchObject({ tenantId: tenantB, role: 'accountant', isSuperAdmin: false });
+    // Rows, but every one turned off: refused.
     await query('UPDATE user_tenant_access SET is_active = false WHERE user_id = $1', [u.id]);
     await expect(signIn(u, `m2-${tag}`)).rejects.toThrow(/no company/);
+    // A user from before company access rows existed (none at all): their home company and role.
+    const legacy = await staffUser(`legacy-${tag}@example.com`, { home: tenantB });
+    expect(await signIn(legacy, `m3-${tag}`)).toMatchObject({ tenantId: tenantB, role: 'bookkeeper' });
   }, 60_000);
 
-  it('refuses the platform administrator and a locked account', async () => {
+  it('gives a super admin their rights, and refuses a locked account', async () => {
     const { signIn } = await sessionAdapter();
     const admin = await staffUser(`root-${tag}@example.com`, { superAdmin: true });
     await query(`INSERT INTO user_tenant_access (user_id, tenant_id, role) VALUES ($1, $2, 'owner')`, [admin.id, tenantA]);
-    await expect(signIn(admin, `r-${tag}`)).rejects.toThrow(/platform administrator/);
+    // Owner 2026-12-06: full rights through single sign-on, as with a password.
+    expect(await signIn(admin, `r-${tag}`)).toMatchObject({ tenantId: tenantA, role: 'owner', isSuperAdmin: true });
     const locked = await staffUser(`locked-${tag}@example.com`, { locked: true });
     await query(`INSERT INTO user_tenant_access (user_id, tenant_id, role) VALUES ($1, $2, 'bookkeeper')`, [locked.id, tenantA]);
     await expect(signIn(locked, `l-${tag}`)).rejects.toThrow(/locked/);
-    const n = (await query('SELECT count(*)::int AS n FROM sessions WHERE user_id = ANY($1::uuid[])', [[admin.id, locked.id]])).rows[0]!['n'];
+    const n = (await query('SELECT count(*)::int AS n FROM sessions WHERE user_id = $1', [locked.id])).rows[0]!['n'];
     expect(n).toBe(0);
   }, 60_000);
 
@@ -204,6 +210,13 @@ describe.skipIf(!run)('single sign-on adapters (database)', () => {
     expect(await alive(phone.sid)).toBe(1);
     // The same sid from another issuer ends nothing.
     expect(await sessions.destroyByIdentity!({ issuer: 'https://other/', sid: `phone-${tag}` })).toBe(0);
+    expect(await alive(phone.sid)).toBe(1);
+    // A chain signed in without a provider session id ends with any logout of that person.
+    const res = { locals: {}, req: { headers: {} } } as unknown as Response;
+    await sessions.create(res.req as Request, res, u as never, { issuer: 'https://idp/', subject: `sub-${tag}` });
+    const nosid = (await query('SELECT sid FROM auth_sessions_oidc WHERE user_id = $1 AND oidc_sid IS NULL', [u.id])).rows[0]!['sid'] as string;
+    expect(await sessions.destroyByIdentity!({ issuer: 'https://idp/', subject: `sub-${tag}`, sid: `tablet-${tag}` })).toBe(1);
+    expect(await alive(nosid)).toBe(0);
     expect(await alive(phone.sid)).toBe(1);
   }, 60_000);
 

@@ -93,29 +93,34 @@ export function createSessionAdapter(deps: SessionDeps): SessionAdapter<Request,
       const row = r.rows[0];
       if (!row) throw new SsoRefused('The MyBooks user no longer exists');
       const userId = String(row['id']);
-      // The platform administrator signs in with their MyBooks password and
-      // MyBooks two-factor only: an identity provider account with the same
-      // email must never become a super-admin session.
-      if (row['is_super_admin'] === true) throw new SsoRefused('Single sign-on is not used for the platform administrator');
+      // A super admin gets their full rights, as with a password (owner
+      // 2026-12-06: whoever controls the firm's identity provider is trusted
+      // with that; MFA is the identity provider's, MyBooks 2FA does not run).
       if (row['is_active'] === false) throw new SsoRefused('The MyBooks user is deactivated');
       // A locked account stays locked whichever way it signs in.
       if (row['login_locked_until'] != null) throw new SsoRefused('The MyBooks account is locked');
       if (deps.beforeSession) await deps.beforeSession(userId);
-      // The company and role exactly as a password sign-in picks them: the
-      // home company if the person still has active access to it, else the
-      // most recently used company they can open. None: refused.
-      const access = (await query(
-        `SELECT uta.tenant_id, uta.role FROM user_tenant_access uta JOIN tenants t ON t.id = uta.tenant_id
-          WHERE uta.user_id = $1 AND uta.is_active = true
-          ORDER BY (uta.tenant_id = $2) DESC, uta.last_accessed_at DESC NULLS LAST, t.name`,
+      // The company and role as a password sign-in picks them: the home
+      // company if the person still has active access to it, else the most
+      // recently used company they can open. A user from before company
+      // access rows existed (none at all) gets their home company, as with a
+      // password. Rows, but every one turned off: refused (a password
+      // sign-in would still open the home company; single sign-on does not).
+      const rows = (await query(
+        `SELECT uta.tenant_id, uta.role, uta.is_active FROM user_tenant_access uta JOIN tenants t ON t.id = uta.tenant_id
+          WHERE uta.user_id = $1
+          ORDER BY uta.is_active DESC, (uta.tenant_id = $2) DESC, uta.last_accessed_at DESC NULLS LAST, t.name`,
         [userId, row['tenant_id']],
-      )).rows[0];
-      if (!access) throw new SsoRefused('The MyBooks user has no company they can open');
+      )).rows;
+      const pick = rows.length === 0
+        ? { tenant_id: row['tenant_id'], role: row['role'] }
+        : rows[0]!['is_active'] === true ? rows[0]! : null;
+      if (!pick) throw new SsoRefused('The MyBooks user has no company they can open');
       const { accessToken, refreshToken } = await deps.issueSession({
         userId,
-        tenantId: String(access['tenant_id']),
-        role: String(access['role']),
-        isSuperAdmin: false,
+        tenantId: String(pick['tenant_id']),
+        role: String(pick['role']),
+        isSuperAdmin: row['is_super_admin'] === true,
       });
       const sid = (jwt.decode(accessToken) as { sid?: string } | null)?.sid;
       if (sid) {
@@ -178,9 +183,12 @@ export function createSessionAdapter(deps: SessionDeps): SessionAdapter<Request,
       let params: unknown[];
       if (i.sid) {
         // One provider session (one device): only its chains, and only from
-        // that issuer.
-        where = 'issuer = $1 AND oidc_sid = $2';
-        params = [i.issuer, i.sid];
+        // that issuer. A chain whose sign-in carried no provider session id
+        // can't be told apart, so it ends with any logout of that person.
+        where = i.subject
+          ? 'issuer = $1 AND (oidc_sid = $2 OR (oidc_sid IS NULL AND subject = $3))'
+          : 'issuer = $1 AND oidc_sid = $2';
+        params = i.subject ? [i.issuer, i.sid, i.subject] : [i.issuer, i.sid];
       } else if (i.subject) {
         where = 'issuer = $1 AND subject = $2';
         params = [i.issuer, i.subject];

@@ -90,6 +90,17 @@ function stateCookie(value: string, path: string, secure: boolean, maxAge: numbe
   return `${STATE_COOKIE}=${value}; Path=${path}; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
 }
 
+/**
+ * The route and query exactly as the package reads them (the original URL,
+ * basePath ''), so every check here keys on the same path the package
+ * dispatches on. Null when the package would not handle the URL at all.
+ */
+export function packageRoute(originalUrl: string): { route: string; query: URLSearchParams } | null {
+  const u = new URL(originalUrl, 'http://local');
+  if (u.pathname !== '/auth' && !u.pathname.startsWith('/auth/')) return null;
+  return { route: u.pathname.slice('/auth'.length) || '/', query: u.searchParams };
+}
+
 /** The OIDC `state` on the start redirect to the identity provider, if any. */
 export function stateOfRedirect(location: string | undefined): string | null {
   if (!location) return null;
@@ -127,20 +138,20 @@ export function createSsoExtension(env: NodeJS.ProcessEnv = process.env): AuthEx
   });
   const urlencoded = express.urlencoded({ extended: false });
 
-  async function handle(req: Request, res: Response): Promise<void> {
+  async function handle(req: Request, res: Response, route: string, query: URLSearchParams): Promise<void> {
     if (!auth || !sendHttpResponse || !toHttpRequest) {
       res.status(503).json({ error: { message: 'Single sign-on is not available right now. Sign in with your MyBooks password.', code: 'SSO_UNAVAILABLE' } });
       return;
     }
-    if (isSettingsPath(req.path)) {
+    if (isSettingsPath(route)) {
       res.status(404).json({ error: { message: 'Single sign-on settings are managed by the Vibe Appliance.' } });
       return;
     }
     const statePath = `${spaPrefix}/auth/oidc`;
-    if (req.path === '/oidc/callback') {
+    if (route === '/oidc/callback') {
       // Only the browser that started this sign-in may finish it.
       const sent = readCookie(req.headers.cookie, STATE_COOKIE);
-      const state = typeof req.query['state'] === 'string' ? req.query['state'] : '';
+      const state = query.get('state') ?? '';
       res.append('set-cookie', stateCookie('', statePath, secureCookies, 0));
       const want = state ? Buffer.from(stateHash(state)) : null;
       const got = sent ? Buffer.from(sent) : null;
@@ -156,7 +167,7 @@ export function createSsoExtension(env: NodeJS.ProcessEnv = process.env): AuthEx
     } catch (err) {
       // A user adapter refusal (e.g. a first sign-in MyBooks can't place in a
       // company) escapes the package; on the callback it gets the page.
-      if (req.path !== '/oidc/callback') throw err;
+      if (route !== '/oidc/callback') throw err;
       console.warn('[sso] sign-in failed:', err instanceof Error ? err.message : String(err));
       res.status(500).set('content-security-policy', PAGE_CSP).type('html').send(failurePage(`${spaPrefix}/login`));
       return;
@@ -169,13 +180,13 @@ export function createSsoExtension(env: NodeJS.ProcessEnv = process.env): AuthEx
     // The callback is a browser navigation: a failure there (for example a
     // first sign-in single sign-on can't place in a company) gets a page,
     // not the package's bare JSON.
-    if (req.path === '/oidc/callback' && r.status >= 500 && !isHtml(r)) {
+    if (route === '/oidc/callback' && r.status >= 500 && !isHtml(r)) {
       res.status(r.status).set('content-security-policy', PAGE_CSP).type('html').send(failurePage(`${spaPrefix}/login`));
       return;
     }
 
     // Starting a sign-in: bind its state to this browser (see STATE_COOKIE).
-    if (req.path === '/oidc/start' && r.status >= 300 && r.status < 400) {
+    if (route === '/oidc/start' && r.status >= 300 && r.status < 400) {
       const state = stateOfRedirect(r.headers['location']);
       if (state) res.append('set-cookie', stateCookie(stateHash(state), statePath, secureCookies, 600));
     }
@@ -210,18 +221,20 @@ export function createSsoExtension(env: NodeJS.ProcessEnv = process.env): AuthEx
   const handler: RequestHandler = function mybooksSsoRoutes(req, res, next) {
     // Only the single sign-on paths: everything else under /auth (the SPA's
     // /auth/magic magic-link page) goes on as before.
-    if (!isSsoPath(req.path)) {
+    const parsed = packageRoute(req.originalUrl);
+    if (!parsed || !isSsoPath(parsed.route)) {
       next();
       return;
     }
+    const { route, query } = parsed;
     // Sign-out only by POST with the session's bearer token, so a link on
     // another site can't sign anyone out.
-    if (req.path === '/oidc/logout' && req.method !== 'POST') {
+    if (route === '/oidc/logout' && req.method !== 'POST') {
       res.status(405).set('allow', 'POST').json({ error: { message: 'Use POST.' } });
       return;
     }
-    const run = () => handle(req, res).catch(next);
-    if (RATE_LIMITED_PATHS.has(req.path.replace(/\/+$/, ''))) {
+    const run = () => handle(req, res, route, query).catch(next);
+    if (RATE_LIMITED_PATHS.has(route)) {
       limiter(req, res, (err?: unknown) => (err ? next(err) : run()));
       return;
     }
