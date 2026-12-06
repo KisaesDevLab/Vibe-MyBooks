@@ -97,8 +97,13 @@ export function createSessionAdapter(deps: SessionDeps): SessionAdapter<Request,
       // 2026-12-06: whoever controls the firm's identity provider is trusted
       // with that; MFA is the identity provider's, MyBooks 2FA does not run).
       if (row['is_active'] === false) throw new SsoRefused('The MyBooks user is deactivated');
-      // A locked account stays locked whichever way it signs in.
-      if (row['login_locked_until'] != null) throw new SsoRefused('The MyBooks account is locked');
+      // A locked account stays locked whichever way it signs in, by the
+      // password sign-in's rule: locked until an admin unlocks it, except a
+      // super admin's lock, which ends at login_locked_until.
+      const lockedUntil = row['login_locked_until'] == null ? null : new Date(row['login_locked_until'] as string | Date);
+      if (lockedUntil && (row['is_super_admin'] !== true || lockedUntil.getTime() > Date.now())) {
+        throw new SsoRefused('The MyBooks account is locked');
+      }
       if (deps.beforeSession) await deps.beforeSession(userId);
       // The company and role as a password sign-in picks them: the home
       // company if the person still has active access to it, else the most

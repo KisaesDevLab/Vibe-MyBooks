@@ -115,11 +115,11 @@ describe.skipIf(!run)('single sign-on adapters (database)', () => {
     return { env, sessions, verifySessionToken, cookies, revoked, gated, signIn };
   }
 
-  async function staffUser(email: string, opts: { superAdmin?: boolean; locked?: boolean; home?: string } = {}) {
+  async function staffUser(email: string, opts: { superAdmin?: boolean; locked?: boolean; lockedUntil?: Date; home?: string } = {}) {
     const id = String((await query(
       `INSERT INTO users (tenant_id, email, password_hash, role, user_type, is_super_admin, login_locked_until)
        VALUES ($1, $2, 'x', 'bookkeeper', 'staff', $3, $4) RETURNING id`,
-      [opts.home ?? tenantA, email, !!opts.superAdmin, opts.locked ? new Date() : null],
+      [opts.home ?? tenantA, email, !!opts.superAdmin, opts.lockedUntil ?? (opts.locked ? new Date() : null)],
     )).rows[0]!['id']);
     return { id, email, role: 'bookkeeper', active: true };
   }
@@ -195,6 +195,19 @@ describe.skipIf(!run)('single sign-on adapters (database)', () => {
     await expect(signIn(locked, `l-${tag}`)).rejects.toThrow(/locked/);
     const n = (await query('SELECT count(*)::int AS n FROM sessions WHERE user_id = $1', [locked.id])).rows[0]!['n'];
     expect(n).toBe(0);
+    // A super admin's lock is timed, as with a password: refused while it
+    // runs, signed in once it has ended.
+    const hour = 3_600_000;
+    const held = await staffUser(`root-held-${tag}@example.com`, { superAdmin: true, lockedUntil: new Date(Date.now() + hour) });
+    await query(`INSERT INTO user_tenant_access (user_id, tenant_id, role) VALUES ($1, $2, 'owner')`, [held.id, tenantA]);
+    await expect(signIn(held, `rh-${tag}`)).rejects.toThrow(/locked/);
+    const ended = await staffUser(`root-ended-${tag}@example.com`, { superAdmin: true, lockedUntil: new Date(Date.now() - hour) });
+    await query(`INSERT INTO user_tenant_access (user_id, tenant_id, role) VALUES ($1, $2, 'owner')`, [ended.id, tenantA]);
+    expect(await signIn(ended, `re-${tag}`)).toMatchObject({ isSuperAdmin: true });
+    // A regular user's lock has no end: it holds until an admin unlocks it.
+    const old = await staffUser(`old-lock-${tag}@example.com`, { lockedUntil: new Date(Date.now() - hour) });
+    await query(`INSERT INTO user_tenant_access (user_id, tenant_id, role) VALUES ($1, $2, 'bookkeeper')`, [old.id, tenantA]);
+    await expect(signIn(old, `ol-${tag}`)).rejects.toThrow(/locked/);
   }, 60_000);
 
   it('a back-channel logout naming one provider session ends only that device', async () => {
