@@ -57,4 +57,16 @@ describe('firm sign-in page', () => {
     expect(screen.queryByText(/sign in with acme cpas/i)).toBeNull();
     expect(vi.mocked(globalThis.fetch).mock.calls.some(([u]) => String(u).endsWith('/auth/status'))).toBe(false);
   });
+
+  it('says why when an administrator session ran out', async () => {
+    server(true);
+    window.history.replaceState(null, '', '/login/firm?reason=admin_session_expired');
+    try {
+      renderRoute(<FirmLoginPage />);
+      expect(await screen.findByRole('alert')).toHaveTextContent(/administrator sessions must be renewed/i);
+      expect(await screen.findByRole('link', { name: /sign in with acme cpas/i })).toBeInTheDocument();
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  });
 });

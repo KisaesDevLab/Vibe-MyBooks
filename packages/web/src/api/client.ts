@@ -202,11 +202,11 @@ export async function apiClient<T>(
     // token refresh cannot fix this (auth_time is carried across refresh),
     // so the only way forward is a fresh sign-in. Drop the session and send
     // the user to the login page with a reason instead of leaving admin
-    // pages erroring forever.
+    // pages erroring forever. After a firm sign-in that is the firm page.
     if (res.status === 403 && body?.error?.code === 'ADMIN_SESSION_EXPIRED') {
       clearTokens();
       localStorage.removeItem(IMPERSONATION_KEY);
-      window.location.href = `${import.meta.env.BASE_URL}login?reason=admin_session_expired`;
+      window.location.href = `${import.meta.env.BASE_URL}${signInRoute().slice(1)}?reason=admin_session_expired`;
       throw new ApiError(body?.error?.message || 'Session expired', 'ADMIN_SESSION_EXPIRED', undefined, 403);
     }
     throw new ApiError(
