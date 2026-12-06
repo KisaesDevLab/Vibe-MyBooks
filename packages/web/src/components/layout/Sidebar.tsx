@@ -64,6 +64,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useLogout, useMe } from '../../api/hooks/useAuth';
+import { isSsoSession } from '../../features/auth/sso';
 import { SidebarDisplayControls } from './SidebarDisplayControls';
 import { CompanySwitcher } from './CompanySwitcher';
 import { PracticeGroup } from './PracticeGroup';
@@ -512,9 +513,11 @@ export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => 
   const isCustomAppName = meData?.branding?.isCustomName === true;
 
   const handleLogout = () => {
+    // A firm sign-in session goes back to the firm sign-in page.
+    const firm = isSsoSession();
     logout.mutate(undefined, {
       onSuccess: () => {
-        window.location.href = `${import.meta.env.BASE_URL}login`;
+        window.location.href = `${import.meta.env.BASE_URL}${firm ? 'login/firm' : 'login'}`;
       },
     });
   };
