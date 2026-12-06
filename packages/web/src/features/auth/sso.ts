@@ -62,26 +62,24 @@ export function consumeSsoTokenFromHash(): boolean {
 }
 
 /**
- * Sign-out of a single sign-on session: end it in MyBooks and get the firm
- * sign-in's sign-out address, so the browser can end it there too. Returns
- * that address, or null for a session that did not come from single sign-on
- * (or when the call fails: the normal MyBooks sign-out still runs).
+ * Sign-out of a single sign-on session, as Trial Balance does it: tell the
+ * single sign-on layer (it ends this MyBooks session chain and audits it).
+ * `local=1` keeps the firm sign-in itself, which the firm's other apps
+ * share. Best effort: the normal MyBooks sign-out runs after it either way.
  */
-export async function ssoSignOut(): Promise<string | null> {
-  if (localStorage.getItem(SSO_SESSION_KEY) !== '1') return null;
+export async function ssoSignOut(): Promise<void> {
+  if (localStorage.getItem(SSO_SESSION_KEY) !== '1') return;
   localStorage.removeItem(SSO_SESSION_KEY);
   const token = getAccessToken();
-  if (!token) return null;
+  if (!token) return;
   try {
-    const r = await fetch(`${APP_BASE}/auth/oidc/logout`, {
+    await fetch(`${APP_BASE}/auth/oidc/logout?local=1`, {
       method: 'POST',
       credentials: 'include',
-      headers: { Authorization: `Bearer ${token}`, 'X-SSO-Logout': 'json', 'X-App-Base': APP_BASE, Accept: 'application/json' },
+      redirect: 'manual',
+      headers: { Authorization: `Bearer ${token}`, 'X-App-Base': APP_BASE },
     });
-    if (!r.ok || !(r.headers.get('content-type') ?? '').includes('application/json')) return null;
-    const body = (await r.json()) as { location?: unknown };
-    return typeof body.location === 'string' && /^(https?:\/\/|\/(?!\/))/.test(body.location) ? body.location : null;
   } catch {
-    return null;
+    // The MyBooks sign-out below still ends the session.
   }
 }

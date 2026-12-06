@@ -56,9 +56,9 @@ export function useLogout() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      // A session from firm single sign-on ends there too: MyBooks ends it
-      // and hands back the firm sign-in's sign-out address.
-      const ssoLocation = await ssoSignOut();
+      // A session from firm single sign-on also tells the single sign-on
+      // layer (it ends the chain and audits it); the firm sign-in stays.
+      await ssoSignOut();
       // The refresh token lives in an HttpOnly cookie; the server reads it
       // off the request automatically and clears the cookie on response.
       await apiClient('/auth/logout', {
@@ -66,7 +66,6 @@ export function useLogout() {
         body: JSON.stringify({}),
       }).catch(() => {});
       clearTokens();
-      if (ssoLocation) window.location.assign(ssoLocation);
     },
     onSuccess: () => {
       queryClient.clear();

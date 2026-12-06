@@ -7,6 +7,7 @@ import {
   clampModeEnv,
   clampStoredMode,
   isSettingsPath,
+  isSsoPath,
   pickTenantForNewUser,
   spaPrefixFrom,
   ssoConfigured,
@@ -53,6 +54,13 @@ describe('single sign-on configuration', () => {
     expect(pickTenantForNewUser(two, 'beta')).toEqual({ tenantId: 't2' });
     expect(pickTenantForNewUser(two, 't1')).toEqual({ tenantId: 't1' });
     expect(pickTenantForNewUser(two, 'gamma')).toHaveProperty('refused');
+  });
+
+  it('claims only the single sign-on paths under /auth (the SPA has /auth/magic)', () => {
+    for (const p of ['/status', '/me', '/oidc/start', '/oidc/callback', '/oidc/logout', '/oidc/backchannel', '/settings', '/status/']) {
+      expect(isSsoPath(p)).toBe(true);
+    }
+    for (const p of ['/magic', '/', '', '/oidcx', '/statusx']) expect(isSsoPath(p)).toBe(false);
   });
 
   it('does not serve the settings API', () => {

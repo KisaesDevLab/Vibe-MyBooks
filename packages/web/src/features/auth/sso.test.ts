@@ -49,15 +49,22 @@ describe('firm single sign-on (web)', () => {
 
   it('signs out at the firm only for a single sign-on session', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
-    expect(await ssoSignOut()).toBeNull();
+    await ssoSignOut();
     expect(fetchSpy).not.toHaveBeenCalled();
 
     window.history.replaceState(null, '', '/login#sso_token=aaa.bbb.ccc');
     consumeSsoTokenFromHash();
-    fetchSpy.mockResolvedValue(new Response(JSON.stringify({ location: 'https://firm.example/auth/end-session/?id_token_hint=x' }), { status: 200, headers: { 'content-type': 'application/json' } }));
-    expect(await ssoSignOut()).toBe('https://firm.example/auth/end-session/?id_token_hint=x');
-    const init = fetchSpy.mock.calls[0]![1] as RequestInit;
+    fetchSpy.mockResolvedValue(new Response(null, { status: 302 }));
+    await ssoSignOut();
+    const [url, init] = fetchSpy.mock.calls[0]! as [string, RequestInit];
+    expect(url).toMatch(/\/auth\/oidc\/logout\?local=1$/);
+    expect(init.method).toBe('POST');
     expect((init.headers as Record<string, string>)['Authorization']).toBe('Bearer aaa.bbb.ccc');
+    // A failure is swallowed: the MyBooks sign-out still runs.
+    window.history.replaceState(null, '', '/login#sso_token=aaa.bbb.ccc');
+    consumeSsoTokenFromHash();
+    fetchSpy.mockRejectedValue(new TypeError('offline'));
+    await expect(ssoSignOut()).resolves.toBeUndefined();
     expect(localStorage.getItem('ssoSession')).toBeNull();
   });
 });

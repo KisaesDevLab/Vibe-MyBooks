@@ -30,6 +30,7 @@ import {
   clampModeEnv,
   clampStoredMode,
   isSettingsPath,
+  isSsoPath,
   spaPrefixFrom,
   withSsoToken,
 } from './config.js';
@@ -47,9 +48,6 @@ interface HttpResult {
   headers: Record<string, string>;
   body?: unknown;
 }
-
-/** A header the SPA sends when it wants the sign-out redirect as JSON (it can't follow it from fetch). */
-export const LOGOUT_JSON_HEADER = 'x-sso-logout';
 
 const PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
@@ -96,7 +94,17 @@ export function createSsoExtension(env: NodeJS.ProcessEnv = process.env): AuthEx
       res.status(404).json({ error: { message: 'Single sign-on settings are managed by the Vibe Appliance.' } });
       return;
     }
-    const r = await auth.handle(toHttpRequest(req, res));
+    let r: HttpResult | null;
+    try {
+      r = await auth.handle(toHttpRequest(req, res));
+    } catch (err) {
+      // A user adapter refusal (e.g. a first sign-in MyBooks can't place in a
+      // company) escapes the package; on the callback it gets the page.
+      if (req.path !== '/oidc/callback') throw err;
+      console.warn('[sso] sign-in failed:', err instanceof Error ? err.message : String(err));
+      res.status(500).set('content-security-policy', PAGE_CSP).type('html').send(failurePage(`${spaPrefix}/login`));
+      return;
+    }
     if (!r) {
       res.status(404).json({ error: { message: 'Not found' } });
       return;
@@ -129,18 +137,24 @@ export function createSsoExtension(env: NodeJS.ProcessEnv = process.env): AuthEx
     // MyBooks always shows its own sign-in.
     if (isJsonObject(r.body) && 'localLoginVisible' in r.body) r.body['localLoginVisible'] = true;
 
-    // Sign-out from the SPA: the redirect target as JSON.
-    if (req.path === '/oidc/logout' && req.headers[LOGOUT_JSON_HEADER] === 'json' && r.status >= 300 && r.status < 400) {
-      res.status(200).json({ location: r.headers['location'] ?? `${spaPrefix}/login` });
-      return;
-    }
-
     // The package's own pages (signed out, sign-in error) carry inline style.
     if (isHtml(r)) r.headers['content-security-policy'] = PAGE_CSP;
     sendHttpResponse(res, r);
   }
 
   const handler: RequestHandler = function mybooksSsoRoutes(req, res, next) {
+    // Only the single sign-on paths: everything else under /auth (the SPA's
+    // /auth/magic magic-link page) goes on as before.
+    if (!isSsoPath(req.path)) {
+      next();
+      return;
+    }
+    // Sign-out only by POST with the session's bearer token, so a link on
+    // another site can't sign anyone out.
+    if (req.path === '/oidc/logout' && req.method !== 'POST') {
+      res.status(405).set('allow', 'POST').json({ error: { message: 'Use POST.' } });
+      return;
+    }
     const run = () => handle(req, res).catch(next);
     if (RATE_LIMITED_PATHS.has(req.path.replace(/\/+$/, ''))) {
       limiter(req, res, (err?: unknown) => (err ? next(err) : run()));
@@ -207,6 +221,12 @@ export function createSsoExtension(env: NodeJS.ProcessEnv = process.env): AuthEx
           query,
           jwtSecret: engineEnv.JWT_SECRET,
           spaPrefix,
+          // A back-channel logout ends MyBooks session chains: refuse their
+          // access tokens too (the provider's logout may name only its own sid).
+          revokeChain: async (sid) => {
+            const now = new Date();
+            await stores.revocations.revoke({ sid }, now, new Date(now.getTime() + 24 * 60 * 60_000));
+          },
           issueSession: (p) => authService.issueSession(p),
           setRefreshCookie: cookies.setRefreshCookie,
           clearRefreshCookie: cookies.clearRefreshCookie,

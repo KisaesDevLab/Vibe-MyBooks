@@ -92,6 +92,15 @@ export function pickTenantForNewUser(
  */
 export const RATE_LIMITED_PATHS: ReadonlySet<string> = new Set(['/oidc/start', '/oidc/callback', '/oidc/exchange']);
 
+/**
+ * The package's paths under /auth. Anything else there is the SPA's (the
+ * magic-link page is /auth/magic), so the extension passes it on.
+ */
+export function isSsoPath(path: string): boolean {
+  const p = path.replace(/\/+$/, '') || '/';
+  return p === '/status' || p === '/me' || p.startsWith('/oidc/') || isSettingsPath(p);
+}
+
 /** Paths under /auth the identity provider calls server to server. */
 export const BACKCHANNEL_PATHS: readonly string[] = ['/oidc/backchannel'];
 

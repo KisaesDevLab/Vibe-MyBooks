@@ -85,6 +85,7 @@ describe.skipIf(!run)('single sign-on adapters (database)', () => {
     const { issueSession } = await import('../../../engine/packages/api/src/services/auth.service.js');
     const { createSessionAdapter, verifySessionToken } = await import('./sessions.js');
     const cookies: string[] = [];
+    const revoked: string[] = [];
     const sessions = createSessionAdapter({
       query,
       jwtSecret: env.JWT_SECRET,
@@ -92,6 +93,7 @@ describe.skipIf(!run)('single sign-on adapters (database)', () => {
       issueSession,
       setRefreshCookie: (_res, t) => { cookies.push(`set:${t.length}`); },
       clearRefreshCookie: () => { cookies.push('clear'); },
+      revokeChain: async (sid) => { revoked.push(sid); },
     });
     const users = await adapter();
     const user = (await users.findByEmail(`staff-${tag}@example.com`))!;
@@ -116,6 +118,7 @@ describe.skipIf(!run)('single sign-on adapters (database)', () => {
     // The identity provider's back-channel logout, by its session id.
     expect(await sessions.destroyByIdentity!({ issuer: identity.issuer, sid: identity.sid })).toBe(1);
     expect(await chain()).toBe(0);
+    expect(revoked).toEqual([claims.sid]);
     expect(await sessions.currentIdentity!(authed)).toBeNull();
 
     // A second sign-in, ended by MyBooks sign-out.
@@ -124,6 +127,11 @@ describe.skipIf(!run)('single sign-on adapters (database)', () => {
     const t2 = res2.locals['ssoAccessToken'] as string;
     const sid2 = verifySessionToken(t2, env.JWT_SECRET)!.sid;
     const authed2 = { headers: { authorization: `Bearer ${t2}` } } as unknown as Request;
+    // Without the session's token, sign-out changes nothing.
+    const before = cookies.length;
+    await sessions.destroy({ headers: {} } as unknown as Request, { req: { headers: {} } } as unknown as Response);
+    expect(cookies.length).toBe(before);
+    expect((await query('SELECT count(*)::int AS n FROM sessions WHERE chain_id::text = $1', [sid2])).rows[0]!['n']).toBe(1);
     await sessions.destroy(authed2, { req: authed2 } as unknown as Response);
     expect((await query('SELECT count(*)::int AS n FROM sessions WHERE chain_id::text = $1', [sid2])).rows[0]!['n']).toBe(0);
     expect(cookies.at(-1)).toBe('clear');

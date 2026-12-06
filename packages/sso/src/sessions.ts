@@ -29,6 +29,8 @@ export interface SessionDeps {
   issueSession(payload: { userId: string; tenantId: string; role: string; isSuperAdmin?: boolean }): Promise<{ accessToken: string; refreshToken: string }>;
   setRefreshCookie(res: Response, refreshToken: string): void;
   clearRefreshCookie(res: Response): void;
+  /** Refuse every access token of a session chain from now on (back-channel logout). */
+  revokeChain(sid: string): Promise<void>;
 }
 
 interface SessionClaims {
@@ -108,13 +110,16 @@ export function createSessionAdapter(deps: SessionDeps): SessionAdapter<Request,
       res.locals['ssoAccessToken'] = accessToken;
     },
 
-    /** Sign-out from MyBooks: end this session chain. */
+    /**
+     * Sign-out from MyBooks (`POST /auth/oidc/logout?local=1` with the
+     * session's bearer token): end this session chain. Without a valid
+     * token nothing changes.
+     */
     async destroy(req, res) {
       const c = claimsOf(req);
-      if (c?.sid) {
-        await query('DELETE FROM sessions WHERE chain_id::text = $1 AND user_id = $2', [c.sid, c.userId]);
-        await query('DELETE FROM auth_sessions_oidc WHERE sid = $1', [c.sid]);
-      }
+      if (!c?.sid) return;
+      await query('DELETE FROM sessions WHERE chain_id::text = $1 AND user_id::text = $2', [c.sid, c.userId]);
+      await query('DELETE FROM auth_sessions_oidc WHERE sid = $1', [c.sid]);
       withAppBase(res, deps.spaPrefix);
       deps.clearRefreshCookie(res);
     },
@@ -150,6 +155,7 @@ export function createSessionAdapter(deps: SessionDeps): SessionAdapter<Request,
       const gone = await query(`DELETE FROM auth_sessions_oidc WHERE ${conds.join(' OR ')} RETURNING sid, user_id`, params);
       for (const row of gone.rows) {
         await query('DELETE FROM sessions WHERE chain_id::text = $1 AND user_id::text = $2', [String(row['sid']), String(row['user_id'])]);
+        await deps.revokeChain(String(row['sid']));
       }
       return gone.rows.length;
     },
