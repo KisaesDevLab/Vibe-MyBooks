@@ -157,9 +157,14 @@ else
 
   # Check for denied licenses
   DENIED_PATTERN="GPL-2.0-only|SSPL|AGPL|Commons Clause|Proprietary|Commercial|UNLICENSED"
+  # Kisaes LLC's own packages (@kisaesdevlab/*, e.g. vibe-auth for single
+  # sign-on) are first party: UNLICENSED there means "not licensed to third
+  # parties", not a third-party restriction (owner 2026-12-05; see
+  # knownIssues in license-policy.json).
+  FIRST_PARTY_PATTERN='^"@kisaesdevlab/'
   WORKSPACE_DENIED=$(cd "$ROOT" && npx license-checker \
     --excludePrivatePackages --csv 2>/dev/null \
-    | grep -E "$DENIED_PATTERN" || true)
+    | grep -E "$DENIED_PATTERN" | grep -Ev "$FIRST_PARTY_PATTERN" || true)
 
   if [[ -n "$WORKSPACE_DENIED" ]]; then
     fail "Denied licenses found in dependencies:"

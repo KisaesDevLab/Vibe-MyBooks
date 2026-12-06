@@ -56,7 +56,7 @@ export function TfaVerifyStep({ tfaToken, availableMethods, preferredMethod, pho
 
   const sendCode = useCallback(async () => {
     try {
-      const res = await fetch(sendCodeEndpoint || '/api/v1/auth/tfa/send-code', {
+      const res = await fetch(sendCodeEndpoint || `${API_V1}/auth/tfa/send-code`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tfaToken}` },
         body: JSON.stringify({ method }),
@@ -97,7 +97,7 @@ export function TfaVerifyStep({ tfaToken, availableMethods, preferredMethod, pho
     setError('');
     try {
       const fingerprint = `${navigator.userAgent}|${screen.width}x${screen.height}|${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
-      const res = await fetch(verifyEndpoint || '/api/v1/auth/tfa/verify', {
+      const res = await fetch(verifyEndpoint || `${API_V1}/auth/tfa/verify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tfaToken}` },
         body: JSON.stringify({ code, method, trustDevice, deviceFingerprint: trustDevice ? fingerprint : undefined }),
