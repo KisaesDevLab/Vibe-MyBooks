@@ -590,7 +590,14 @@ export function useUpdateReconciliationLines() {
 export function useCompleteReconciliation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => apiClient(`/banking/reconciliations/${id}/complete`, { method: 'POST' }),
+    // The object form carries the closed-period answer (ClosedPeriodDialog).
+    mutationFn: (arg: string | { id: string; closingPassword?: string; overrideConfirmed?: true }) => {
+      const { id, ...answer } = typeof arg === 'string' ? { id: arg } : arg;
+      return apiClient(`/banking/reconciliations/${id}/complete`, {
+        method: 'POST',
+        ...(Object.keys(answer).length > 0 ? { body: JSON.stringify(answer) } : {}),
+      });
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['reconciliation'] });
       qc.invalidateQueries({ queryKey: ['reconciliations'] });
@@ -835,10 +842,13 @@ export type ReconciliationUndoMode = 'clear_checks' | 'keep_checks' | 'discard';
 export function useUndoReconciliation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, mode = 'clear_checks' }: { id: string; mode?: ReconciliationUndoMode }) =>
+    // closingPassword / overrideConfirmed: the closed-period answer (ClosedPeriodDialog).
+    mutationFn: ({ id, mode = 'clear_checks', closingPassword, overrideConfirmed }: {
+      id: string; mode?: ReconciliationUndoMode; closingPassword?: string; overrideConfirmed?: true;
+    }) =>
       apiClient<{ message: string; mode: ReconciliationUndoMode }>(`/banking/reconciliations/${id}/undo`, {
         method: 'POST',
-        body: JSON.stringify({ mode }),
+        body: JSON.stringify({ mode, closingPassword, overrideConfirmed }),
       }),
     // Undo resets every auto/confirmed statement-line match of the linked
     // statement — the match panel must not keep showing them.
