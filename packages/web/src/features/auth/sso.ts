@@ -14,6 +14,8 @@ export interface SsoStatus {
   mode: 'local' | 'both' | 'oidc_only';
   idpName: string;
   startPath: string;
+  /** Is the firm's identity provider answering right now? (The API asks it.) */
+  reachable: boolean;
 }
 
 /** Set while the current session came from single sign-on, so sign-out also ends it there. */
@@ -33,7 +35,7 @@ export async function fetchSsoStatus(signal?: AbortSignal): Promise<SsoStatus | 
 
 export function parseSsoStatus(body: unknown): SsoStatus | null {
   if (!body || typeof body !== 'object') return null;
-  const b = body as { mode?: unknown; oidc?: { enabled?: unknown; idpName?: unknown; startPath?: unknown } };
+  const b = body as { mode?: unknown; oidc?: { enabled?: unknown; idpName?: unknown; startPath?: unknown; reachable?: unknown } };
   if (b.mode !== 'both' && b.mode !== 'oidc_only') return null;
   if (!b.oidc || b.oidc.enabled !== true || typeof b.oidc.startPath !== 'string') return null;
   // Only a path on this site: never send the browser somewhere a reply names.
@@ -42,6 +44,8 @@ export function parseSsoStatus(body: unknown): SsoStatus | null {
     mode: b.mode,
     idpName: typeof b.oidc.idpName === 'string' && b.oidc.idpName.trim() ? b.oidc.idpName.trim() : 'your firm',
     startPath: b.oidc.startPath,
+    // Only an explicit "no" turns the button off: an older API omits it.
+    reachable: b.oidc.reachable !== false,
   };
 }
 

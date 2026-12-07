@@ -14,7 +14,9 @@
  *
  * Routes (the Appliance strips the app prefix, so the API sees /auth/*):
  *   GET  /auth/status              is single sign-on on, and its start path
- *   GET  /auth/oidc/start          to the firm sign-in page
+ *                                  (`oidc.reachable` from a live probe, idp-probe.ts)
+ *   GET  /auth/oidc/start          to the firm sign-in page (back to /login/firm
+ *                                  when the identity provider is not answering)
  *   GET  /auth/oidc/callback       back from it: a MyBooks session
  *   POST /auth/oidc/logout         sign-out (also at the identity provider)
  *   POST /auth/oidc/backchannel    the identity provider's sign-out of a session
@@ -37,6 +39,13 @@ import {
   spaPrefixFrom,
   withSsoToken,
 } from './config.js';
+import {
+  START_PROBE_MAX_AGE_MS,
+  TOKEN_EXCHANGE_TIMEOUT_MS,
+  createIdpProbe,
+  withTokenExchangeTimeout,
+  type IdpProbe,
+} from './idp-probe.js';
 import type { Query } from './users.js';
 
 /** The package's instance, narrowed to what this module calls. */
@@ -119,7 +128,29 @@ function isJsonObject(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === 'object' && !Buffer.isBuffer(v) && !Array.isArray(v);
 }
 
-export function createSsoExtension(env: NodeJS.ProcessEnv = process.env): AuthExtension {
+/** Where a sign-in start goes when the identity provider is not answering. */
+export function unavailableRedirect(spaPrefix: string): string {
+  return `${spaPrefix}/login/firm?sso=unavailable`;
+}
+
+/**
+ * The status body with `oidc.reachable` set from the probe. Only when single
+ * sign-on is on: in mode "local" the body stays exactly the package's.
+ */
+export function withReachability(body: unknown, reachable: boolean): void {
+  if (!isJsonObject(body)) return;
+  const oidc = body['oidc'];
+  if (isJsonObject(oidc) && oidc['enabled'] === true) oidc['reachable'] = reachable;
+}
+
+/** Is single sign-on on, and against which issuer? Null when not. */
+function enabledIssuer(a: VibeAuthInstance): string | null {
+  const s = a.status();
+  return s.oidc.enabled && s.oidc.issuer ? s.oidc.issuer : null;
+}
+
+export function createSsoExtension(env: NodeJS.ProcessEnv = process.env, probe: IdpProbe = createIdpProbe()): AuthExtension {
+  const internalBase = env['VIBE_OIDC_INTERNAL_BASE']?.trim() || undefined;
   let auth: VibeAuthInstance | null = null;
   let spaPrefix = '';
   let secureCookies = false;
@@ -161,6 +192,15 @@ export function createSsoExtension(env: NodeJS.ProcessEnv = process.env): AuthEx
         return;
       }
     }
+    // Starting a sign-in while the identity provider is down would send the
+    // browser to a dead page: back to the firm login page, which says so.
+    // (The admin connection test, ?test=1, still gets the package's answer.)
+    const startIssuer = route === '/oidc/start' && query.get('test') !== '1' ? enabledIssuer(auth) : null;
+    if (startIssuer && !(await probe.reachable(startIssuer, internalBase, START_PROBE_MAX_AGE_MS))) {
+      console.warn('[sso] sign-in start: the identity provider is not answering; back to the firm login page');
+      res.redirect(302, unavailableRedirect(spaPrefix));
+      return;
+    }
     let r: HttpResult | null;
     try {
       r = await auth.handle(toHttpRequest(req, res));
@@ -182,6 +222,13 @@ export function createSsoExtension(env: NodeJS.ProcessEnv = process.env): AuthEx
     // not the package's bare JSON.
     if (route === '/oidc/callback' && r.status >= 500 && !isHtml(r)) {
       res.status(r.status).set('content-security-policy', PAGE_CSP).type('html').send(failurePage(`${spaPrefix}/login`));
+      return;
+    }
+
+    // The package's own "unavailable" page (it could not discover the
+    // provider): the firm login page says the same, with the way back.
+    if (startIssuer && r.status === 503) {
+      res.redirect(302, unavailableRedirect(spaPrefix));
       return;
     }
 
@@ -209,6 +256,12 @@ export function createSsoExtension(env: NodeJS.ProcessEnv = process.env): AuthEx
       if (isJsonObject(oidc) && typeof oidc['startPath'] === 'string' && oidc['startPath'].startsWith('/auth')) {
         oidc['startPath'] = spaPrefix + oidc['startPath'];
       }
+    }
+    // Whether the firm button can work right now: the package says
+    // "reachable" for hours after the provider went away, so ask it.
+    if (route === '/status' && r.status === 200) {
+      const issuer = enabledIssuer(auth);
+      if (issuer) withReachability(r.body, await probe.reachable(issuer, internalBase));
     }
     // MyBooks always shows its own sign-in.
     if (isJsonObject(r.body) && 'localLoginVisible' in r.body) r.body['localLoginVisible'] = true;
@@ -334,6 +387,9 @@ export function createSsoExtension(env: NodeJS.ProcessEnv = process.env): AuthEx
         trustProxy: true,
         // Owner 2026-12-05: an existing user keeps their MyBooks role.
         syncRoles: false,
+        // A slow identity provider gets 15 s (not 10) to answer the sign-in's
+        // token exchange; everything else the package fetches is unchanged.
+        fetch: withTokenExchangeTimeout((input, init) => fetch(input, init), TOKEN_EXCHANGE_TIMEOUT_MS),
         logger: {
           info: (m: string, meta?: unknown) => console.log(`[sso] ${m}`, meta ?? ''),
           warn: (m: string, meta?: unknown) => console.warn(`[sso] ${m}`, meta ?? ''),
