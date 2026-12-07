@@ -88,6 +88,21 @@ describe('firm sign-in page', () => {
     }
   });
 
+  it("also reads the package's own flag (?vibe_auth_error=idp_unreachable) and never starts a sign-in", async () => {
+    server(true, true);
+    window.history.replaceState(null, '', '/login/firm?vibe_auth_error=idp_unreachable');
+    try {
+      renderRoute(<FirmLoginPage />);
+      expect(await screen.findByText(/firm sign-in is unavailable right now/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /sign in with acme cpas/i })).toBeDisabled();
+      expect(document.querySelector('a[href*="/auth/oidc/start"]')).toBeNull();
+      await waitFor(() => expect(window.location.search).toBe(''));
+      expect(window.location.pathname).toBe('/login/firm');
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
   it('says why when an administrator session ran out', async () => {
     server(true);
     window.history.replaceState(null, '', '/login/firm?reason=admin_session_expired');

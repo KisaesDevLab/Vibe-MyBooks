@@ -7,7 +7,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { createIdpProbe, discoveryRequest, withTokenExchangeTimeout } from './idp-probe.js';
-import { unavailableRedirect, withReachability } from './extension.js';
+import { isIdpUnreachableRedirect, unavailableRedirect, withReachability } from './extension.js';
 
 const ISSUER = 'https://firm.example/auth/application/o/vibe-mybooks/';
 const INTERNAL = 'http://vibe-auth-authentik-server:9000';
@@ -102,6 +102,14 @@ describe('status and start', () => {
   it('sends a start back to the firm login page, under the app prefix', () => {
     expect(unavailableRedirect('/mybooks')).toBe('/mybooks/login/firm?sso=unavailable');
     expect(unavailableRedirect('')).toBe('/login/firm?sso=unavailable');
+  });
+
+  it("recognises the package's own unreachable redirect (vibe-auth 1.0.30)", () => {
+    expect(isIdpUnreachableRedirect('/mybooks/login?vibe_auth_error=idp_unreachable')).toBe(true);
+    expect(isIdpUnreachableRedirect('/login?x=1&vibe_auth_error=idp_unreachable')).toBe(true);
+    expect(isIdpUnreachableRedirect('https://idp/authorize?state=abc')).toBe(false);
+    expect(isIdpUnreachableRedirect('/mybooks/login?vibe_auth_error=other')).toBe(false);
+    expect(isIdpUnreachableRedirect(undefined)).toBe(false);
   });
 });
 

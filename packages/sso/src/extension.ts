@@ -134,6 +134,21 @@ export function unavailableRedirect(spaPrefix: string): string {
 }
 
 /**
+ * The package's own "identity provider unreachable" redirect (from
+ * @kisaesdevlab/vibe-auth 1.0.30: `<loginPath>?vibe_auth_error=idp_unreachable`,
+ * its LOGIN_ERROR_PARAM / LOGIN_ERROR_IDP_UNREACHABLE). MyBooks's loginPath
+ * is /login, but the firm sign-in lives on /login/firm, so it is sent there.
+ */
+export function isIdpUnreachableRedirect(location: string | undefined): boolean {
+  if (!location) return false;
+  try {
+    return new URL(location, 'http://local').searchParams.get('vibe_auth_error') === 'idp_unreachable';
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The status body with `oidc.reachable` set from the probe. Only when single
  * sign-on is on: in mode "local" the body stays exactly the package's.
  */
@@ -225,9 +240,11 @@ export function createSsoExtension(env: NodeJS.ProcessEnv = process.env, probe: 
       return;
     }
 
-    // The package's own "unavailable" page (it could not discover the
-    // provider): the firm login page says the same, with the way back.
-    if (startIssuer && r.status === 503) {
+    // The package's own "unavailable" answer (it could not discover the
+    // provider): its 503 page, or from 1.0.30 a redirect to the login page
+    // with ?vibe_auth_error=idp_unreachable. The firm login page says the
+    // same, with the way back.
+    if (startIssuer && (r.status === 503 || (r.status >= 300 && r.status < 400 && isIdpUnreachableRedirect(r.headers['location'])))) {
       res.redirect(302, unavailableRedirect(spaPrefix));
       return;
     }
