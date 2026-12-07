@@ -19,6 +19,9 @@ import {
   type StatementMatchesView,
 } from '../../api/hooks/useBanking';
 import { apiClient } from '../../api/client';
+import { useAccount } from '../../api/hooks/useAccounts';
+import { useClosedPeriodPrompt, type ClosedPeriodAnswer } from '../../components/ui/ClosedPeriodDialog';
+import { printedStatementBalance } from './statementSign';
 import { openAttachmentInTab } from '../attachments/openAttachmentInTab';
 import { useSessionState } from '../../hooks/useSessionState';
 import { useColumnView } from '../../hooks/useColumnView';
@@ -46,8 +49,6 @@ import { ReconFlagBadge } from '../reports/reconciliation/ReconProofSections';
 import { STICKY_TABLE_CARD, STICKY_THEAD } from '../../components/ui/stickyTable';
 import { formatExactMoney, exactAbs, isExactZero, formatMoney } from '../../utils/money';
 import { reconcileErrorMessage } from './reconcileErrors';
-import { useAccount } from '../../api/hooks/useAccounts';
-import { printedStatementBalance } from './statementSign';
 
 const money = (v: string | number | null | undefined) =>
   v == null || v === '' ? '—' : formatMoney(parseFloat(String(v)));
@@ -1250,10 +1251,16 @@ export function ReconciliationPage() {
     });
   };
 
-  const handleComplete = () => {
-    completeRecon.mutate(reconId, {
+  // A charge or interest dated in the closed period asks for the closing
+  // date password (or a staff confirmation); the finish is sent again with it.
+  const closedPeriod = useClosedPeriodPrompt('Complete reconciliation');
+  const handleComplete = (answer: ClosedPeriodAnswer = {}) => {
+    completeRecon.mutate(Object.keys(answer).length > 0 ? { id: reconId, ...answer } : reconId, {
       onSuccess: () => toast.success('Reconciliation complete.'),
-      onError: (err) => toast.error(reconcileErrorMessage(err, 'Could not finish the reconciliation.')),
+      onError: (err) => {
+        if (closedPeriod.handle(err, handleComplete)) return;
+        toast.error(reconcileErrorMessage(err, 'Could not finish the reconciliation.'));
+      },
     });
   };
 
@@ -1688,7 +1695,7 @@ export function ReconciliationPage() {
 
       {!isComplete && (
         <div className="flex items-center gap-3 flex-wrap">
-          <Button onClick={handleComplete} disabled={!isBalanced} loading={completeRecon.isPending}>
+          <Button onClick={() => handleComplete()} disabled={!isBalanced} loading={completeRecon.isPending}>
             Complete Reconciliation
           </Button>
           <Button variant="secondary" onClick={() => setShowCancelConfirm(true)}>
@@ -1744,6 +1751,7 @@ export function ReconciliationPage() {
         onConfirm={() => handleCancelRecon(reconId, { resetView: true })}
         onCancel={() => setShowCancelConfirm(false)}
       />
+      {closedPeriod.dialog}
     </div>
   );
 }
