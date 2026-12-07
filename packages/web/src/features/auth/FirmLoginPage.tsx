@@ -6,6 +6,10 @@
 // Vibe Auth. It is a page of its own so client and tenant users, who sign in
 // on `/login`, never see a button that isn't for them (owner 2026-12-06).
 // The firm sign-in comes back to `/login#sso_token=…`, which LoginPage takes.
+// When the firm's identity provider is not answering (the status says
+// `reachable: false`, or the API sent a sign-in start back here with
+// `?sso=unavailable`), the button is off and the page points to the MyBooks
+// password sign-in instead of a dead sign-in page.
 
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -27,6 +31,17 @@ export function FirmLoginPage() {
   const [adminExpired] = useState(
     () => new URLSearchParams(window.location.search).get('reason') === 'admin_session_expired',
   );
+  // A sign-in start the API sent back. Read once and taken off the address
+  // bar, so a reload after the provider is back offers the button again.
+  const [startRefused] = useState(() => new URLSearchParams(window.location.search).get('sso') === 'unavailable');
+  useEffect(() => {
+    if (!startRefused) return;
+    const params = new URLSearchParams(window.location.search);
+    params.delete('sso');
+    const qs = params.toString();
+    window.history.replaceState(window.history.state, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash);
+  }, [startRefused]);
+  const unavailable = !!sso && (!sso.reachable || startRefused);
 
   return (
     <AuthLayout title="Firm sign-in" subtitle="For firm staff who sign in with the firm's account">
@@ -39,7 +54,19 @@ export function FirmLoginPage() {
         {sso === undefined && (
           <div className="h-10 w-full animate-pulse rounded-md bg-gray-100" aria-label="Loading" />
         )}
-        {sso && (
+        {unavailable && (
+          <p role="status" className="rounded-md bg-amber-50 p-3 text-sm text-amber-800">
+            Firm sign-in is unavailable right now. Sign in with your MyBooks password instead.
+          </p>
+        )}
+        {sso && unavailable && (
+          <button type="button" disabled
+            className="flex w-full cursor-not-allowed items-center justify-center rounded-md bg-gray-300 px-4 py-2 text-sm font-medium text-gray-600">
+            <Building2 className="h-5 w-5 mr-2" />
+            Sign in with {sso.idpName}
+          </button>
+        )}
+        {sso && !unavailable && (
           <a href={sso.startPath}
             className="flex w-full items-center justify-center rounded-md bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2">
             <Building2 className="h-5 w-5 mr-2" />

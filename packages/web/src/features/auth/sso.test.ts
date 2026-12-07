@@ -16,13 +16,19 @@ afterEach(() => {
 
 describe('firm single sign-on (web)', () => {
   it('offers single sign-on only for an enabled, on-site start path', () => {
-    expect(parseSsoStatus(status)).toEqual({ mode: 'both', idpName: 'Acme CPAs', startPath: '/mybooks/auth/oidc/start' });
+    expect(parseSsoStatus(status)).toEqual({ mode: 'both', idpName: 'Acme CPAs', startPath: '/mybooks/auth/oidc/start', reachable: true });
     expect(parseSsoStatus({ ...status, mode: 'local' })).toBeNull();
     expect(parseSsoStatus({ ...status, oidc: { ...status.oidc, enabled: false } })).toBeNull();
     expect(parseSsoStatus({ ...status, oidc: { ...status.oidc, startPath: 'https://evil.example/' } })).toBeNull();
     expect(parseSsoStatus({ ...status, oidc: { ...status.oidc, startPath: '//evil.example/' } })).toBeNull();
     expect(parseSsoStatus({ ...status, oidc: { ...status.oidc, idpName: '' } })?.idpName).toBe('your firm');
     expect(parseSsoStatus('<!doctype html>')).toBeNull();
+  });
+
+  it('reads whether the identity provider is answering (only an explicit false means no)', () => {
+    expect(parseSsoStatus({ ...status, oidc: { ...status.oidc, reachable: false } })?.reachable).toBe(false);
+    expect(parseSsoStatus({ ...status, oidc: { ...status.oidc, reachable: true } })?.reachable).toBe(true);
+    expect(parseSsoStatus(status)?.reachable).toBe(true);
   });
 
   it('reads the SPA fallback page (no single sign-on here) as none', async () => {
