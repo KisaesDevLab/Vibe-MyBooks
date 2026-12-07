@@ -1289,7 +1289,9 @@ export function ReconciliationPage() {
   };
 
   const recon = reconData?.reconciliation;
-  // The statement balance is shown and edited as printed (statementSign.ts):
+  // The statement balance is shown and edited as printed (statementSign.ts),
+  // and so are the Beginning and Cleared figures beside it (owner 2026-12-05:
+  // a card's balances as printed everywhere; the engine sends them in books sign):
   // the account type says whether the stored figure is flipped. The editor
   // stays closed until the type is known.
   const { data: reconAccount } = useAccount(recon?.accountId ?? '');
@@ -1512,11 +1514,11 @@ export function ReconciliationPage() {
         </div>
         <div className="bg-white rounded-lg border p-4 text-center">
           <p className="text-xs text-gray-500 uppercase">Beginning</p>
-          <p className="text-lg font-mono">{formatMoney(parseFloat(recon.beginningBalance))}</p>
+          <p className="text-lg font-mono" title={isLiability ? 'As printed on the statement (amount owed)' : undefined}>{formatMoney(parseFloat(printedStatementBalance(recon.beginningBalance, accountType)))}</p>
         </div>
         <div className="bg-white rounded-lg border p-4 text-center">
           <p className="text-xs text-gray-500 uppercase">Cleared</p>
-          <p className="text-lg font-mono">{formatExactMoney(recon.clearedBalanceExact)}</p>
+          <p className="text-lg font-mono" title={isLiability ? 'As printed on the statement (amount owed)' : undefined}>{formatExactMoney(printedStatementBalance(recon.clearedBalanceExact, accountType))}</p>
         </div>
         <div className={`rounded-lg border p-4 text-center ${isBalanced ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
           <p className="text-xs text-gray-500 uppercase">Difference</p>
