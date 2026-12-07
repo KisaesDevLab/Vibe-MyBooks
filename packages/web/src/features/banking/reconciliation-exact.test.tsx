@@ -99,16 +99,7 @@ describe('Reconcile worksheet — exact difference', () => {
     accountType = 'asset';
   });
 
-  it('a credit card shows and edits the balance as printed (owed is positive)', () => {
-    // Stored in books sign: -842.17 owed. The engine flips what it is sent, so the
-    // editor must start from the printed figure or every save would flip the sign.
-    accountType = 'liability';
-    recon = { ...inProgress('-842.1700', '0.0000', 0), statementEndingBalance: '-842.1700' };
-    renderWorksheet();
-    expect(screen.getByText('$842.17')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Edit statement ending balance' }));
-    expect(screen.getByDisplayValue(/^842\.17/)).toBeInTheDocument();
-  });
+  // A card's balance as printed is covered by reconciliation-card-sign.test.tsx (#285, #303).
 
   it('a closed period asks for the closing date password and finishes with it', () => {
     recon = inProgress('170.0000', '0.0000', 0);
