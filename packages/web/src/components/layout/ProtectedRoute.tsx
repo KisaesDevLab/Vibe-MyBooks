@@ -6,7 +6,7 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useMe } from '../../api/hooks/useAuth';
 import { useCompany } from '../../api/hooks/useCompany';
 import { LoadingSpinner } from '../ui/LoadingSpinner';
-import { getAccessToken } from '../../api/client';
+import { getAccessToken, signInRoute } from '../../api/client';
 import { rememberPostLoginRedirect } from '../../utils/postLoginRedirect';
 
 interface ProtectedRouteProps {
@@ -23,7 +23,7 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
     // Remember where the user was heading (e.g. an emailed accept link)
     // so the login page can send them back there.
     rememberPostLoginRedirect(location.pathname + location.search);
-    return <Navigate to="/login" replace />;
+    return <Navigate to={signInRoute()} replace />;
   }
 
   // Query is disabled (no token in localStorage yet) or still loading
@@ -37,7 +37,7 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
 
   // Only redirect to login if we actually tried to fetch and got an error
   if (meError && meFetchStatus !== 'idle') {
-    return <Navigate to="/login" replace />;
+    return <Navigate to={signInRoute()} replace />;
   }
 
   // Wait for company data — but never spin on a query that isn't

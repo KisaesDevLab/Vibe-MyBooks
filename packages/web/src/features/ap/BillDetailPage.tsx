@@ -11,7 +11,9 @@ import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { RelatedTransactionsCard } from '../transactions/RelatedTransactionsCard';
 import { TransactionReportButton } from '../transactions/TransactionReportButton';
 import { usePermissions } from '../../api/hooks/usePermissions';
+import { findPaymentTerm } from '@kis-books/shared';
 
+import { formatMoney } from '../../utils/money';
 const STATUS_COLORS: Record<string, string> = {
   unpaid: 'bg-yellow-100 text-yellow-800',
   partial: 'bg-blue-100 text-blue-800',
@@ -90,7 +92,7 @@ export function BillDetailPage() {
           </div>
           <div>
             <div className="text-gray-500 text-xs uppercase">Payment Terms</div>
-            <div>{bill.paymentTerms || '—'}</div>
+            <div>{bill.paymentTerms ? (findPaymentTerm(bill.paymentTerms)?.label ?? bill.paymentTerms) : '—'}</div>
           </div>
           <div>
             <div className="text-gray-500 text-xs uppercase">Memo</div>
@@ -114,7 +116,7 @@ export function BillDetailPage() {
               <tr key={line.id} className="border-b last:border-0">
                 <td className="py-2 text-sm">{line.accountNumber} {line.accountName}</td>
                 <td className="py-2 text-sm">{line.description || '—'}</td>
-                <td className="py-2 text-sm text-right font-mono">${parseFloat(line.debit).toFixed(2)}</td>
+                <td className="py-2 text-sm text-right font-mono">{formatMoney(parseFloat(line.debit))}</td>
               </tr>
             ))}
           </tbody>
@@ -126,19 +128,19 @@ export function BillDetailPage() {
           <div className="w-72 space-y-1 text-sm">
             <div className="flex justify-between">
               <span>Total</span>
-              <span className="font-mono">${parseFloat(bill.total || '0').toFixed(2)}</span>
+              <span className="font-mono">{formatMoney(parseFloat(bill.total || '0'))}</span>
             </div>
             <div className="flex justify-between text-gray-600">
               <span>Amount Paid</span>
-              <span className="font-mono">${parseFloat(bill.amountPaid || '0').toFixed(2)}</span>
+              <span className="font-mono">{formatMoney(parseFloat(bill.amountPaid || '0'))}</span>
             </div>
             <div className="flex justify-between text-gray-600">
               <span>Credits Applied</span>
-              <span className="font-mono">${parseFloat(bill.creditsApplied || '0').toFixed(2)}</span>
+              <span className="font-mono">{formatMoney(parseFloat(bill.creditsApplied || '0'))}</span>
             </div>
             <div className="flex justify-between font-bold text-lg border-t pt-2">
               <span>Balance Due</span>
-              <span className="font-mono">${parseFloat(bill.balanceDue || '0').toFixed(2)}</span>
+              <span className="font-mono">{formatMoney(parseFloat(bill.balanceDue || '0'))}</span>
             </div>
           </div>
         </div>

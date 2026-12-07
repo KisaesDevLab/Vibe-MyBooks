@@ -93,4 +93,22 @@ describe('InvoiceListPage', () => {
     // Single-page pagination strip should still show the count
     expect(screen.getByText(/2 invoices/i)).toBeInTheDocument();
   });
+
+  it('flags a sent invoice past due as overdue but not a draft, and formats amounts with separators', () => {
+    useInvoicesMock.mockReturnValue({
+      data: {
+        total: 2,
+        data: [
+          { id: 'd1', txnNumber: 'INV-010', txnDate: '2020-01-01', dueDate: '2020-01-31', invoiceStatus: 'draft', total: '5635.85', balanceDue: '5635.85' },
+          { id: 's1', txnNumber: 'INV-011', txnDate: '2020-01-01', dueDate: '2020-01-31', invoiceStatus: 'sent', total: '120.00', balanceDue: '120.00' },
+        ],
+      },
+      isLoading: false, isError: false, refetch: vi.fn(),
+    });
+    wrap(<InvoiceListPage />);
+    expect(screen.getAllByText('OVERDUE')).toHaveLength(1);
+    expect(screen.getByText('INV-011').closest('tr')).toHaveTextContent('OVERDUE');
+    expect(screen.getByText('INV-010').closest('tr')).not.toHaveTextContent('OVERDUE');
+    expect(screen.getAllByText('$5,635.85').length).toBeGreaterThan(0);
+  });
 });

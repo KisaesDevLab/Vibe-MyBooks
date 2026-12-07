@@ -92,6 +92,12 @@ services:
       - "${PORT:-3001}:3001"
     env_file: .env
     environment:
+      # .env's PORT is the HOST port (the mapping above). Inside the
+      # container the API always listens on 3001, which nginx (api:3001),
+      # the healthcheck and the port mapping all expect; without this an
+      # install on another host port listened on that port inside too and
+      # never became healthy.
+      PORT: "3001"
       DATABASE_URL: postgresql://${POSTGRES_USER:-kisbooks}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env for production}@db:5432/${POSTGRES_DB:-kisbooks}
       REDIS_URL: redis://redis:6379
       TAILSCALE_SOCKET_PATH: /var/run/tailscale/tailscaled.sock
@@ -201,6 +207,31 @@ services:
       TS_SOCKET: /var/run/tailscale/tailscaled.sock
       TS_USERSPACE: "true"
       TS_EXTRA_ARGS: ${TS_EXTRA_ARGS:---ssh=false}
+    # With no TS_AUTHKEY, containerboot's own login step waits 60 s for an
+    # interactive login, is killed, and the container restarts (about once
+    # a minute, a new login URL each time). The app's Tailscale page only
+    # needs tailscaled's socket: it connects with a key typed in the UI or
+    # an interactive login through the local API. So with no key, run
+    # tailscaled alone (same state dir and socket, so a node logged in
+    # earlier keeps its identity) and let the app's user change settings;
+    # with a key, start as before.
+    command:
+      - /bin/sh
+      - -c
+      - |
+        if [ -n "$$TS_AUTHKEY" ]; then exec /usr/local/bin/containerboot; fi
+        SOCK=/var/run/tailscale/tailscaled.sock
+        /usr/local/bin/tailscaled --tun=userspace-networking --statedir=/var/lib/tailscale --socket=$$SOCK &
+        pid=$$!
+        trap 'kill $$pid' TERM INT
+        # The api container runs as uid 1001 ("app"); tailscaled only lets
+        # root or its operator change settings, so name that user operator.
+        adduser -D -H -u 1001 app 2>/dev/null || true
+        for i in $$(seq 1 30); do
+          /usr/local/bin/tailscale --socket=$$SOCK set --operator=app 2>/dev/null && break
+          sleep 1
+        done
+        wait $$pid
     volumes:
       - ts-state:/var/lib/tailscale
       - ts-socket:/var/run/tailscale

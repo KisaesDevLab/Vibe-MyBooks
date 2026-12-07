@@ -509,9 +509,6 @@ function ClientDetail({
 function MappingPanel({ row }: { row: ClientRulesOverviewRow }) {
   const toast = useToast();
   const needed = row.unmappedAccounts;
-  const options = useClientMappingOptions(needed.length > 0 ? row.tenantId : null);
-  const save = useSaveClientMapping();
-  const [choice, setChoice] = useState<Record<string, string>>({});
 
   if (needed.length === 0) {
     return (
@@ -535,52 +532,66 @@ function MappingPanel({ row }: { row: ClientRulesOverviewRow }) {
       <h3 className="text-sm font-semibold text-gray-800 mb-1">Account mapping needed</h3>
       <p className="text-xs text-gray-500 mb-2">
         Choose which of {row.tenantName}&apos;s accounts each global-rule account posts to. Saved once per client.
+        Accounts are listed by how closely their name matches, with a percent (100% is exact).
       </p>
+      <ul className="space-y-2">
+        {needed.map((acct) => (
+          <MappingRow key={acct.sourceAccountId} row={row} acct={acct} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// One global-rule account: this client's accounts of the same type, ranked
+// by the engine against the source account's name.
+function MappingRow({ row, acct }: { row: ClientRulesOverviewRow; acct: ClientRulesOverviewRow['unmappedAccounts'][number] }) {
+  const toast = useToast();
+  const options = useClientMappingOptions(row.tenantId, acct.sourceAccountName);
+  const save = useSaveClientMapping();
+  const [value, setValue] = useState('');
+  const label = acct.sourceAccountNumber ? `${acct.sourceAccountNumber} · ${acct.sourceAccountName}` : acct.sourceAccountName;
+
+  return (
+    <li className="flex flex-wrap items-center gap-2 rounded border border-gray-200 bg-white p-2">
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-medium text-gray-900 truncate">{label}</div>
+        <div className="text-xs text-gray-500">{acct.items} transaction{acct.items === 1 ? '' : 's'} waiting</div>
+      </div>
       {options.isLoading ? (
-        <div className="h-16 animate-pulse rounded bg-gray-100" />
+        <div className="h-8 w-full sm:w-64 animate-pulse rounded bg-gray-100" />
       ) : options.isError ? (
         <ErrorMessage message="Could not load this client's accounts." onRetry={() => options.refetch()} />
       ) : (
-        <ul className="space-y-2">
-          {needed.map((acct) => {
-            const label = acct.sourceAccountNumber ? `${acct.sourceAccountNumber} · ${acct.sourceAccountName}` : acct.sourceAccountName;
-            const value = choice[acct.sourceAccountId] ?? '';
-            return (
-              <li key={acct.sourceAccountId} className="flex flex-wrap items-center gap-2 rounded border border-gray-200 bg-white p-2">
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-medium text-gray-900 truncate">{label}</div>
-                  <div className="text-xs text-gray-500">{acct.items} transaction{acct.items === 1 ? '' : 's'} waiting</div>
-                </div>
-                <select
-                  aria-label={`Account in ${row.tenantName} for ${acct.sourceAccountName}`}
-                  className="w-full sm:w-64 rounded border border-gray-300 px-2 py-1 text-sm"
-                  value={value}
-                  onChange={(e) => setChoice((c) => ({ ...c, [acct.sourceAccountId]: e.target.value }))}
-                >
-                  <option value="">Choose an account…</option>
-                  {(options.data?.accounts ?? []).filter((a) => a.accountType === acct.sourceAccountType).map((a) => (
-                    <option key={a.id} value={a.id}>{a.accountNumber ? `${a.accountNumber} · ${a.name}` : a.name}</option>
-                  ))}
-                </select>
-                <Button
-                  size="sm"
-                  disabled={!value || save.isPending}
-                  onClick={() => save.mutate(
-                    { tenantId: row.tenantId, sourceAccountId: acct.sourceAccountId, accountId: value },
-                    {
-                      onSuccess: () => toast.success(`Mapped ${acct.sourceAccountName} for ${row.tenantName}.`),
-                      onError: (e: Error) => toast.error(e.message || 'Could not save the mapping.'),
-                    },
-                  )}
-                >
-                  Save
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
+        <select
+          aria-label={`Account in ${row.tenantName} for ${acct.sourceAccountName}`}
+          className="w-full sm:w-64 rounded border border-gray-300 px-2 py-1 text-sm"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+        >
+          <option value="">Choose an account…</option>
+          {(options.data?.accounts ?? []).filter((a) => a.accountType === acct.sourceAccountType).map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.accountNumber ? `${a.accountNumber} · ${a.name}` : a.name}
+              {a.percent !== undefined ? ` — ${a.percent}%` : ''}
+            </option>
+          ))}
+        </select>
       )}
-    </div>
+      <Button
+        size="sm"
+        disabled={!value || save.isPending}
+        onClick={() => save.mutate(
+          { tenantId: row.tenantId, sourceAccountId: acct.sourceAccountId, accountId: value },
+          {
+            onSuccess: () => toast.success(`Mapped ${acct.sourceAccountName} for ${row.tenantName}.`),
+            onError: (e: Error) => toast.error(e.message || 'Could not save the mapping.'),
+          },
+        )}
+      >
+        Save
+      </Button>
+    </li>
   );
 }
 

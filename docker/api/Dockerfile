@@ -48,24 +48,36 @@ ENV PUPPETEER_SKIP_DOWNLOAD=true \
 # kisaes-gl-engine git submodule at engine/; build from a checkout made
 # with `--recurse-submodules`. The engine packages extend
 # ../../tsconfig.base.json, i.e. the engine's own engine/tsconfig.base.json.
-COPY package.json package-lock.json* tsconfig.base.json ./
+COPY package.json package-lock.json* tsconfig.base.json .npmrc ./
 COPY engine/tsconfig.base.json ./engine/
 COPY engine/packages/shared/package.json ./engine/packages/shared/
 COPY engine/packages/api/package.json ./engine/packages/api/
 COPY packages/worker/package.json ./packages/worker/
+COPY packages/sso/package.json ./packages/sso/
 
-# Install dependencies for all three workspaces. PUPPETEER_SKIP_DOWNLOAD
+# Install dependencies for the four workspaces. PUPPETEER_SKIP_DOWNLOAD
 # (set above) prevents npm install from pulling the broken-on-alpine
 # bundled Chromium.
-RUN npm install \
+#
+# packages/sso needs @kisaesdevlab/vibe-auth from GitHub Packages, which
+# wants a token even for reads (.npmrc maps the scope). The token arrives
+# as a BuildKit secret and goes into a throwaway user npmrc that never
+# lands in a layer:
+#   docker build --secret id=NODE_AUTH_TOKEN,env=NODE_AUTH_TOKEN ...
+RUN --mount=type=secret,id=NODE_AUTH_TOKEN,required=true \
+    printf '//npm.pkg.github.com/:_authToken=%s\n' "$(cat /run/secrets/NODE_AUTH_TOKEN)" > /root/.npmrc \
+ && npm install \
     --workspace=@kis-books/shared \
     --workspace=@kis-books/api \
-    --workspace=@kis-books/worker
+    --workspace=@kis-books/worker \
+    --workspace=@kis-books/sso \
+ && rm -f /root/.npmrc
 
 # Copy source
 COPY engine/packages/shared/ ./engine/packages/shared/
 COPY engine/packages/api/ ./engine/packages/api/
 COPY packages/worker/ ./packages/worker/
+COPY packages/sso/ ./packages/sso/
 
 # Compatibility paths: /app/packages/{api,shared} -> the engine. Published
 # commands (appliance manifest and compose files: `npx tsx
@@ -101,9 +113,21 @@ COPY scripts/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh \
   && chmod 0755 /usr/local/bin/docker-entrypoint.sh
 
+# What this image was built from, readable without the registry: the release
+# version and the engine (engine/ submodule) commit. Set by the publish
+# workflow; a local `docker build .` shows dev / unknown. Declared last so
+# they never invalidate the layers above.
+ARG VERSION=dev
+ARG ENGINE_COMMIT=unknown
+ENV VIBE_MYBOOKS_BUILD_VERSION=$VERSION
+ENV VIBE_MYBOOKS_ENGINE_COMMIT=$ENGINE_COMMIT
+LABEL com.kisaes.vibe-mybooks.engine-revision=$ENGINE_COMMIT
+
 EXPOSE 3001
 
 # Entry runs as root to chown /data, then su-exec's down to `app`.
 # Do NOT add `USER app` — the entrypoint handles privilege drop.
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
-CMD ["npx", "tsx", "engine/packages/api/src/bootstrap.ts"]
+# packages/sso registers single sign-on (Vibe Auth) when the Appliance
+# configured it, then starts the engine (bootstrap.ts) unchanged.
+CMD ["npx", "tsx", "packages/sso/src/server.ts"]
