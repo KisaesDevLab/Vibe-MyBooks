@@ -7,9 +7,17 @@
 // on `/login`, never see a button that isn't for them (owner 2026-12-06).
 // The firm sign-in comes back to `/login#sso_token=…`, which LoginPage takes.
 // When the firm's identity provider is not answering (the status says
-// `reachable: false`, or the API sent a sign-in start back here with
-// `?sso=unavailable`), the button is off and the page points to the MyBooks
-// password sign-in instead of a dead sign-in page.
+// `reachable: false`, or a sign-in start came back here with
+// `?sso=unavailable` or the package's `?vibe_auth_error=idp_unreachable`),
+// the button is off and the page points to the MyBooks password sign-in
+// instead of a dead sign-in page. The page never starts a sign-in by
+// itself, so a flag can't loop back to the provider.
+
+/** Query flags that mean "a sign-in start found the provider down". */
+const UNAVAILABLE_FLAGS: ReadonlyArray<readonly [string, string]> = [
+  ['sso', 'unavailable'],
+  ['vibe_auth_error', 'idp_unreachable'],
+];
 
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -33,11 +41,14 @@ export function FirmLoginPage() {
   );
   // A sign-in start the API sent back. Read once and taken off the address
   // bar, so a reload after the provider is back offers the button again.
-  const [startRefused] = useState(() => new URLSearchParams(window.location.search).get('sso') === 'unavailable');
+  const [startRefused] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return UNAVAILABLE_FLAGS.some(([k, v]) => params.get(k) === v);
+  });
   useEffect(() => {
     if (!startRefused) return;
     const params = new URLSearchParams(window.location.search);
-    params.delete('sso');
+    for (const [k] of UNAVAILABLE_FLAGS) params.delete(k);
     const qs = params.toString();
     window.history.replaceState(window.history.state, '', window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash);
   }, [startRefused]);
