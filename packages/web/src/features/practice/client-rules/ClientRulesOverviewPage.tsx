@@ -23,6 +23,7 @@ import { SortableTh } from '../../../components/ui/SortableTh';
 import { CommitInput } from '../../../components/forms/CommitInput';
 import { useToast } from '../../../components/ui/Toaster';
 import { STICKY_TABLE_CARD, STICKY_THEAD } from '../../../components/ui/stickyTable';
+import { useSwitchAndOpen } from '../../../hooks/useSwitchAndOpen';
 
 // Client Rules Overview — one row per client the staff user can reach:
 // how many pending bank-feed items the rules would post, which global
@@ -603,28 +604,4 @@ function OverviewSkeleton() {
       ))}
     </div>
   );
-}
-
-// Switch the session into `tenantId`, then land on `path` there — the same
-// full-navigation switch the Clients screen does, plus a destination.
-function useSwitchAndOpen() {
-  const { clearActiveCompany } = useCompanyContext();
-  const queryClient = useQueryClient();
-  const toast = useToast();
-  return async (tenantId: string, path: string) => {
-    try {
-      const result = await apiClient<{ tokens: { accessToken: string } }>('/auth/switch-tenant', {
-        method: 'POST',
-        body: JSON.stringify({ tenantId }),
-      });
-      if (!result?.tokens?.accessToken) throw new Error('Server did not return new access tokens.');
-      setTokens(result.tokens);
-      clearActiveCompany();
-      queryClient.clear();
-      window.onbeforeunload = null;
-      window.location.assign(`${window.location.origin}${import.meta.env.BASE_URL}${path.replace(/^\//, '')}`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not switch client.');
-    }
-  };
 }
