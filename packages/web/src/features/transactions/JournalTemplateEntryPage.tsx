@@ -23,6 +23,7 @@ import { DatePicker } from '../../components/forms/DatePicker';
 import { MoneyInput } from '../../components/forms/MoneyInput';
 import { LineTagPicker } from '../../components/forms/SplitRowV2';
 import { useToast } from '../../components/ui/Toaster';
+import { exactToCents } from '../../utils/money';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { Check, AlertTriangle, Send } from 'lucide-react';
 
@@ -111,7 +112,8 @@ export function JournalTemplateEntryPage() {
         lines: lines
           .filter((l) => l.accountId && parseFloat(values[l.id] || '0') > 0)
           .map((l) => {
-            const amt = parseFloat(values[l.id]!).toFixed(4);
+            // Whole cents, rounded exactly (the engine refuses a fraction of a cent).
+            const amt = exactToCents(values[l.id]!) ?? parseFloat(values[l.id]!).toFixed(2);
             return {
               accountId: l.accountId!,
               debit: l.normalSide === 'debit' ? amt : '0',

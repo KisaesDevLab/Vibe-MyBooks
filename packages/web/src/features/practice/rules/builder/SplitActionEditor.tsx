@@ -77,12 +77,13 @@ export function SplitActionEditor({ action, onChange }: Props) {
             </div>
           ) : (
             <NumericInput
-              decimals={4}
+              decimals={2}
+              roundPlain
               aria-label={`Split ${i + 1} amount`}
               value={(row as { amount: string }).amount ?? '0.0000'}
               onChange={(v) => updateRow(i, { amount: v })}
               className="w-28 rounded-md border border-gray-300 bg-white px-2 py-1.5 text-sm font-mono"
-              placeholder="0.0000"
+              placeholder="0.00"
             />
           )}
           <button
