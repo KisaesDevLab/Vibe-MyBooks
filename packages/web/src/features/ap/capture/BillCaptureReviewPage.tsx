@@ -42,6 +42,7 @@ import {
 } from '../billFormShared';
 import { AlertTriangle, ArrowLeft, ChevronRight, Copy, RefreshCw, RotateCw, Sparkles, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 
+import { formatMoney } from '../../../utils/money';
 type LinesMode = 'detailed' | 'single';
 
 interface ApiErrorLike { message: string; code?: string; details?: Record<string, unknown> }
@@ -55,6 +56,7 @@ const SKIP_COPY: Record<string, string> = {
   ai_function_disabled: 'Bill OCR is switched off in Admin → AI, so nothing was pre-filled.',
   ai_consent_blocked: 'AI consent has not been granted for this company, so nothing was pre-filled.',
   unsupported_type: 'This file type cannot be read automatically.',
+  manual_only: 'Bills are not read automatically on upload here. Choose Re-read to read this one with AI.',
 };
 
 function confidenceBadge(c: number | null | undefined) {
@@ -73,7 +75,9 @@ function DocumentViewer({ captureId, mimeType, fileName }: { captureId: string; 
   const isPdf = mimeType === 'application/pdf';
 
   return (
-    <div className="bg-white rounded-lg border border-gray-200 shadow-sm flex flex-col xl:sticky xl:top-4 xl:h-[calc(100vh-6rem)]">
+    // Pinned below the AppShell top bar (3.5rem) with a 1rem gap above and
+    // below while the form beside it scrolls.
+    <div className="bg-white rounded-lg border border-gray-200 shadow-sm flex flex-col xl:sticky xl:top-[calc(theme(spacing.app-header)+1rem)] xl:h-[calc(100vh-theme(spacing.app-header)-2rem)]">
       <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-gray-100">
         <span className="text-xs text-gray-500 truncate" title={fileName}>{fileName}</span>
         {!isPdf && (
@@ -276,7 +280,9 @@ export function BillCaptureReviewPage() {
       }
       : { contactId }),
     txnDate,
-    dueDate: dueDate || undefined,
+    // Only a due date the owner typed or the invoice states; otherwise the
+    // engine computes it from the terms (review L2).
+    dueDate: dueDateManual && dueDate ? dueDate : undefined,
     paymentTerms,
     termsDays: paymentTerms === 'custom' && customDays ? parseInt(customDays, 10) : undefined,
     vendorInvoiceNumber: vendorInvoiceNumber || undefined,
@@ -532,7 +538,7 @@ export function BillCaptureReviewPage() {
             : <BillLinesTable lines={detailedLines} onChange={setDetailedLines} />}
 
           {linesMode === 'single' && capture.extraction?.total && Math.abs(total - Number(capture.extraction.total)) > 0.005 && (
-            <p className="text-xs text-amber-700">The bill reads a total of ${Number(capture.extraction.total).toFixed(2)}; this line is ${total.toFixed(2)}.</p>
+            <p className="text-xs text-amber-700">The bill reads a total of {formatMoney(Number(capture.extraction.total))}; this line is {formatMoney(total)}.</p>
           )}
 
           <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-6 space-y-4">

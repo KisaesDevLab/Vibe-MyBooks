@@ -128,6 +128,20 @@ describe('DashboardPage', () => {
     expect(screen.queryByText(/couldn't load part of the dashboard/i)).not.toBeInTheDocument();
   });
 
+  it('shows the last reconciled day without a timezone shift, and one dollar sign', async () => {
+    apiClientMock.mockResolvedValueOnce({
+      ...fullSummary,
+      actionItems: {
+        ...fullSummary.actionItems,
+        staleReconciliations: [{ accountName: 'Main Checking', lastReconciled: '2026-10-31' }],
+        pendingDepositCount: 2, pendingDepositAmount: 2599.64,
+      },
+    });
+    wrap(<DashboardPage />);
+    expect(await screen.findByText(`Last: ${new Date(2026, 9, 31).toLocaleDateString()}`)).toBeInTheDocument();
+    expect(screen.getByText('2 payments ($2,599.64) ready to deposit')).toBeInTheDocument();
+  });
+
   it('shows the bank-feed notification banner with the unprocessed count', async () => {
     apiClientMock.mockResolvedValueOnce({
       ...fullSummary,

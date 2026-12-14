@@ -18,7 +18,9 @@ import { Pagination } from '../../components/ui/Pagination';
 import { Can } from '../../components/ui/Can';
 import { Plus, Search, Columns } from 'lucide-react';
 import { CommitInput } from '../../components/forms/CommitInput';
+import { STICKY_TABLE_CARD, STICKY_THEAD } from '../../components/ui/stickyTable';
 
+import { formatMoney } from '../../utils/money';
 const PAGE_SIZE = 50;
 
 // Column keys on this page; 'customer' maps to the endpoint's 'payee' sort.
@@ -167,7 +169,7 @@ export function InvoiceListPage() {
               <Columns className="h-4 w-4 mr-1" /> Columns
             </Button>
             {columnMenuOpen && (
-              <div className="absolute right-0 mt-2 z-10 w-56 bg-white border border-gray-200 rounded-lg shadow-lg py-2 text-sm">
+              <div className="absolute right-0 mt-2 z-20 w-56 bg-white border border-gray-200 rounded-lg shadow-lg py-2 text-sm">
                 <div className="px-3 pb-2 text-xs uppercase text-gray-500 font-medium">Show columns</div>
                 {INVOICE_COLUMNS.map((c) => {
                   const only = visibleColumnCount === 1 && columnPrefs[c.key];
@@ -252,9 +254,9 @@ export function InvoiceListPage() {
           No invoices found. Create your first invoice.
         </div>
       ) : (
-        <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-x-auto">
+        <div className={`bg-white rounded-lg border border-gray-200 shadow-sm ${STICKY_TABLE_CARD}`}>
           <table className="min-w-full divide-y divide-gray-200">
-            <thead className="bg-gray-50 text-xs font-medium uppercase text-gray-500">
+            <thead className={`bg-gray-50 text-xs font-medium uppercase text-gray-500 ${STICKY_THEAD}`}>
               <tr>
                 {columnPrefs.number   && <SortableTh padding="px-6 py-3" label="Number" {...view.thProps('number')} />}
                 {columnPrefs.date     && <SortableTh padding="px-6 py-3" label="Date" {...view.thProps('date')} />}
@@ -267,7 +269,8 @@ export function InvoiceListPage() {
             </thead>
             <tbody className="divide-y divide-gray-200">
               {invoices.map((inv) => {
-                const isOverdue = inv.dueDate && new Date(inv.dueDate) < new Date() && inv.invoiceStatus !== 'paid' && inv.invoiceStatus !== 'void';
+                // A draft hasn't been sent, so it can't be overdue.
+                const isOverdue = inv.dueDate && new Date(inv.dueDate) < new Date() && !['paid', 'void', 'draft'].includes(inv.invoiceStatus ?? '');
                 return (
                   <tr key={inv.id} className="hover:bg-gray-50 cursor-pointer" onClick={() => navigate(`/invoices/${inv.id}`)}>
                     {columnPrefs.number   && <td className="px-6 py-3 text-sm font-medium text-gray-900">{inv.txnNumber || '—'}</td>}
@@ -286,8 +289,8 @@ export function InvoiceListPage() {
                         </span>
                       </td>
                     )}
-                    {columnPrefs.total   && <td className="px-6 py-3 text-sm text-gray-900 text-right font-mono">${parseFloat(inv.total || '0').toFixed(2)}</td>}
-                    {columnPrefs.balance && <td className="px-6 py-3 text-sm text-gray-900 text-right font-mono">${parseFloat(inv.balanceDue || '0').toFixed(2)}</td>}
+                    {columnPrefs.total   && <td className="px-6 py-3 text-sm text-gray-900 text-right font-mono">{formatMoney(parseFloat(inv.total || '0'))}</td>}
+                    {columnPrefs.balance && <td className="px-6 py-3 text-sm text-gray-900 text-right font-mono">{formatMoney(parseFloat(inv.balanceDue || '0'))}</td>}
                   </tr>
                 );
               })}

@@ -18,6 +18,7 @@ import { useFirms } from '../../api/hooks/useFirms';
 import { useFirmInvites } from '../../api/hooks/useFirmInvites';
 import { usePracticeVisibility } from '../../hooks/usePracticeVisibility';
 import { useLocalState } from '../../hooks/useLocalState';
+import { formatDateOnly } from '../../utils/date';
 
 // Revenue-vs-Expenses period options. Values are what we persist;
 // 'ytd' resolves to "months elapsed this calendar year" at render time
@@ -701,7 +702,7 @@ export function DashboardPage() {
                 <div>
                   <p className="text-sm font-medium">{r.accountName} needs reconciliation</p>
                   <p className="text-xs text-gray-400">
-                    {r.lastReconciled ? `Last: ${new Date(r.lastReconciled).toLocaleDateString()}` : 'Never reconciled'}
+                    {r.lastReconciled ? `Last: ${formatDateOnly(r.lastReconciled)}` : 'Never reconciled'}
                   </p>
                 </div>
               </button>
@@ -710,7 +711,7 @@ export function DashboardPage() {
               <button onClick={() => navigate('/banking/deposit')} className="flex items-center gap-3 w-full text-left p-2 rounded-lg hover:bg-gray-50">
                 <div className="p-2 bg-green-100 rounded-lg"><DollarSign className="h-4 w-4 text-green-600" /></div>
                 <div>
-                  <p className="text-sm font-medium">{actions!.pendingDepositCount} payments (${fmt(actions!.pendingDepositAmount)}) ready to deposit</p>
+                  <p className="text-sm font-medium">{actions!.pendingDepositCount} {actions!.pendingDepositCount === 1 ? 'payment' : 'payments'} ({fmt(actions!.pendingDepositAmount)}) ready to deposit</p>
                   <p className="text-xs text-gray-400">Group into a bank deposit</p>
                 </div>
               </button>

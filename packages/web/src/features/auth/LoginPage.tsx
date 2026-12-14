@@ -9,10 +9,11 @@ import { startAuthentication } from '@simplewebauthn/browser';
 import { AuthLayout } from '../../components/layout/AuthLayout';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
-import { setTokens, APP_BASE } from '../../api/client';
+import { setTokens, APP_BASE, rememberSignInPage } from '../../api/client';
 import { TfaVerifyStep, type TfaVerifiedPayload } from './TfaVerifyStep';
 import { TurnstileWidget } from '../../components/auth/TurnstileWidget';
 import { AlertCircle, Fingerprint, Mail, KeyRound } from 'lucide-react';
+import { consumeSsoTokenFromHash } from './sso';
 
 // Subpath-aware API bases — mirrors apiClient (../../api/client) and
 // FirstRunSetupWizard. Vite injects `import.meta.env.BASE_URL` from the
@@ -168,6 +169,15 @@ export function LoginPage() {
     }
   }, []);
 
+  // Firm single sign-on (Vibe Auth): back from the firm sign-in with a
+  // token on the fragment, go straight in. The button itself is on the firm
+  // staff page (/login/firm), so client and tenant users never see it here.
+  useEffect(() => {
+    if (consumeSsoTokenFromHash()) {
+      navigate(consumePostLoginRedirect(), { replace: true });
+    }
+  }, [navigate]);
+
   // Fetch available login methods on mount. Failures are silent — we just
   // fall back to the password-only form rather than blocking the page.
   useEffect(() => {
@@ -249,6 +259,7 @@ export function LoginPage() {
       }
 
       setTokens(data.tokens);
+      rememberSignInPage('mybooks');
       setTimeout(() => navigate(consumePostLoginRedirect()), 50);
     } catch (err) {
       setError(describeAuthError({ thrown: err, defaultMessage: 'Sign in failed. Please try again.' }));
@@ -304,6 +315,7 @@ export function LoginPage() {
       }
 
       setTokens(data.tokens);
+      rememberSignInPage('mybooks');
       setTimeout(() => navigate(consumePostLoginRedirect()), 50);
     } catch (err: unknown) {
       // WebAuthn-specific errors thrown by the browser API
@@ -364,6 +376,7 @@ export function LoginPage() {
 
   const handleTfaSuccess = (data: TfaVerifiedPayload) => {
     setTokens(data.tokens);
+    rememberSignInPage('mybooks');
     setTimeout(() => navigate(consumePostLoginRedirect()), 50);
   };
 

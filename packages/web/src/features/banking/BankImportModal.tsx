@@ -12,6 +12,40 @@ import { X } from 'lucide-react';
 
 interface BankImportModalProps { onClose: () => void }
 
+/** "Column 2 — Description", or "Column 2" when the header cell is blank. */
+export function columnLabel(header: string, i: number): string {
+  return header ? `Column ${i + 1} — ${header}` : `Column ${i + 1}`;
+}
+
+/**
+ * Pick the date, description and amount columns from the header row by
+ * name; any not found keep the usual first-three-columns layout.
+ */
+export function guessCsvMapping(headers: string[]): { date: number; description: number; amount: number } {
+  const find = (re: RegExp, fallback: number) => {
+    const i = headers.findIndex((h) => re.test(h.trim()));
+    return i >= 0 ? i : fallback;
+  };
+  return {
+    date: find(/^(posting |transaction |trans\.? )?date$/i, 0),
+    description: find(/^(description|memo|payee|name|details)$/i, 1),
+    amount: find(/^amount$/i, 2),
+  };
+}
+
+export type MoneyOutSign = 'negative' | 'positive';
+
+/**
+ * Whether a CSV amount is money in or out, given how the file writes money
+ * out. Null for a blank, zero or unreadable amount: the import reads the cell
+ * as the engine does (parseFloat, so "$15.00" reads as nothing) and skips it.
+ */
+export function flowOf(amountText: string | undefined, moneyOut: MoneyOutSign): 'In' | 'Out' | null {
+  const n = Number.parseFloat((amountText ?? '').trim());
+  if (!Number.isFinite(n) || n === 0) return null;
+  return (n < 0) === (moneyOut === 'negative') ? 'Out' : 'In';
+}
+
 export function BankImportModal({ onClose }: BankImportModalProps) {
   const navigate = useNavigate();
   const toast = useToast();
@@ -19,6 +53,8 @@ export function BankImportModal({ onClose }: BankImportModalProps) {
   const [accountId, setAccountId] = useState('');
   const [preview, setPreview] = useState<string[][]>([]);
   const [mapping, setMapping] = useState({ date: 0, description: 1, amount: 2 });
+  // How the file writes money out; most banks use a negative amount.
+  const [moneyOut, setMoneyOut] = useState<MoneyOutSign>('negative');
   // Optional import window — only transactions in [startDate, endDate] are imported.
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -34,7 +70,9 @@ export function BankImportModal({ onClose }: BankImportModalProps) {
       const reader = new FileReader();
       reader.onload = (ev) => {
         const lines = (ev.target?.result as string).split('\n').filter((l) => l.trim());
-        setPreview(lines.slice(0, 6).map((l) => l.split(',').map((c) => c.trim().replace(/^"|"$/g, ''))));
+        const rows = lines.slice(0, 6).map((l) => l.split(',').map((c) => c.trim().replace(/^"|"$/g, '')));
+        setPreview(rows);
+        setMapping(guessCsvMapping(rows[0] ?? []));
       };
       reader.readAsText(f);
     } else {
@@ -45,7 +83,10 @@ export function BankImportModal({ onClose }: BankImportModalProps) {
   const handleImport = () => {
     if (!file || !accountId || dateRangeInvalid) return;
     importFile.mutate(
-      { file, accountId, mapping, startDate: startDate || undefined, endDate: endDate || undefined },
+      {
+        file, accountId, mapping, startDate: startDate || undefined, endDate: endDate || undefined,
+        ...(file.name.toLowerCase().endsWith('.csv') ? { moneyOut } : {}),
+      },
       {
         onSuccess: (data) => {
           // Subtle degradation warning: the rows imported fine, but the AI
@@ -57,6 +98,9 @@ export function BankImportModal({ onClose }: BankImportModalProps) {
               { detail: data.cleansing!.firstError },
             );
           }
+          // An OFX file reused a bank transaction id: every line imported,
+          // but one may be a line the bank listed twice.
+          if (data.warning) toast.info(data.warning);
           onClose();
           navigate('/banking/feed');
         },
@@ -108,32 +152,54 @@ export function BankImportModal({ onClose }: BankImportModalProps) {
                   <label className="block text-xs font-medium text-gray-500 mb-1">Date Column</label>
                   <select value={mapping.date} onChange={(e) => setMapping((m) => ({ ...m, date: +e.target.value }))}
                     className="block w-full rounded border border-gray-300 px-2 py-1.5 text-sm">
-                    {preview[0]?.map((_, i) => <option key={i} value={i}>Column {i + 1}</option>)}
+                    {preview[0]?.map((h, i) => <option key={i} value={i}>{columnLabel(h, i)}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-500 mb-1">Description Column</label>
                   <select value={mapping.description} onChange={(e) => setMapping((m) => ({ ...m, description: +e.target.value }))}
                     className="block w-full rounded border border-gray-300 px-2 py-1.5 text-sm">
-                    {preview[0]?.map((_, i) => <option key={i} value={i}>Column {i + 1}</option>)}
+                    {preview[0]?.map((h, i) => <option key={i} value={i}>{columnLabel(h, i)}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className="block text-xs font-medium text-gray-500 mb-1">Amount Column</label>
                   <select value={mapping.amount} onChange={(e) => setMapping((m) => ({ ...m, amount: +e.target.value }))}
                     className="block w-full rounded border border-gray-300 px-2 py-1.5 text-sm">
-                    {preview[0]?.map((_, i) => <option key={i} value={i}>Column {i + 1}</option>)}
+                    {preview[0]?.map((h, i) => <option key={i} value={i}>{columnLabel(h, i)}</option>)}
                   </select>
                 </div>
               </div>
+              <fieldset>
+                <legend className="block text-xs font-medium text-gray-500 mb-1">Money out in this file is</legend>
+                <div className="flex flex-wrap gap-4 text-sm">
+                  <label className="flex items-center gap-1.5">
+                    <input type="radio" name="money-out" value="negative" checked={moneyOut === 'negative'} onChange={() => setMoneyOut('negative')} />
+                    Negative <span className="text-gray-500">(most banks)</span>
+                  </label>
+                  <label className="flex items-center gap-1.5">
+                    <input type="radio" name="money-out" value="positive" checked={moneyOut === 'positive'} onChange={() => setMoneyOut('positive')} />
+                    Positive
+                  </label>
+                </div>
+                <p className="text-xs text-gray-500 mt-1">
+                  Check the In / Out column below: a payment or fee should read Out, a deposit In.
+                </p>
+              </fieldset>
               <div className="border rounded-lg overflow-auto max-h-40">
                 <table className="min-w-full text-xs">
                   <tbody className="divide-y divide-gray-200">
-                    {preview.map((row, i) => (
-                      <tr key={i} className={i === 0 ? 'bg-gray-50 font-medium' : ''}>
-                        {row.map((cell, j) => <td key={j} className="px-3 py-1">{cell}</td>)}
-                      </tr>
-                    ))}
+                    {preview.map((row, i) => {
+                      const flow = i === 0 ? null : flowOf(row[mapping.amount], moneyOut);
+                      return (
+                        <tr key={i} className={i === 0 ? 'bg-gray-50 font-medium' : ''}>
+                          {row.map((cell, j) => <td key={j} className="px-3 py-1">{cell}</td>)}
+                          <td className={'px-3 py-1 ' + (flow === 'Out' ? 'text-red-600' : flow === 'In' ? 'text-green-700' : '')} data-testid={i === 0 ? undefined : 'flow'}>
+                            {i === 0 ? 'In / Out' : flow ?? 'skipped'}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

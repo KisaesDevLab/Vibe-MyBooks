@@ -11,6 +11,7 @@ import { Button } from '../../components/ui/Button';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { Pagination } from '../../components/ui/Pagination';
 
+import { formatMoney } from '../../utils/money';
 // Rows-per-page choices — server caps at 500 elsewhere in AP; keep parity.
 const PAGE_SIZE_OPTIONS = ['25', '50', '100', '250', '500'];
 const DEFAULT_PAGE_SIZE = '50';
@@ -65,10 +66,10 @@ export function VendorCreditListPage() {
                   <td className="py-2 px-3 text-sm">{c.contactName}</td>
                   <td className="py-2 px-3 text-sm">{c.txnDate}</td>
                   <td className="py-2 px-3 text-sm text-right font-mono">
-                    ${parseFloat(c.total || '0').toFixed(2)}
+                    {formatMoney(parseFloat(c.total || '0'))}
                   </td>
                   <td className="py-2 px-3 text-sm text-right font-mono">
-                    ${parseFloat(c.balanceDue || '0').toFixed(2)}
+                    {formatMoney(parseFloat(c.balanceDue || '0'))}
                   </td>
                   <td className="py-2 px-3 text-sm">{c.memo || '—'}</td>
                 </tr>

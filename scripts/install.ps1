@@ -222,6 +222,14 @@ if ($update) {
         Write-Err "Failed to pull updates."
         Pause-Then-Exit 1
     }
+    # The engine (engine/) is a git submodule. The running stack uses the
+    # prebuilt images, but operator scripts read engine sources from the
+    # checkout, so keep it in step with the pin (as install.sh does).
+    & git submodule update --init
+    if ($LASTEXITCODE -ne 0) {
+        Write-Err "Could not update the engine submodule (engine/). Run: cd $InstallDir; git submodule update --init"
+        Pause-Then-Exit 1
+    }
 
     Write-Info "Pulling latest image..."
     & docker compose -f $ComposeFile pull
@@ -242,7 +250,11 @@ if (Test-Path $InstallDir) {
     }
 } else {
     Write-Info "Cloning Vibe MyBooks to $InstallDir..."
-    & git clone $Repo $InstallDir
+    & git clone --recurse-submodules $Repo $InstallDir
+    if ($LASTEXITCODE -ne 0) {
+        Write-Err "Failed to download Vibe MyBooks."
+        Pause-Then-Exit 1
+    }
 }
 
 Set-Location $InstallDir

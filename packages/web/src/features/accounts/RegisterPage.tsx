@@ -20,6 +20,8 @@ import autoTable from 'jspdf-autotable';
 import { useLocalState } from '../../hooks/useLocalState';
 import { CommitInput } from '../../components/forms/CommitInput';
 import { useRegisterNonRecurringIds } from '../tax-estimator/register/useRegisterNonRecurring';
+import { STICKY_TABLE_CARD, STICKY_THEAD } from '../../components/ui/stickyTable';
+import { naturalBalance } from './naturalBalance';
 
 // Server caps per_page at 200.
 const PAGE_SIZE_OPTIONS = ['25', '50', '100', '200'];
@@ -98,6 +100,9 @@ export function RegisterPage() {
   if (isError || !data) return <ErrorMessage onRetry={() => refetch()} />;
 
   const { account, lines, balanceForward, endingBalance, pagination, allowedEntryTypes } = data;
+  // The summary's current balance is the stored one (debits less credits);
+  // show it in the account's natural sign, like the lines and the footer.
+  const currentBalance = naturalBalance(summary?.currentBalance || 0, account.accountType);
   const isBankOrCC = account.detailType === 'bank' || account.detailType === 'credit_card';
   const paymentLabel = isBankOrCC ? 'Payment' : 'Decrease';
   const depositLabel = isBankOrCC ? 'Deposit' : 'Increase';
@@ -231,8 +236,8 @@ export function RegisterPage() {
         </div>
         <div className="text-right">
           <p className="text-sm text-gray-500">Current Balance</p>
-          <p className={`text-2xl font-bold font-mono ${(summary?.currentBalance || 0) < 0 ? 'text-red-600' : 'text-gray-900'}`}>
-            ${fmt(summary?.currentBalance || 0)}
+          <p className={`text-2xl font-bold font-mono ${currentBalance < 0 ? 'text-red-600' : 'text-gray-900'}`}>
+            {currentBalance < 0 ? '-' : ''}${fmt(Math.abs(currentBalance))}
           </p>
           {summary && summary.unclearedCount > 0 && (
             <p className="text-xs text-gray-400">{summary.unclearedCount} uncleared</p>
@@ -278,9 +283,9 @@ export function RegisterPage() {
       <RegisterEntryRow accountId={id!} accountType={account.accountType} allowedEntryTypes={allowedEntryTypes} isBankOrCC={isBankOrCC} />
 
       {/* Register Table */}
-      <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-x-auto">
+      <div className={`bg-white rounded-lg border border-gray-200 shadow-sm ${STICKY_TABLE_CARD}`}>
         <table className="min-w-full text-xs">
-          <thead className="bg-gray-50 sticky top-0 z-10">
+          <thead className={`bg-gray-50 ${STICKY_THEAD}`}>
             <tr>
               <th className="px-2 py-2 text-left font-medium text-gray-500 uppercase cursor-pointer w-[5.5rem]" onClick={() => toggleSort('date')}>
                 Date {sortBy === 'date' && (sortDir === 'asc' ? '↑' : '↓')}
@@ -353,12 +358,12 @@ export function RegisterPage() {
             )}
 
             {lines.length === 0 && (
-              <tr><td colSpan={9} className="px-4 py-8 text-center text-gray-400">No transactions found for this period.</td></tr>
+              <tr><td colSpan={10} className="px-4 py-8 text-center text-gray-400">No transactions found for this period.</td></tr>
             )}
           </tbody>
           <tfoot className="bg-gray-50 font-medium border-t-2">
             <tr>
-              <td colSpan={5} className="px-2 py-2 text-gray-700">
+              <td colSpan={6} className="px-2 py-2 text-gray-700">
                 Showing {lines.length} of {pagination.totalRows} transactions
               </td>
               <td className="px-2 py-2 text-right font-mono">{totalPayments > 0 && fmt(totalPayments)}</td>

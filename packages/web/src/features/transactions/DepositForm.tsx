@@ -14,7 +14,10 @@ interface DepositPayload extends Record<string, unknown> {
   txnDate: string;
   depositToAccountId: string;
   memo: string;
-  lines: Array<{ accountId: string; amount: string; description: string; tagId?: string | null; contactId?: string | null }>;
+  lines: Array<{
+    accountId: string; amount: string; description: string; tagId?: string | null; contactId?: string | null;
+    sourceTransactionId?: string;
+  }>;
   draftAttachmentId?: string;
 }
 import { Button } from '../../components/ui/Button';
@@ -31,6 +34,7 @@ import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { Plus, Trash2 } from 'lucide-react';
 
+import { formatMoney } from '../../utils/money';
 // ADR 0XX/0XY — per-line tag + stickiness flag.
 interface DepositLine {
   accountId: string;
@@ -40,10 +44,14 @@ interface DepositLine {
   // Per-line payee ("Received From"). Null when none.
   contactId: string | null;
   userHasTouchedTag: boolean;
+  // The payment or vendor credit this line deposits (U-52, U-54). Sent back
+  // on save so an edit keeps the link (the engine refuses one that drops it
+  // while keeping the line: 409 DEPOSIT_LINKS_DROPPED, U-80).
+  sourceTransactionId: string | null;
 }
 
 function emptyLine(): DepositLine {
-  return { accountId: '', amount: '', description: '', tagId: null, contactId: null, userHasTouchedTag: false };
+  return { accountId: '', amount: '', description: '', tagId: null, contactId: null, userHasTouchedTag: false, sourceTransactionId: null };
 }
 
 export function DepositForm() {
@@ -81,6 +89,7 @@ export function DepositForm() {
           tagId: l.tagId ?? null,
           contactId: l.contactId ?? null,
           userHasTouchedTag: l.tagId != null,
+          sourceTransactionId: l.sourceTransactionId ?? null,
         })));
       }
       setLoaded(true);
@@ -120,6 +129,7 @@ export function DepositForm() {
         description: l.description,
         tagId: l.tagId,
         contactId: l.contactId,
+        ...(l.sourceTransactionId ? { sourceTransactionId: l.sourceTransactionId } : {}),
       })),
     };
 
@@ -189,7 +199,7 @@ export function DepositForm() {
           ))}
           <button type="button" onClick={() => setLines((p) => [...p, emptyLine()])}
             className="mt-2 flex items-center gap-1 text-sm text-primary-600"><Plus className="h-4 w-4" /> Add line</button>
-          <p className="text-right text-sm font-medium mt-3">Total: ${total.toFixed(2)}</p>
+          <p className="text-right text-sm font-medium mt-3">Total: {formatMoney(total)}</p>
         </div>
 
         {mutation.error && <p className="text-sm text-red-600">{mutation.error.message}</p>}

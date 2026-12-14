@@ -5,7 +5,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { AccountType, AccountSortKey } from '@kis-books/shared';
-import { ACCOUNT_TYPES, formatAccountTypeLabel } from '@kis-books/shared';
+import { ACCOUNT_TYPES, formatAccountTypeLabel, formatDetailTypeLabel } from '@kis-books/shared';
+import { useDetailTypes } from '../../api/hooks/useDetailTypes';
 import { SortableTh } from '../../components/ui/SortableTh';
 import { useColumnView } from '../../hooks/useColumnView';
 import { booleanSetToParam } from '../../utils/columnView';
@@ -22,6 +23,7 @@ import { BulkEditAccountsModal } from './BulkEditAccountsModal';
 import { Plus, Upload, Download, Merge, Search, Shield, List, Table2 } from 'lucide-react';
 import type { Account } from '@kis-books/shared';
 import { CommitInput } from '../../components/forms/CommitInput';
+import { STICKY_TABLE_CARD, STICKY_THEAD } from '../../components/ui/stickyTable';
 
 const PAGE_SIZE = 200;
 const SORT_KEYS: readonly AccountSortKey[] = ['number', 'name', 'type', 'detailType', 'balance', 'status'];
@@ -30,6 +32,7 @@ const TYPE_OPTIONS = ACCOUNT_TYPES.map((t) => ({ value: t, label: formatAccountT
 
 export function AccountsListPage() {
   const navigate = useNavigate();
+  const { optionsFor } = useDetailTypes();
   // Sort + the Type / Status value filters in one persisted view. The two
   // selects and the header popovers share the same entries: a select shows
   // its single value when exactly one is picked, "All" otherwise.
@@ -137,9 +140,9 @@ export function AccountsListPage() {
           No accounts found. Create your first account or import from CSV.
         </div>
       ) : (
-        <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-x-auto">
+        <div className={`bg-white rounded-lg border border-gray-200 shadow-sm ${STICKY_TABLE_CARD}`}>
           <table className="min-w-full divide-y divide-gray-200">
-            <thead className="bg-gray-50 text-xs font-medium uppercase text-gray-500">
+            <thead className={`bg-gray-50 text-xs font-medium uppercase text-gray-500 ${STICKY_THEAD}`}>
               <tr>
                 <SortableTh padding="px-6 py-3" label="Number" {...view.thProps('number')} />
                 <SortableTh padding="px-6 py-3" label="Name" {...view.thProps('name')} />
@@ -163,7 +166,9 @@ export function AccountsListPage() {
                     {account.isSystem && <Shield className="h-3.5 w-3.5 text-amber-500" />}
                   </td>
                   <td className="px-6 py-3 text-sm text-gray-500">{formatAccountTypeLabel(account.accountType)}</td>
-                  <td className="px-6 py-3 text-sm text-gray-500">{account.detailType?.replace(/_/g, ' ') || '—'}</td>
+                  <td className="px-6 py-3 text-sm text-gray-500">{account.detailType
+                    ? optionsFor(account.accountType).find((o) => o.value === account.detailType)?.label ?? formatDetailTypeLabel(account.detailType)
+                    : '—'}</td>
                   <td className="px-6 py-3 text-sm text-gray-900 text-right font-mono">
                     {parseFloat(account.balance).toLocaleString('en-US', { style: 'currency', currency: 'USD' })}
                   </td>

@@ -1,0 +1,11 @@
+# Local state and output of the walkthrough recorder: never committed.
+stack.env
+auth-state.json
+*.dump
+out/
+*.mp4
+*.wav
+*.png
+node_modules/
+package.json
+package-lock.json

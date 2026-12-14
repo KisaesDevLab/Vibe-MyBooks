@@ -14,6 +14,7 @@ import { ErrorMessage } from '../../components/ui/ErrorMessage';
 import { Pagination } from '../../components/ui/Pagination';
 import { Mail, Phone, MapPin, Edit, UserX, Receipt, Banknote, RotateCcw, FileText } from 'lucide-react';
 
+import { formatMoney } from '../../utils/money';
 export function ContactDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -217,7 +218,7 @@ function ContactTransactionHistory({ contactId }: { contactId: string }) {
                   </span>
                 </td>
                 <td className="py-2 px-3 text-sm text-right font-mono">
-                  ${parseFloat(t.displayTotal ?? t.total ?? '0').toFixed(2)}
+                  {formatMoney(parseFloat(t.displayTotal ?? t.total ?? '0'))}
                 </td>
               </tr>
             ))}
@@ -302,7 +303,7 @@ function VendorApSection({ contactId }: { contactId: string }) {
         <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-4">
           <div className="text-xs text-gray-500 uppercase">Unpaid Bills</div>
           <div className="text-2xl font-bold text-gray-900 mt-1">{unpaidCount}</div>
-          <div className="text-sm font-mono text-gray-600">${totalOwed.toFixed(2)}</div>
+          <div className="text-sm font-mono text-gray-600">{formatMoney(totalOwed)}</div>
         </div>
         <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-4">
           <div className="text-xs text-gray-500 uppercase">Overdue</div>
@@ -310,18 +311,18 @@ function VendorApSection({ contactId }: { contactId: string }) {
             {overdueCount}
           </div>
           <div className={`text-sm font-mono ${overdueCount > 0 ? 'text-red-600' : 'text-gray-600'}`}>
-            ${totalOverdue.toFixed(2)}
+            {formatMoney(totalOverdue)}
           </div>
         </div>
         <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-4">
           <div className="text-xs text-gray-500 uppercase">Available Credits</div>
           <div className="text-2xl font-bold text-gray-900 mt-1">{availableCreditsCount}</div>
-          <div className="text-sm font-mono text-gray-600">${totalAvailableCredits.toFixed(2)}</div>
+          <div className="text-sm font-mono text-gray-600">{formatMoney(totalAvailableCredits)}</div>
         </div>
         <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-4">
           <div className="text-xs text-gray-500 uppercase">Net Owed</div>
           <div className="text-2xl font-bold text-gray-900 mt-1">
-            ${Math.max(0, totalOwed - totalAvailableCredits).toFixed(2)}
+            {formatMoney(Math.max(0, totalOwed - totalAvailableCredits))}
           </div>
         </div>
       </div>
@@ -360,8 +361,8 @@ function VendorApSection({ contactId }: { contactId: string }) {
                     {b.dueDate || '—'}
                   </td>
                   <td className="py-2 px-3 text-xs uppercase">{b.billStatus}</td>
-                  <td className="py-2 px-3 text-sm text-right font-mono">${parseFloat(b.total || '0').toFixed(2)}</td>
-                  <td className="py-2 px-3 text-sm text-right font-mono">${parseFloat(b.balanceDue || '0').toFixed(2)}</td>
+                  <td className="py-2 px-3 text-sm text-right font-mono">{formatMoney(parseFloat(b.total || '0'))}</td>
+                  <td className="py-2 px-3 text-sm text-right font-mono">{formatMoney(parseFloat(b.balanceDue || '0'))}</td>
                 </tr>
               ))}
             </tbody>
@@ -406,8 +407,8 @@ function VendorApSection({ contactId }: { contactId: string }) {
                 <tr key={c.id} className="border-b last:border-0">
                   <td className="py-2 px-3 text-sm font-mono">{c.txnNumber}</td>
                   <td className="py-2 px-3 text-sm">{c.txnDate}</td>
-                  <td className="py-2 px-3 text-sm text-right font-mono">${parseFloat(c.total || '0').toFixed(2)}</td>
-                  <td className="py-2 px-3 text-sm text-right font-mono">${parseFloat(c.balanceDue || '0').toFixed(2)}</td>
+                  <td className="py-2 px-3 text-sm text-right font-mono">{formatMoney(parseFloat(c.total || '0'))}</td>
+                  <td className="py-2 px-3 text-sm text-right font-mono">{formatMoney(parseFloat(c.balanceDue || '0'))}</td>
                   <td className="py-2 px-3 text-sm">{c.memo || '—'}</td>
                 </tr>
               ))}

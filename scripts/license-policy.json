@@ -101,6 +101,15 @@
       "severity": "RESOLVED",
       "action": "Resolved via top-level override `unzipper@^0.12.3` in root package.json. Newer unzipper removes the `binary`→`buffers` transitive chain.",
       "notes": "Was pulled in by exceljs → unzipper@0.10.x → binary → buffers. No longer in the dependency tree."
+    },
+    {
+      "package": "@kisaesdevlab/vibe-auth",
+      "version": "*",
+      "detectedLicense": "UNLICENSED",
+      "severity": "LOW",
+      "pulledInBy": "packages/sso (firm single sign-on through Vibe Auth)",
+      "action": "Accept. First-party package by Kisaes LLC (same licensor as MyBooks), published to GitHub Packages. UNLICENSED marks it as not licensed to third parties; it adds no third-party terms. license-audit.sh skips @kisaesdevlab/* in the denied-licence check.",
+      "notes": "Owner decision 2026-12-05: exempt our own packages."
     }
   ],
 

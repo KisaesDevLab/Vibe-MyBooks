@@ -1,0 +1,22 @@
+name: walkthrough
+services:
+  db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: kisbooks, POSTGRES_PASSWORD: walk, POSTGRES_DB: kisbooks }
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "kisbooks"], interval: 3s, retries: 20 }
+  redis:
+    image: redis:7-alpine
+  api:
+    image: walk-api:latest
+    env_file: stack.env
+    depends_on: { db: { condition: service_healthy }, redis: { condition: service_started } }
+    ports: ["127.0.0.1:3913:3001"]
+  worker:
+    image: walk-api:latest
+    env_file: stack.env
+    command: ["npx", "tsx", "packages/worker/src/index.ts"]
+    depends_on: [api]
+  web:
+    image: walk-web:latest
+    depends_on: [api]
+    ports: ["127.0.0.1:5199:5173"]

@@ -15,34 +15,50 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   typecheck:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          # The engine (packages api + shared) is the kisaes-gl-engine
+          # submodule at engine/ (public, no token needed).
+          submodules: true
       - name: Set up Node
         uses: actions/setup-node@v5
         with:
           node-version: '24'
           cache: npm
+          # @kisaesdevlab/vibe-auth (packages/sso) is on GitHub Packages,
+          # which wants a token even for reads: NODE_AUTH_TOKEN below.
+          registry-url: https://npm.pkg.github.com
+          scope: '@kisaesdevlab'
       - name: Install dependencies
         # --ignore-scripts avoids running Puppeteer's Chromium download
         # and husky hook install during CI; neither is needed for
         # typecheck / test, and the workflow explicitly performs
         # anything it needs below.
         run: npm ci --ignore-scripts
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Build shared
         run: npm run build --workspace=@kis-books/shared
-      - name: Typecheck api
-        run: npx tsc --noEmit
-        working-directory: packages/api
       - name: Typecheck web
         run: npx tsc -b --noEmit
         working-directory: packages/web
       - name: Typecheck worker
+        # The worker's tsconfig includes engine/packages/api/src and
+        # engine/packages/shared/src, so this also typechecks the pinned
+        # engine sources the worker imports.
         run: npx tsc --noEmit
         working-directory: packages/worker
+      - name: Typecheck sso
+        # Single sign-on (Vibe Auth), the API image's entry point; it
+        # imports the pinned engine's sign-in extension hook.
+        run: npx tsc --noEmit
+        working-directory: packages/sso
       - name: Guard against new `any` types
         # CLAUDE.md #14 bans `any`; we carry a baseline for pre-existing
         # occurrences and this step fails the build if the count grows.
@@ -50,11 +66,12 @@ jobs:
         run: npm run any:check
 
   test:
+    # Web and single sign-on unit tests. The engine's api and shared suites
+    # (and the OpenAPI, migration-policy and tax-oracle checks) run in
+    # kisaes-gl-engine's own CI; this repository pins engine commits that
+    # already passed there. The sso adapter tests need a migrated database.
     runs-on: ubuntu-latest
     services:
-      # Mirror the dev/test DB setup. test-setup.ts points vitest at
-      # postgresql://kisbooks:kisbooks@localhost:5434/kisbooks_test —
-      # align the port/creds with that URL so the same code paths run.
       postgres:
         image: postgres:16-alpine
         env:
@@ -62,54 +79,47 @@ jobs:
           POSTGRES_PASSWORD: kisbooks
           POSTGRES_DB: kisbooks_test
         ports:
-          - 5434:5432
+          - 5432:5432
         options: >-
           --health-cmd "pg_isready -U kisbooks"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-      # test-setup.ts never defaults to the production Redis port (D13): CI
-      # supplies the TEST instance on 6390 that the estimate / snapshot / portal
-      # cache tests expect.
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6390:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://kisbooks:kisbooks@localhost:5432/kisbooks_test
+      JWT_SECRET: ci-only-jwt-secret-not-used-anywhere-else
+      ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000001"
+      PLAID_ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000002"
+      # Required by the engine's config check; the tests never connect.
+      REDIS_URL: redis://localhost:6379
     steps:
       - uses: actions/checkout@v5
+        with:
+          submodules: true
       - name: Set up Node
         uses: actions/setup-node@v5
         with:
           node-version: '24'
           cache: npm
+          # @kisaesdevlab/vibe-auth (packages/sso) is on GitHub Packages,
+          # which wants a token even for reads: NODE_AUTH_TOKEN below.
+          registry-url: https://npm.pkg.github.com
+          scope: '@kisaesdevlab'
       - name: Install dependencies
         run: npm ci --ignore-scripts
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Build shared
         run: npm run build --workspace=@kis-books/shared
-      - name: Run migrations against test DB
-        env:
-          DATABASE_URL: postgresql://kisbooks:kisbooks@localhost:5434/kisbooks_test
-        # migrate.ts resolves the migrations folder via import.meta.url
-        # so it works from any cwd. Repo root is fine.
-        run: npx tsx packages/api/src/migrate.ts
-      - name: Run api unit tests
-        env:
-          DATABASE_URL: postgresql://kisbooks:kisbooks@localhost:5434/kisbooks_test
-          REDIS_URL: redis://127.0.0.1:6390
-          JWT_SECRET: test-secret-key-for-testing-only
-        run: npm test
-        working-directory: packages/api
-      - name: Run shared unit tests
-        run: npm test
-        working-directory: packages/shared
       - name: Run web unit tests
         run: npm test
         working-directory: packages/web
+      - name: Migrate the test database
+        run: npm run migrate
+        working-directory: engine/packages/api
+      - name: Run sso tests
+        run: npm test
+        working-directory: packages/sso
 
   # E2E runs the full api+web+worker stack via docker compose and hits
   # it with Playwright. The job was previously a no-op — the step only
@@ -121,7 +131,9 @@ jobs:
   # `continue-on-error: true` remains until a few consecutive clean
   # runs prove stability; flipping it to false is a follow-up PR.
   e2e:
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest moved to 26.04, which this Playwright release
+    # has no Chromium build for. Move it when @playwright/test supports it.
+    runs-on: ubuntu-24.04
     needs: typecheck
     continue-on-error: true
     # Bounds the job well under GitHub's 6h max-execution kill. A hung
@@ -135,13 +147,23 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
+        with:
+          # The engine (packages api + shared) is the kisaes-gl-engine
+          # submodule at engine/ (public, no token needed).
+          submodules: true
       - name: Set up Node
         uses: actions/setup-node@v5
         with:
           node-version: '24'
           cache: npm
+          # @kisaesdevlab/vibe-auth (packages/sso) is on GitHub Packages,
+          # which wants a token even for reads: NODE_AUTH_TOKEN below.
+          registry-url: https://npm.pkg.github.com
+          scope: '@kisaesdevlab'
       - name: Install dependencies
         run: npm ci --ignore-scripts
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Synthesize CI-only .env
         # docker-compose.yml interpolates ${ENCRYPTION_KEY:?...} etc. and
         # also references `env_file: .env` on api + worker. Both the
@@ -169,7 +191,7 @@ jobs:
         run: echo "version=$(npx playwright --version | sed 's/Version //')" >> "$GITHUB_OUTPUT"
       - name: Cache Playwright browsers
         id: pw-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-playwright-${{ steps.pw.outputs.version }}
@@ -200,6 +222,8 @@ jobs:
         # (or a 10m timeout). api has a 60s start_period for migrations,
         # so the first build can legitimately take a few minutes.
         run: docker compose -f docker-compose.yml up -d --wait db redis api web worker
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Show api logs on failure
         if: failure()
         run: |

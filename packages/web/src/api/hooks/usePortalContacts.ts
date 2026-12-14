@@ -36,6 +36,8 @@ export interface PortalContactCompanyLink {
   billUploadAccess?: boolean;
   /** TAX_ESTIMATOR_V1 — sees the estimate / vouchers of taxpayers linked to this company. */
   taxEstimatesAccess?: boolean;
+  /** Live Profit & Loss with drill-down and ask-a-question. */
+  profitLossAccess?: boolean;
 }
 
 export interface PortalContactDetail {
@@ -60,6 +62,8 @@ export interface CreatePortalContactInput {
   email: string;
   /** Default true — email the person their invitation as soon as they exist. */
   sendInvite?: boolean;
+  /** The email is already a live contact: add these companies to it. */
+  mergeIntoExisting?: boolean;
   phone?: string | null;
   firstName?: string | null;
   lastName?: string | null;
@@ -73,6 +77,7 @@ export interface CreatePortalContactInput {
     bankingAccess?: boolean;
     billPayAccess?: boolean;
     taxEstimatesAccess?: boolean;
+    profitLossAccess?: boolean;
   }>;
 }
 
@@ -127,7 +132,7 @@ export function useCreatePortalContact() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: CreatePortalContactInput) =>
-      apiClient<{ id: string; invite: PortalInviteResult | null }>('/practice/portal/contacts', {
+      apiClient<{ id: string; outcome?: 'created' | 'restored' | 'merged'; invite: PortalInviteResult | null }>('/practice/portal/contacts', {
         method: 'POST',
         body: JSON.stringify(input),
       }),

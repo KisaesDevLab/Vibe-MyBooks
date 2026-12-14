@@ -4,6 +4,7 @@
 
 import { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { AR_KIND_LABELS, ArAgingNote, CustomerBalanceNote } from './features/reports/arReconcileNotes';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useDocumentTitleBranding } from './api/hooks/useBranding';
 import { AppShell } from './components/layout/AppShell';
@@ -23,6 +24,7 @@ import { ToastProvider } from './components/ui/Toaster';
 // modules.
 
 import { LoginPage } from './features/auth/LoginPage';
+import { FirmLoginPage } from './features/auth/FirmLoginPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
 import { CompanyProvider } from './providers/CompanyProvider';
 import { DiagnosticRouter } from './features/diagnostics/DiagnosticRouter';
@@ -244,6 +246,7 @@ const SuspenseAccountPage = lazyNamed(() => import('./features/settings/Suspense
 const UncategorizedPage = lazyNamed(() => import('./features/practice/uncategorized/UncategorizedPage'), 'UncategorizedPage');
 const PracticeSettingsPage = lazyNamed(() => import('./features/practice/settings/PracticeSettingsPage'), 'PracticeSettingsPage');
 const RulesPage = lazyNamed(() => import('./features/practice/rules/RulesPage'), 'RulesPage');
+const ClientRulesOverviewPage = lazyNamed(() => import('./features/practice/client-rules/ClientRulesOverviewPage'), 'ClientRulesOverviewPage');
 const BankingRulesRoute = lazyNamed(() => import('./features/practice/rules/BankingRulesRoute'), 'BankingRulesRoute');
 const BankingUncategorizedRoute = lazyNamed(() => import('./features/banking/uncategorized/BankingUncategorizedRoute'), 'BankingUncategorizedRoute');
 const ReceiptsInboxPage = lazyNamed(() => import('./features/practice/receipts/ReceiptsInboxPage'), 'ReceiptsInboxPage');
@@ -263,6 +266,7 @@ const PortalBillsPage = lazyNamed(() => import('./features/portal/PortalBillsPag
 const PortalCategorizePage = lazyNamed(() => import('./features/portal/PortalCategorizePage'), 'PortalCategorizePage');
 const PortalBillUploadPage = lazyNamed(() => import('./features/portal/PortalBillUploadPage'), 'PortalBillUploadPage');
 const PortalTaxEstimatesPage = lazyNamed(() => import('./features/portal/PortalTaxEstimatesPage'), 'PortalTaxEstimatesPage');
+const PortalProfitLossPage = lazyNamed(() => import('./features/portal/PortalProfitLossPage'), 'PortalProfitLossPage');
 const RemindersPage = lazyNamed(() => import('./features/practice/reminders/RemindersPage'), 'RemindersPage');
 const ReportBuilderPage = lazyNamed(() => import('./features/practice/report-builder/ReportBuilderPage'), 'ReportBuilderPage');
 // 3-tier rules plan, Phase 1 — firm admin pages.
@@ -372,6 +376,7 @@ export function App() {
         <Routes>
           {/* Public routes */}
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/login/firm" element={<FirmLoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
@@ -407,6 +412,7 @@ export function App() {
             <Route path="categorize" element={<PortalCategorizePage />} />
             <Route path="bill-upload" element={<PortalBillUploadPage />} />
             <Route path="tax-estimates" element={<PortalTaxEstimatesPage />} />
+            <Route path="profit-loss" element={<PortalProfitLossPage />} />
           </Route>
 
           {/* Setup wizard */}
@@ -527,10 +533,10 @@ export function App() {
             <Route path="/reports/profit-loss" element={<ProfitAndLossReport />} />
             <Route path="/reports/balance-sheet" element={<BalanceSheetReport />} />
             <Route path="/reports/cash-flow" element={<CashFlowReport />} />
-            <Route path="/reports/ar-aging-summary" element={<GenericReport title="AR Aging Summary" endpoint="ar-aging-summary" useDateRange={false} useAsOfDate useTagFilter columns={[{key:'customer_name',label:'Customer'},{key:'bucket',label:'Bucket'},{key:'balance',label:'Amount',align:'right',format:'money',drillDown:drillByContact('contact_id')}]} dataKey="details" />} />
-            <Route path="/reports/ar-aging-detail" element={<GenericReport title="AR Aging Detail" endpoint="ar-aging-detail" useDateRange={false} useAsOfDate useTagFilter columns={[{key:'txn_number',label:'Invoice',drillDown:drillToTxn('id')},{key:'customer_name',label:'Customer'},{key:'txn_date',label:'Date'},{key:'due_date',label:'Due'},{key:'balance',label:'Balance',align:'right',format:'money'}]} dataKey="details" />} />
-            <Route path="/reports/customer-balance-summary" element={<GenericReport title="Customer Balance Summary" endpoint="customer-balance-summary" useDateRange={false} useTagFilter columns={[{key:'display_name',label:'Customer'},{key:'balance',label:'Balance',align:'right',format:'money',drillDown:drillByContact('id')}]} />} />
-            <Route path="/reports/customer-balance-detail" element={<GenericReport title="Customer Balance Detail" endpoint="customer-balance-detail" useDateRange={false} useTagFilter columns={[{key:'display_name',label:'Customer'},{key:'balance',label:'Balance',align:'right',format:'money',drillDown:drillByContact('id')}]} />} />
+            <Route path="/reports/ar-aging-summary" element={<GenericReport title="AR Aging Summary" endpoint="ar-aging-summary" useDateRange={false} useAsOfDate useTagFilter columns={[{key:'customer_name',label:'Customer'},{key:'kind',label:'Type'},{key:'bucket',label:'Bucket'},{key:'balance',label:'Amount',align:'right',format:'money',drillDown:drillByContact('contact_id')}]} dataKey="details" note={<ArAgingNote />} valueLabels={{ kind: AR_KIND_LABELS }} />} />
+            <Route path="/reports/ar-aging-detail" element={<GenericReport title="AR Aging Detail" endpoint="ar-aging-detail" useDateRange={false} useAsOfDate useTagFilter columns={[{key:'txn_number',label:'Invoice',drillDown:drillToTxn('id')},{key:'kind',label:'Type'},{key:'customer_name',label:'Customer'},{key:'txn_date',label:'Date'},{key:'due_date',label:'Due'},{key:'balance',label:'Balance',align:'right',format:'money'}]} dataKey="details" note={<ArAgingNote />} valueLabels={{ kind: AR_KIND_LABELS }} />} />
+            <Route path="/reports/customer-balance-summary" element={<GenericReport title="Customer Balance Summary" endpoint="customer-balance-summary" useDateRange={false} useTagFilter columns={[{key:'display_name',label:'Customer'},{key:'balance',label:'Balance',align:'right',format:'money',drillDown:drillByContact('id')}]} note={<CustomerBalanceNote />} />} />
+            <Route path="/reports/customer-balance-detail" element={<GenericReport title="Customer Balance Detail" endpoint="customer-balance-detail" useDateRange={false} useTagFilter columns={[{key:'display_name',label:'Customer'},{key:'balance',label:'Balance',align:'right',format:'money',drillDown:drillByContact('id')}]} note={<CustomerBalanceNote />} />} />
             <Route path="/reports/invoice-list" element={<GenericReport title="Invoice List" endpoint="invoice-list" useTagFilter columns={[{key:'txn_number',label:'Number',drillDown:drillToTxn('id')},{key:'customer_name',label:'Customer'},{key:'txn_date',label:'Date'},{key:'invoice_status',label:'Status'},{key:'total',label:'Total',align:'right',format:'money'},{key:'balance_due',label:'Balance',align:'right',format:'money'}]} />} />
             <Route path="/reports/expense-by-vendor" element={<ExpensesByVendorReport />} />
             <Route path="/reports/expense-by-category" element={<ExpensesByCategoryReport />} />
@@ -550,12 +556,12 @@ export function App() {
             <Route path="/reports/unpaid-bills" element={<GenericReport title="Unpaid Bills" endpoint="unpaid-bills" useDateRange={false} columns={[{key:'vendor_name',label:'Vendor'},{key:'txn_number',label:'Bill #',drillDown:drillToTxn('id')},{key:'vendor_invoice_number',label:'Vendor Inv #'},{key:'txn_date',label:'Date'},{key:'due_date',label:'Due'},{key:'total',label:'Total',align:'right',format:'money'},{key:'balance_due',label:'Balance',align:'right',format:'money'}]} />} />
             <Route path="/reports/bill-payment-history" element={<GenericReport title="Bill Payment History" endpoint="bill-payment-history" columns={[{key:'txn_date',label:'Date'},{key:'txn_number',label:'Payment #',drillDown:drillToTxn('id')},{key:'vendor_name',label:'Vendor'},{key:'check_number',label:'Check #'},{key:'bill_count',label:'# Bills',align:'right'},{key:'total',label:'Amount',align:'right',format:'money'}]} />} />
             <Route path="/reports/ap-1099-prep" element={<GenericReport title="1099 Preparation" endpoint="ap-1099-prep" useDateRange={false} columns={[{key:'vendor_name',label:'Vendor'},{key:'address',label:'Address'},{key:'tax_id',label:'Tax ID'},{key:'total_paid',label:'Total Paid',align:'right',format:'money'}]} />} />
-            <Route path="/reports/transaction-list-by-vendor" element={<GenericReport title="Transactions by Vendor" endpoint="transaction-list-by-vendor" columns={[{key:'txn_date',label:'Date'},{key:'txn_type',label:'Type'},{key:'txn_number',label:'Number',drillDown:drillToTxn('id')},{key:'total',label:'Amount',align:'right',format:'money'}]} />} />
+            <Route path="/reports/transaction-list-by-vendor" element={<GenericReport title="Transactions by Vendor" endpoint="transaction-list-by-vendor" requires={{ param: 'vendor_id', kind: 'vendor', label: 'Vendor' }} columns={[{key:'txn_date',label:'Date'},{key:'txn_type',label:'Type'},{key:'txn_number',label:'Number',drillDown:drillToTxn('id')},{key:'total',label:'Amount',align:'right',format:'money'}]} />} />
             <Route path="/reports/bank-balances" element={<GenericReport title="Bank Account Balances" endpoint="bank-balances" useDateRange={false} useAsOfDate columns={[{key:'accountNumber',label:'#'},{key:'name',label:'Account'},{key:'balance',label:'Balance',align:'right',format:'money',drillDown:drillByAccountAsOf('accountId')}]} dataKey="accounts" totalsFrom={{balance:'totalBalance'}} />} />
             <Route path="/reports/bank-reconciliation-summary" element={<BankReconciliationSummaryReport />} />
             <Route path="/reports/reconciliation-detail" element={<ReconciliationDetailReport />} />
             <Route path="/reports/deposit-detail" element={<GenericReport title="Deposit Detail" endpoint="deposit-detail" columns={[{key:'txn_date',label:'Date'},{key:'txn_number',label:'Number',drillDown:drillToTxn('id')},{key:'total',label:'Amount',align:'right',format:'money'},{key:'memo',label:'Memo'}]} />} />
-            <Route path="/reports/check-register" element={<GenericReport title="Check Register" endpoint="check-register" useTagFilter columns={[{key:'txn_date',label:'Date'},{key:'txn_type',label:'Type'},{key:'txn_number',label:'Number',drillDown:drillToTxn('id')},{key:'debit',label:'Debit',align:'right',format:'money'},{key:'credit',label:'Credit',align:'right',format:'money'}]} />} />
+            <Route path="/reports/check-register" element={<GenericReport title="Check Register" endpoint="check-register" requires={{ param: 'account_id', kind: 'bank', label: 'Bank Account' }} useTagFilter columns={[{key:'txn_date',label:'Date'},{key:'txn_type',label:'Type'},{key:'txn_number',label:'Number',drillDown:drillToTxn('id')},{key:'debit',label:'Debit',align:'right',format:'money'},{key:'credit',label:'Credit',align:'right',format:'money'}]} />} />
             <Route path="/reports/sales-tax-liability" element={<GenericReport title="Sales Tax Liability" endpoint="sales-tax-liability" columns={[]} dataKey="__single" />} />
             <Route path="/reports/taxable-sales-summary" element={<GenericReport title="Taxable Sales Summary" endpoint="taxable-sales-summary" columns={[]} dataKey="__single" />} />
             <Route path="/reports/sales-tax-payments" element={<GenericReport title="Sales Tax Payments" endpoint="sales-tax-payments" columns={[{key:'txn_date',label:'Date'},{key:'total',label:'Amount',align:'right',format:'money'}]} />} />
@@ -625,6 +631,9 @@ export function App() {
             } />
             <Route path="/practice/rules" element={
               <PracticeLayout flag="CONDITIONAL_RULES_V1" minRole="bookkeeper"><RulesPage /></PracticeLayout>
+            } />
+            <Route path="/practice/client-rules" element={
+              <PracticeLayout flag="CONDITIONAL_RULES_V1" minRole="bookkeeper"><ClientRulesOverviewPage /></PracticeLayout>
             } />
             <Route path="/practice/receipts-inbox" element={
               <PracticeLayout flag="RECEIPT_PWA_V1" minRole="bookkeeper"><ReceiptsInboxPage /></PracticeLayout>

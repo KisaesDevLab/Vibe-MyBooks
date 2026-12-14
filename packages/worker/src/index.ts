@@ -23,43 +23,43 @@
 // copy to drift. The worker's tsconfig widens `include` to let this
 // resolve; runtime uses `tsx` so no emit step is needed.
 
-import { startBackupScheduler } from '../../api/src/services/backup-scheduler.service.js';
-import { startRecurringScheduler } from '../../api/src/services/recurring.service.js';
-import { runChunkedTagBackfill } from '../../api/src/services/tags/backfill-sweep.service.js';
-import { startCloudflaredAlerter, stopCloudflaredAlerter } from '../../api/src/services/cloudflared/alert.service.js';
-import { startBackupVerifier, stopBackupVerifier } from '../../api/src/services/backup-verify.service.js';
-import { startClassificationStateBackfill } from '../../api/src/services/classification-state-backfill.service.js';
-import { startPortalRecurringScheduler, stopPortalRecurringScheduler } from '../../api/src/services/portal-recurring-scheduler.service.js';
-import { startPortalReminderScheduler, stopPortalReminderScheduler } from '../../api/src/services/portal-reminder-scheduler.service.js';
-import { startRecurringDocRequestScheduler, stopRecurringDocRequestScheduler } from '../../api/src/services/recurring-doc-request-scheduler.service.js';
-import { startAiRetentionScheduler, stopAiRetentionScheduler } from '../../api/src/services/ai-retention.service.js';
-import { startReportPackSweepScheduler, stopReportPackSweepScheduler } from '../../api/src/services/report-pack-sweep.service.js';
-import { startBalanceValidationScheduler } from '../../api/src/services/balance-validation.service.js';
-import { startPlaidSyncScheduler, stopPlaidSyncScheduler } from '../../api/src/services/plaid-sync-scheduler.service.js';
-import { pool } from '../../api/src/db/index.js';
-import { startHeartbeat, closeWorkerHeartbeatClients } from '../../api/src/utils/worker-heartbeat.js';
-import { env } from '../../api/src/config/env.js';
+import { startBackupScheduler } from '../../../engine/packages/api/src/services/backup-scheduler.service.js';
+import { startRecurringScheduler } from '../../../engine/packages/api/src/services/recurring.service.js';
+import { runChunkedTagBackfill } from '../../../engine/packages/api/src/services/tags/backfill-sweep.service.js';
+import { startCloudflaredAlerter, stopCloudflaredAlerter } from '../../../engine/packages/api/src/services/cloudflared/alert.service.js';
+import { startBackupVerifier, stopBackupVerifier } from '../../../engine/packages/api/src/services/backup-verify.service.js';
+import { startClassificationStateBackfill } from '../../../engine/packages/api/src/services/classification-state-backfill.service.js';
+import { startPortalRecurringScheduler, stopPortalRecurringScheduler } from '../../../engine/packages/api/src/services/portal-recurring-scheduler.service.js';
+import { startPortalReminderScheduler, stopPortalReminderScheduler } from '../../../engine/packages/api/src/services/portal-reminder-scheduler.service.js';
+import { startRecurringDocRequestScheduler, stopRecurringDocRequestScheduler } from '../../../engine/packages/api/src/services/recurring-doc-request-scheduler.service.js';
+import { startAiRetentionScheduler, stopAiRetentionScheduler } from '../../../engine/packages/api/src/services/ai-retention.service.js';
+import { startReportPackSweepScheduler, stopReportPackSweepScheduler } from '../../../engine/packages/api/src/services/report-pack-sweep.service.js';
+import { startBalanceValidationScheduler } from '../../../engine/packages/api/src/services/balance-validation.service.js';
+import { startPlaidSyncScheduler, stopPlaidSyncScheduler } from '../../../engine/packages/api/src/services/plaid-sync-scheduler.service.js';
+import { pool } from '../../../engine/packages/api/src/db/index.js';
+import { startHeartbeat, closeWorkerHeartbeatClients } from '../../../engine/packages/api/src/utils/worker-heartbeat.js';
+import { env } from '../../../engine/packages/api/src/config/env.js';
 import { startDocRenderWorker } from './processors/doc-render.processor.js';
 import { startDocExtractWorker } from './processors/doc-extract.processor.js';
 import { startStatementParseWorker } from './processors/statement-parse.processor.js';
 import { startBillCaptureWorker } from './processors/bill-capture.processor.js';
 import { startReportPackWorker } from './processors/report-pack.processor.js';
 import { startTaxParamAiCheckWorker } from './processors/tax-param-ai-check.processor.js';
-import { checkPdftoppmAvailable } from '../../api/src/services/extraction/pdf-render.service.js';
-import { healthCheck as extractionHealthCheck } from '../../api/src/services/extraction/qwen-client.service.js';
-import type { Worker } from 'bullmq';
+import { checkPdftoppmAvailable } from '../../../engine/packages/api/src/services/extraction/pdf-render.service.js';
+import { healthCheck as extractionHealthCheck } from '../../../engine/packages/api/src/services/extraction/qwen-client.service.js';
+import type { WorkerHandle } from '../../../engine/packages/api/src/queue/job-queue.js';
 
 const startedAt = new Date().toISOString();
 console.log(`[Worker] Vibe MyBooks worker starting at ${startedAt}`);
 
-// Handles for the document-extraction BullMQ workers (when enabled), closed
-// on graceful shutdown so their Redis connections drain cleanly.
-let docRenderWorker: Worker | null = null;
-let docExtractWorker: Worker | null = null;
-let statementParseWorker: Worker | null = null;
-let billCaptureWorker: Worker | null = null;
-let reportPackWorker: Worker | null = null;
-let taxParamAiCheckWorker: Worker | null = null;
+// Handles for the queue workers (JobQueue; BullMQ on the server), closed
+// on graceful shutdown so in-flight jobs finish and connections drain cleanly.
+let docRenderWorker: WorkerHandle | null = null;
+let docExtractWorker: WorkerHandle | null = null;
+let statementParseWorker: WorkerHandle | null = null;
+let billCaptureWorker: WorkerHandle | null = null;
+let reportPackWorker: WorkerHandle | null = null;
+let taxParamAiCheckWorker: WorkerHandle | null = null;
 
 try {
   startBackupScheduler();
@@ -79,23 +79,23 @@ try {
   // Report-pack render worker — always on (bulk PDF export is a core
   // reports feature). One Chromium per job, merged with pdf-lib, uploaded
   // as a transient artifact swept by report-pack-sweep-scheduler.
-  reportPackWorker = startReportPackWorker();
+  reportPackWorker = await startReportPackWorker();
   console.log('[Worker] Report-pack worker registered: report-pack');
 
   // Tax Estimator AI parameter check runs (super admin, OPEN-QUESTIONS Q48). Always on; idle
   // unless a super admin starts a check. The API runs a run in-process if no worker claims it.
-  taxParamAiCheckWorker = startTaxParamAiCheckWorker();
+  taxParamAiCheckWorker = await startTaxParamAiCheckWorker();
   console.log('[Worker] Tax-param AI check worker registered: tax-param-ai-check');
 
   // Statement-parse BullMQ worker — always on (statement import is a core
   // feature). Running the detect→OCR→extract→reconcile pipeline here means it
   // survives an API restart and is concurrency-capped. The API falls back to
   // in-process only if it can't reach the queue.
-  statementParseWorker = startStatementParseWorker();
+  statementParseWorker = await startStatementParseWorker();
   console.log('[Worker] Statement-parse worker registered: statement-parse');
   // Bill Capture BullMQ worker — always on; runs the bill-OCR pipeline for
   // uploaded vendor bills. Same in-process API fallback as statement-parse.
-  billCaptureWorker = startBillCaptureWorker();
+  billCaptureWorker = await startBillCaptureWorker();
   console.log('[Worker] Bill-capture worker registered: bill-capture');
   // The statement pipeline rasterizes scanned PDFs here via pdftoppm — probe at
   // boot so a missing poppler is visible immediately, not on the first upload.
@@ -107,8 +107,8 @@ try {
   // when the feature is enabled so a deployment that doesn't use local
   // document extraction opens no extra Redis connections.
   if (env.DOCUMENT_EXTRACTION_V1) {
-    docRenderWorker = startDocRenderWorker();
-    docExtractWorker = startDocExtractWorker();
+    docRenderWorker = await startDocRenderWorker();
+    docExtractWorker = await startDocExtractWorker();
     console.log('[Worker] Document-extraction workers registered: doc-render, doc-extract');
     // Boot-time health probes so a missing poppler / unloaded model is
     // visible immediately rather than on the first upload. Best-effort.
