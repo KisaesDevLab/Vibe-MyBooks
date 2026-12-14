@@ -11,7 +11,7 @@ Complete in order. Each phase ends with: passing tests, `tsc --noEmit` clean in 
 **Acceptance:** repo map written; open questions answered.
 
 ## Phase 1 — Data + shared lists
-- Engine U-338 (`companies.simple_mode`) and U-339 (policy middleware) merged in kisaes-gl-engine (shared with ClientLedger ADD-13); bump the engine pin.
+- Engine U-343 (`companies.simple_mode`) and U-344 (policy middleware) merged in kisaes-gl-engine (shared with ClientLedger ADD-13); bump the engine pin.
 - `simpleMode` on company schema/types/DTO.
 - `packages/shared/src/simple-mode/` with the four lists and `isSimpleModeRestricted()`; unit tests for the helper (owner, business staff, readonly, firm staff, super admin, API key × on/off).
 
@@ -27,7 +27,7 @@ Complete in order. Each phase ends with: passing tests, `tsc --noEmit` clean in 
 **Acceptance:** API tests for permission, cash switch, impact counts, audit; UI test for the dialog.
 
 ## Phase 3 — API enforcement
-- Configure the engine's U-339 policy for MyBooks Online (`exempt = firm_staff, super_admin, api_key`, `edits = block`) → `403 SIMPLE_MODE_RESTRICTED` with a plain message.
+- Configure the engine's U-344 policy for MyBooks Online (`exempt = firm_staff, super_admin, api_key`, `edits = block`) → `403 SIMPLE_MODE_RESTRICTED` with a plain message.
 - Mount on create/update/delete/void for every D9 type; mount on report endpoints outside `SIMPLE_MODE_REPORTS`. On the shared `/transactions` routes, decide by `txnType` (block `journal_entry`, `cash_sale`, `credit_memo`, `customer_refund`; allow `expense`, `deposit`, `transfer`), see MODULE.md D9.
 - Reads stay open.
 - Bank feed: skip match suggestions for restricted callers; accept/apply endpoints reject hidden types; rules creating hidden types are skipped with a reason.
