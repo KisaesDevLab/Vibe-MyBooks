@@ -28,11 +28,11 @@ Complete in order. Each phase ends with: passing tests, `tsc --noEmit` clean in 
 
 ## Phase 3 — API enforcement
 - Configure the engine's U-339 policy for MyBooks Online (`exempt = firm_staff, super_admin, api_key`, `edits = block`) → `403 SIMPLE_MODE_RESTRICTED` with a plain message.
-- Mount on create/update/delete/void for every D9 type; mount on report endpoints outside `SIMPLE_MODE_REPORTS`.
+- Mount on create/update/delete/void for every D9 type; mount on report endpoints outside `SIMPLE_MODE_REPORTS`. On the shared `/transactions` routes, decide by `txnType` (block `journal_entry`, `cash_sale`, `credit_memo`, `customer_refund`; allow `expense`, `deposit`, `transfer`), see MODULE.md D9.
 - Reads stay open.
 - Bank feed: skip match suggestions for restricted callers; accept/apply endpoints reject hidden types; rules creating hidden types are skipped with a reason.
 
-**Acceptance:** a table-driven test hits every blocked endpoint as business user (403), firm staff (2xx), API key (2xx), and with Simple Mode off (2xx).
+**Acceptance:** a table-driven test hits every blocked endpoint as business user (403), firm staff (2xx), API key (2xx), and with Simple Mode off (2xx); and `POST /transactions` as a business user saves an expense, deposit and transfer but refuses a journal entry.
 
 ## Phase 4 — Navigation + route guard
 - `useSimpleMode()` hook.
