@@ -99,7 +99,7 @@
       "version": "0.1.1",
       "detectedLicense": "Custom (no LICENSE file)",
       "severity": "RESOLVED",
-      "action": "Resolved via top-level override `unzipper@^0.12.3` in root package.json. Newer unzipper removes the `binary`→`buffers` transitive chain.",
+      "action": "Resolved via top-level override `unzipper@^0.12.5` in root package.json. Newer unzipper removes the `binary`→`buffers` transitive chain.",
       "notes": "Was pulled in by exceljs → unzipper@0.10.x → binary → buffers. No longer in the dependency tree."
     },
     {
