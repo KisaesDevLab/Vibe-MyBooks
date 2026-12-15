@@ -18,6 +18,9 @@ export function SetupWizard() {
     fiscalYearStartMonth: 1,
     accountingMethod: 'accrual',
   });
+  // Simple Mode question (features/simple-mode D14): yes turns Simple Mode on
+  // and the server sets cash basis in the same update.
+  const [simpleMode, setSimpleMode] = useState(false);
 
   const navigate = useNavigate();
   const updateCompany = useUpdateCompany();
@@ -31,7 +34,8 @@ export function SetupWizard() {
     if (step === 0) {
       updateCompany.mutate({
         fiscalYearStartMonth: Number(form.fiscalYearStartMonth),
-        accountingMethod: form.accountingMethod as 'cash' | 'accrual',
+        accountingMethod: simpleMode ? 'cash' : form.accountingMethod as 'cash' | 'accrual',
+        ...(simpleMode ? { simpleMode: true } : {}),
       }, { onSuccess: () => setStep(1) });
     } else if (step === 1) {
       setStep(2);
@@ -90,13 +94,31 @@ export function SetupWizard() {
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Accounting Method</label>
-                <select value={form.accountingMethod} onChange={set('accountingMethod')} className="block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm">
+                <select value={simpleMode ? 'cash' : form.accountingMethod} onChange={set('accountingMethod')} disabled={simpleMode}
+                  className="block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-50">
                   {accountingMethods.map((m) => <option key={m} value={m}>{m.charAt(0).toUpperCase() + m.slice(1)}</option>)}
                 </select>
                 <p className="text-xs text-gray-500 mt-1">
-                  Most small businesses use cash basis. Consult your accountant if unsure.
+                  {simpleMode ? 'Simple Mode uses cash basis.' : 'Most small businesses use cash basis. Consult your accountant if unsure.'}
                 </p>
               </div>
+              <fieldset>
+                <legend className="block text-sm font-medium text-gray-700 mb-1">
+                  Do you only track money coming in and going out? (no invoices, bills or inventory)
+                </legend>
+                <div className="flex gap-4">
+                  <label className="inline-flex items-center gap-2 text-sm">
+                    <input type="radio" name="simpleMode" checked={simpleMode} onChange={() => setSimpleMode(true)} /> Yes
+                  </label>
+                  <label className="inline-flex items-center gap-2 text-sm">
+                    <input type="radio" name="simpleMode" checked={!simpleMode} onChange={() => setSimpleMode(false)} /> No
+                  </label>
+                </div>
+                <p className="text-xs text-gray-500 mt-1">
+                  Yes turns on Simple Mode: you see expenses, deposits, transfers, checks and banking, and invoices, bills
+                  and items are hidden. Your accountant still sees everything, and you can turn it off in Preferences.
+                </p>
+              </fieldset>
             </div>
           )}
 

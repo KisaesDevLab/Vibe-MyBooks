@@ -2,6 +2,7 @@
 // Licensed under the PolyForm Small Business License 1.0.0.
 // Free for small businesses; see LICENSE for terms.
 
+import { useSimpleMode } from '../../hooks/useSimpleMode';
 import { Link, useLocation } from 'react-router-dom';
 import { Paperclip } from 'lucide-react';
 import { transactionTitle, type RelatedTransaction, type TransactionRelation } from '@kis-books/shared';
@@ -16,7 +17,9 @@ const relationLabels: Record<TransactionRelation, string> = {
   credited_bill: 'Applied to bill',
 };
 
-function detailPath(r: RelatedTransaction): string {
+function detailPath(r: RelatedTransaction, simpleRestricted = false): string {
+  // Simple Mode: the bill and invoice pages are hidden; the read-only view stays.
+  if (simpleRestricted) return `/transactions/${r.id}`;
   if (r.txnType === 'bill') return `/bills/${r.id}`;
   if (r.txnType === 'invoice') return `/invoices/${r.id}`;
   return `/transactions/${r.id}`;
@@ -31,6 +34,7 @@ function money(value: string | null): string {
 // when there is nothing linked (most transaction types).
 export function RelatedTransactionsCard({ transactionId }: { transactionId: string }) {
   const location = useLocation();
+  const { restricted: simpleRestricted } = useSimpleMode();
   const { data, isLoading, isError, refetch } = useRelatedTransactions(transactionId);
 
   if (isLoading) return null;
@@ -65,7 +69,7 @@ export function RelatedTransactionsCard({ transactionId }: { transactionId: stri
                 <td className="py-2 text-gray-600">{relationLabels[r.relation] ?? r.relation}</td>
                 <td className="py-2">
                   <Link
-                    to={detailPath(r)}
+                    to={detailPath(r, simpleRestricted)}
                     state={{ returnTo: `${location.pathname}${location.search}`, returnLabel: 'previous transaction' }}
                     className="text-gray-900 underline hover:text-gray-600"
                   >

@@ -282,6 +282,7 @@ if (-not (Test-Path $envFile)) {
     $encryptionKey       = New-SecretHex 32  # 64 hex chars / 32 bytes
     $plaidEncryptionKey  = New-SecretHex 32  # 64 hex chars / 32 bytes
     $postgresPassword    = New-SecretHex 16  # 32 hex chars
+    $redisPassword       = New-SecretHex 24  # 48 hex chars, safe inside REDIS_URL
     $generatedAt         = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm:ss UTC')
 
     $envContent = @"
@@ -292,6 +293,9 @@ if (-not (Test-Path $envFile)) {
 POSTGRES_USER=kisbooks
 POSTGRES_PASSWORD=$postgresPassword
 POSTGRES_DB=kisbooks
+
+# Redis AUTH (hex, so it is safe inside REDIS_URL)
+REDIS_PASSWORD=$redisPassword
 
 # Auth / crypto
 JWT_SECRET=$jwtSecret

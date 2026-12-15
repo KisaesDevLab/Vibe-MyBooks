@@ -2,6 +2,8 @@
 // Licensed under the PolyForm Small Business License 1.0.0.
 // Free for small businesses; see LICENSE for terms.
 
+import { useSimpleMode } from '../../hooks/useSimpleMode';
+import { SIMPLE_MODE_ENTRY_TYPES } from '../../simple-mode';
 import { useState } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useTransaction, useVoidTransaction, useDuplicateTransaction } from '../../api/hooks/useTransactions';
@@ -41,6 +43,7 @@ function fieldValue(f: TransactionHeaderField) {
 }
 
 export function TransactionDetail() {
+  const { restricted: simpleRestricted } = useSimpleMode();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const location = useLocation();
@@ -116,7 +119,10 @@ export function TransactionDetail() {
     journal_entry: `/transactions/${txn.id}/edit/journal-entry`,
     cash_sale: `/transactions/${txn.id}/edit/cash-sale`,
   };
-  const canEdit = txn.status !== 'void';
+  // Simple Mode (D9): a restricted user may open any record but changes only
+  // the kept types (expense, deposit, transfer, check); the rest are read-only.
+  const simpleReadOnly = simpleRestricted && !SIMPLE_MODE_ENTRY_TYPES.includes(txn.txnType);
+  const canEdit = txn.status !== 'void' && !simpleReadOnly;
 
   return (
     <div>
@@ -171,10 +177,12 @@ export function TransactionDetail() {
             </Button>
           )}
           <TransactionReportButton transactionId={txn.id} />
-          <Button variant="secondary" size="sm" onClick={handleDuplicate} loading={duplicateTxn.isPending}>
-            <Copy className="h-4 w-4 mr-1" /> Duplicate
-          </Button>
-          {txn.status === 'posted' && (
+          {!simpleReadOnly && (
+            <Button variant="secondary" size="sm" onClick={handleDuplicate} loading={duplicateTxn.isPending}>
+              <Copy className="h-4 w-4 mr-1" /> Duplicate
+            </Button>
+          )}
+          {txn.status === 'posted' && !simpleRestricted && (
             <Button variant="secondary" size="sm" onClick={() => setShowRecurring(true)}>
               <Repeat className="h-4 w-4 mr-1" /> Make recurring
             </Button>
@@ -195,7 +203,7 @@ export function TransactionDetail() {
               }
             />
           )}
-          {txn.status !== 'void' && (
+          {txn.status !== 'void' && !simpleReadOnly && (
             <Button variant="danger" size="sm" onClick={() => setShowVoidDialog(true)}>
               <Ban className="h-4 w-4 mr-1" /> Void
             </Button>

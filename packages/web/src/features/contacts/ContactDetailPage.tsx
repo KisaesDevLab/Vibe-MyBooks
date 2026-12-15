@@ -2,6 +2,7 @@
 // Licensed under the PolyForm Small Business License 1.0.0.
 // Free for small businesses; see LICENSE for terms.
 
+import { useSimpleMode } from '../../hooks/useSimpleMode';
 import { useState, type FormEvent } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -253,6 +254,7 @@ interface VendorApSummary {
 }
 
 function VendorApSection({ contactId }: { contactId: string }) {
+  const { restricted: simpleRestricted } = useSimpleMode();
   const navigate = useNavigate();
   const [billPageSize, setBillPageSize] = useState('50');
   const [billOffset, setBillOffset] = useState(0);
@@ -285,7 +287,7 @@ function VendorApSection({ contactId }: { contactId: string }) {
     <div className="mt-6 space-y-4">
       <div className="flex items-center justify-between">
         <h2 className="text-lg font-semibold text-gray-800">Accounts Payable</h2>
-        <div className="flex gap-2">
+        {!simpleRestricted && <div className="flex gap-2">
           <Button size="sm" onClick={() => navigate('/bills/new')}>
             <Receipt className="h-4 w-4 mr-1" /> Create Bill
           </Button>
@@ -295,7 +297,7 @@ function VendorApSection({ contactId }: { contactId: string }) {
           <Button size="sm" variant="secondary" onClick={() => navigate('/pay-bills')}>
             <Banknote className="h-4 w-4 mr-1" /> Pay Bills
           </Button>
-        </div>
+        </div>}
       </div>
 
       {/* AP Summary */}

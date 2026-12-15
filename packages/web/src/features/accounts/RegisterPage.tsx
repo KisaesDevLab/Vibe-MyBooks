@@ -3,6 +3,8 @@
 // Free for small businesses; see LICENSE for terms.
 
 
+import { useSimpleMode } from '../../hooks/useSimpleMode';
+import { simpleModeEntryTypes } from '../../simple-mode';
 import { todayLocalISO } from '../../utils/date';
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -44,6 +46,7 @@ const datePresets = [
 ];
 
 export function RegisterPage() {
+  const { restricted: simpleRestricted } = useSimpleMode();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   // Tax Estimator non-recurring flags (empty unless TAX_ESTIMATOR_V1 + firm access + linked company).
@@ -280,7 +283,7 @@ export function RegisterPage() {
       </div>
 
       {/* Register Entry Form */}
-      <RegisterEntryRow accountId={id!} accountType={account.accountType} allowedEntryTypes={allowedEntryTypes} isBankOrCC={isBankOrCC} />
+      <RegisterEntryRow accountId={id!} accountType={account.accountType} allowedEntryTypes={simpleRestricted ? simpleModeEntryTypes(allowedEntryTypes) : allowedEntryTypes} isBankOrCC={isBankOrCC} />
 
       {/* Register Table */}
       <div className={`bg-white rounded-lg border border-gray-200 shadow-sm ${STICKY_TABLE_CARD}`}>
