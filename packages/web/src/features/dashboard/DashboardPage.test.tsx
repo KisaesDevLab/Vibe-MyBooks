@@ -41,6 +41,8 @@ vi.mock('../../api/hooks/usePermissions', () => ({
 
 // The Tax Estimator cards (Q52) fetch on their own; tested in TaxEstimateCards.test.tsx.
 vi.mock('./TaxEstimateCards', () => ({ TaxEstimateCards: () => null }));
+// Simple Mode reads GET /company; keep it off the apiClientMock queue (not restricted here).
+vi.mock('../../hooks/useSimpleMode', () => ({ useSimpleMode: () => ({ restricted: false, simpleMode: false, ready: true }) }));
 
 import { DashboardPage } from './DashboardPage';
 
