@@ -3,13 +3,13 @@
 // Free for small businesses; see LICENSE for terms.
 
 /**
- * The MyBooks API entry point: registers single sign-on (Vibe Auth) with the
- * engine (server mode only), then starts the engine exactly as
+ * The MyBooks API entry point: registers single sign-on (Vibe Auth) and the
+ * Simple Mode policy with the engine (server mode only), then starts the engine exactly as
  * `engine/packages/api/src/bootstrap.ts` does on its own.
  *
  * Nothing here may import the engine's config/env (it exits the process on a
  * missing variable before bootstrap can show its recovery page), so only the
- * env-free hook is imported before bootstrap, and the extension loads the
+ * env-free hooks are imported before bootstrap, and the extension loads the
  * rest in its start().
  *
  * The routes are mounted even before the Appliance configures an issuer:
@@ -20,10 +20,16 @@
  */
 
 import { registerAuthExtension } from '../../../engine/packages/api/src/services/auth-extension.js';
+import { registerSimpleModePolicy } from '../../../engine/packages/api/src/services/simple-mode/policy.js';
+import { MYBOOKS_SIMPLE_MODE_POLICY } from '../../../engine/packages/shared/src/simple-mode/index.js';
 
 if (process.env['CL_MODE'] !== 'desktop') {
   const { createSsoExtension } = await import('./extension.js');
   registerAuthExtension(createSsoExtension(process.env));
+  // Simple Mode (features/simple-mode, D5/D9/D10/D12): firm staff, super
+  // admins and plain API keys are exempt; every hidden kind is blocked and
+  // existing records are read-only for business users; seven reports stay.
+  registerSimpleModePolicy(MYBOOKS_SIMPLE_MODE_POLICY);
 }
 
 await import('../../../engine/packages/api/src/bootstrap.js');

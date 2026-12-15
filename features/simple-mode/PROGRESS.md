@@ -10,7 +10,7 @@
 | Phase | Status | Commit(s) | Notes |
 |---|---|---|---|
 | 0 Discovery | ✅ 2026-12-14 | see git log | repo map below; OQ1–OQ4 answered in MODULE.md; 11 conflicts settled with the owner |
-| 1 Data + shared lists | ⬜ | | blocked on engine U-343/U-344 |
+| 1 Data + shared lists (+ engine enforcement) | 🟡 engine built 2026-12-14, not pushed | engine `feat/simple-mode-v1`: e4475837, d7d89bc7 (U-343), 4848f723 (U-344) | see "Phase 1 — engine" below |
 | 2 Toggle, impact, audit | ⬜ | | |
 | 3 API enforcement | ⬜ | | |
 | 4 Navigation + route guard | ⬜ | | |
@@ -116,6 +116,22 @@ Phase 0 found eleven places where the plan didn't match the code. The owner answ
 
 ### Gate scripts
 - `scripts/check-migration-policy.sh` moved to `engine/scripts/check-migration-policy.sh` (commit 596295fb). `scripts/check-license-headers.sh` and `scripts/check-any-baseline.sh` are still in the MyBooks root (and in `engine/scripts/`).
+
+## Phase 1 — engine (kisaes-gl-engine branch `feat/simple-mode-v1`, from engine main `fa437d0c`)
+
+Built in `engine/` inside this worktree; **not pushed**, and the MyBooks `engine` pin is **not** moved (a pin to an unpushed commit breaks every checkout). The pin bump waits for the engine PR to merge.
+
+- **U-343 `simple-mode-v1`** (commit e4475837): migration 0309 `companies.simple_mode` (+ rollback); `simpleMode` on the company, `PUT /company`, `GET/PUT /company/settings`; turning it on sets cash basis in the same update, off leaves the method; audited with the company row; transfer files leave it out (`OMITTABLE_COLUMNS`) and a transfer file carrying it on is `ARCHIVE_CORRUPT`; backups keep it. Tests: `company.simple-mode.routes.test.ts`, `transfer.test.ts`.
+- **U-344 `simple-mode-policy-v1`**: the engine carries the mechanism, the host registers the policy (`registerSimpleModePolicy`); nothing registered refuses nothing (ClientLedger unchanged until it registers its own).
+  - `engine/packages/shared/src/simple-mode/` — kinds, `SimpleModePolicy`, `MYBOOKS_SIMPLE_MODE_POLICY` (all kinds blocked, edits block, exempt firm_staff / super_admin / api_key, 7 reports).
+  - `engine/packages/api/src/services/simple-mode/routes.ts` — every write door classified by kind; `simple-mode.routes.test.ts` fails on any unclassified write in the spec or desktop routes (fail closed).
+  - `guard.ts` — runs in `authenticate` after the report-area check: blocked writes and reports → 403 `SIMPLE_MODE_RESTRICTED`; `/transactions` by body or stored `txnType`; Bank Deposit = `sourceTransactionId` or Payments Clearing line; feed lines posted to Payments Clearing, feed match and classification apply blocked.
+  - `mcp.ts` + `mcp/server.ts` — every MCP company write tool classified; MCP judged as its user (C4).
+  - `GET /company` adds `company.simpleModeRestricted` for the caller (the web's single source for D5).
+  - Tests: `simple-mode.guard.test.ts` (8), `simple-mode.routes.test.ts` (6).
+- **Full api suite** (4 shards in parallel on separate test databases, 2026-12-14): 8,996 passed. Failures: `restore-local.test.ts` (symlink) and `local.provider.traversal.test.ts` (backslash key) fail the same on clean engine main on Windows (not this change); `tags/aggressive-e2e.test.ts` timed out under the parallel load and passes alone; `record-stamps.test.ts` needed `simple_mode` pinned (fixed, d7d89bc7). Typecheck, license headers, any baseline, migration policy and openapi check are clean.
+- **MyBooks:** `packages/sso/src/server.ts` registers `MYBOOKS_SIMPLE_MODE_POLICY` at API start (server mode). The root `Dockerfile` CMD runs the engine's `bootstrap.js` directly, so it gets neither SSO nor the policy; `docker/api/Dockerfile` and dev compose use `server.ts`.
+- **Not done in the engine (later phases or a follow-up):** the D3 impact endpoint (`GET /companies/:id/simple-mode/impact`); hiding `matchCandidateCount` on the feed list (the web hides matching from `simpleModeRestricted` instead); filtering the MCP tool list (the company is chosen per call, so blocked tools are refused at call time, not hidden).
 
 ## Decisions made during build
 | Date | Decision | Source |
