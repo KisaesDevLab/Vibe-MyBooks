@@ -21,7 +21,8 @@
 
 import { registerAuthExtension } from '../../../engine/packages/api/src/services/auth-extension.js';
 import { registerSimpleModePolicy } from '../../../engine/packages/api/src/services/simple-mode/policy.js';
-import { MYBOOKS_SIMPLE_MODE_POLICY } from '../../../engine/packages/shared/src/simple-mode/index.js';
+// The package, not its src/: the published image keeps only shared/dist.
+import { MYBOOKS_SIMPLE_MODE_POLICY } from '@kis-books/shared';
 
 if (process.env['CL_MODE'] !== 'desktop') {
   const { createSsoExtension } = await import('./extension.js');
