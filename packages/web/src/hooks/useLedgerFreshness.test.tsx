@@ -7,10 +7,12 @@
 //     but not identity/config (['me'], ['feature-flags'])
 //   - after this tab's own mutation, the queries that mutation already
 //     refetched are not fetched a second time; other ledger queries are
+//   - overlapping own writes: a refresh caused by the first cannot hide the
+//     second
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, waitFor, act } from '@testing-library/react';
-import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { MutationCache, QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 const { ledger } = vi.hoisted(() => ({ ledger: { stamp: 1 } }));
 
@@ -21,16 +23,18 @@ vi.mock('../providers/CompanyProvider', () => ({
   useOptionalCompanyContext: () => ({ activeCompanyId: 'c1' }),
 }));
 
-import { useLedgerFreshness } from './useLedgerFreshness';
+import { noteOwnMutationResponse, useLedgerFreshness } from './useLedgerFreshness';
 
 const fetchers = {
   transactions: vi.fn(async () => 'txns'),
-  reports: vi.fn(async () => 'report'),
+  // Reports reflect the ledger: they return the stamp current at read time.
+  reports: vi.fn(async () => ledger.stamp),
   me: vi.fn(async () => 'me'),
   flags: vi.fn(async () => 'flags'),
 };
 
 let postTxn: (() => Promise<void>) | null = null;
+let postSlow: ((gate: Promise<void>) => Promise<void>) | null = null;
 
 function Harness() {
   useLedgerFreshness();
@@ -46,11 +50,22 @@ function Harness() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['transactions'] }),
   });
   postTxn = () => m.mutateAsync();
+  // A write whose commit waits on `gate`, so two can overlap.
+  const slow = useMutation({
+    mutationFn: async (gate: Promise<void>) => {
+      await gate;
+      ledger.stamp += 1;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['transactions'] }),
+  });
+  postSlow = (gate) => slow.mutateAsync(gate);
   return null;
 }
 
 function setup() {
   const queryClient = new QueryClient({
+    // As in App.tsx.
+    mutationCache: new MutationCache({ onSuccess: noteOwnMutationResponse }),
     defaultOptions: { queries: { retry: false, staleTime: 0 }, mutations: { retry: false } },
   });
   render(
@@ -100,5 +115,42 @@ describe('useLedgerFreshness', () => {
     // transactions: initial + the mutation's own invalidation, no third fetch.
     await new Promise((r) => setTimeout(r, 50));
     expect(calls()).toEqual({ transactions: 2, reports: 2, me: 1, flags: 1 });
+  });
+
+  it('overlapping own writes still leave every ledger query current', async () => {
+    const qc = setup();
+    await waitFor(() => expect(qc.getQueryData(['ledger-version', 'c1'])).toEqual({ stamp: 1 }));
+    await waitFor(() => expect(qc.getQueryData(['reports', 'pnl'])).toBe(1));
+
+    let open1!: () => void;
+    let open2!: () => void;
+    const gate1 = new Promise<void>((r) => (open1 = r));
+    const gate2 = new Promise<void>((r) => (open2 = r));
+    let p1!: Promise<void>;
+    let p2!: Promise<void>;
+    act(() => {
+      p1 = postSlow!(gate1);
+    });
+    await new Promise((r) => setTimeout(r, 5));
+    act(() => {
+      p2 = postSlow!(gate2);
+    });
+    await new Promise((r) => setTimeout(r, 5));
+
+    // First write commits; the stamp moves and reports refresh to it.
+    await act(async () => {
+      open1();
+      await p1;
+    });
+    await waitFor(() => expect(qc.getQueryData(['reports', 'pnl'])).toBe(2));
+    await new Promise((r) => setTimeout(r, 5));
+
+    // Second write (submitted before that refresh) commits afterwards.
+    await act(async () => {
+      open2();
+      await p2;
+    });
+    await waitFor(() => expect(qc.getQueryData(['ledger-version', 'c1'])).toEqual({ stamp: 3 }));
+    await waitFor(() => expect(qc.getQueryData(['reports', 'pnl'])).toBe(3));
   });
 });

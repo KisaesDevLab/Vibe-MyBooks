@@ -5,7 +5,8 @@
 import { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AR_KIND_LABELS, ArAgingNote, CustomerBalanceNote } from './features/reports/arReconcileNotes';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { noteOwnMutationResponse } from './hooks/useLedgerFreshness';
 import { useDocumentTitleBranding } from './api/hooks/useBranding';
 import { AppShell } from './components/layout/AppShell';
 import { ProtectedRoute } from './components/layout/ProtectedRoute';
@@ -322,6 +323,9 @@ const BankConnectOAuthReturnPage = lazyNamed(() => import('./features/public/Ban
 const SplitRowV2GalleryPage = lazyNamed(() => import('./features/__dev__/SplitRowV2Gallery'), 'SplitRowV2GalleryPage');
 
 const queryClient = new QueryClient({
+  // Tells useLedgerFreshness when this tab's own writes land, so a stamp
+  // change it caused does not refetch what the mutation already refetched.
+  mutationCache: new MutationCache({ onSuccess: noteOwnMutationResponse }),
   defaultOptions: {
     queries: {
       // Refetch when the user comes back to the tab.
