@@ -145,6 +145,41 @@ Account numbers help organize your COA. A common numbering scheme:
 `,
   },
   {
+    id: 'simple-mode',
+    title: 'Simple Mode',
+    category: 'Getting Started',
+    summary: 'A short, cash-basis MyBooks for businesses that only track money coming in and going out.',
+    body: `
+## Simple Mode
+
+Simple Mode is for businesses that don't send invoices, enter bills or track inventory. Business users see only what they need to record money coming in and going out. Your accountant still sees all of MyBooks.
+
+### What business users see
+- **Dashboard** (without the receivables, payables and budget cards)
+- **Registers** and the **Transactions** list
+- **Expense**, **Deposit**, **Transfer**, **Write Check** and **Print Checks**
+- **Banking**: Bank Feed, Import Statement, Statement Processing, Uncategorized, Rules, Reconcile and Reconcile History
+- **Reports**: Profit and Loss, Expenses by Category, Revenues by Category, Check Register, General Ledger, Balance Sheet, Trial Balance, Transaction Report and the reconciliation reports
+- **Chart of Accounts**, **Contacts**, **Tags**, **Settings** and the **Knowledge Base**
+
+### What is hidden from business users
+Invoices, Receive Payment, Bank Deposit, Cash Sale, Daily Sales, Items, Bills, Bill Capture, Pay Bills, Vendor Credits, Journal Entries, Journal Templates, Recurring, Duplicates, Batch Entry, Bulk Import, Payroll, the Attachments page, Budgets and the other reports. In the Bank Feed, business users categorize, transfer or exclude lines but don't match them to existing transactions.
+
+Records you already have are not deleted or changed. Business users can still open them from a register or the Transactions list, but can't edit, void or copy them. Opening a hidden screen directly shows a short note instead.
+
+### Who sees everything
+Your accountant (staff of the firm that serves your company) and super admins always see full MyBooks, including matching in the Bank Feed. API keys are not limited. An AI assistant connection has the same limits as the person who set it up.
+
+### Turning it on or off
+Anyone who can change company settings can turn it on or off in **Settings > Preferences**, under **Simple Mode**. Before it turns on, MyBooks shows how many open invoices, unpaid bills and items will be hidden from business users.
+
+- Turning it on switches the company to **cash basis**. Your accountant can change the method back later.
+- Turning it off brings every screen back. The accounting method stays as it is, and no data changes.
+
+New companies are asked about Simple Mode in the setup wizard ("Do you only track money coming in and going out?").
+`,
+  },
+  {
     id: 'multi-company',
     title: 'Managing Multiple Companies',
     category: 'Getting Started',
