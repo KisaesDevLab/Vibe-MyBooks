@@ -52,10 +52,28 @@ services:
       # the first `docker compose up`.
       - /var/lib/vibe/mybooks/postgres-data:/var/lib/postgresql/data
     ports:
-      # Keep host-port publish for direct psql access — useful for
-      # backup tooling and operator debugging. Localhost-only via the
-      # default Docker bind, which is fine on a single-tenant appliance.
-      - "${DB_HOST_PORT:-5434}:5432"
+      # Host-port publish for direct psql access (backup tooling, operator
+      # debugging), bound to localhost: Docker's default bind is every
+      # interface, which put the database on the network. Set
+      # DB_BIND_ADDR=0.0.0.0 only behind a firewall.
+      - "${DB_BIND_ADDR:-127.0.0.1}:${DB_HOST_PORT:-5434}:5432"
+    # Postgres tuning for the container's memory limit (DB_MEM_LIMIT, 1g).
+    # Stock settings use 128MB of shared buffers and assume a 4GB cache.
+    # Raise these with DB_MEM_LIMIT on a larger host.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-256MB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-640MB}
+      - -c
+      - work_mem=${PG_WORK_MEM:-8MB}
+      - -c
+      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-64MB}
+      - -c
+      - random_page_cost=1.1
+    # Docker's default /dev/shm is 64MB; parallel queries can run out.
+    shm_size: ${PG_SHM_SIZE:-256m}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kisbooks}"]
       interval: 5s
@@ -68,12 +86,25 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    # A memory ceiling below the container limit, so Redis refuses writes
+    # instead of being killed. noeviction: the job queue must never lose
+    # keys. REDIS_PASSWORD (optional, URL-safe, e.g. `openssl rand -hex 32`)
+    # turns on AUTH; the api and worker REDIS_URLs below carry it.
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    command:
+      - /bin/sh
+      - -c
+      - |
+        set -- redis-server --maxmemory "${REDIS_MAXMEMORY:-192mb}" --maxmemory-policy noeviction
+        if [ -n "$$REDIS_PASSWORD" ]; then set -- "$$@" --requirepass "$$REDIS_PASSWORD"; fi
+        exec "$$@"
     volumes:
       - /var/lib/vibe/mybooks/redis-data:/data
     ports:
-      - "${REDIS_HOST_PORT:-6379}:6379"
+      - "${REDIS_BIND_ADDR:-127.0.0.1}:${REDIS_HOST_PORT:-6379}:6379"
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "if [ -n \"$$REDIS_PASSWORD\" ]; then export REDISCLI_AUTH=\"$$REDIS_PASSWORD\"; fi; redis-cli ping | grep -q PONG"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -99,7 +130,14 @@ services:
       # never became healthy.
       PORT: "3001"
       DATABASE_URL: postgresql://${POSTGRES_USER:-kisbooks}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env for production}@db:5432/${POSTGRES_DB:-kisbooks}
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://${REDIS_PASSWORD:+:${REDIS_PASSWORD}@}redis:6379
+      # Node's heap stops at about half the container limit, so a runaway
+      # request fails on its own instead of the kernel killing the
+      # container (Chromium for PDFs needs the rest).
+      NODE_OPTIONS: --max-old-space-size=${API_NODE_HEAP_MB:-512}
+      # The worker container runs backups, recurring and the other shared
+      # schedulers; the API leaves them to it.
+      SCHEDULERS_IN_WORKER: "1"
       TAILSCALE_SOCKET_PATH: /var/run/tailscale/tailscaled.sock
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY must be set in .env (64 hex chars — `openssl rand -hex 32`). The installer mints one automatically.}
       PLAID_ENCRYPTION_KEY: ${PLAID_ENCRYPTION_KEY:?PLAID_ENCRYPTION_KEY must be set in .env (64 hex chars — `openssl rand -hex 32`). Wraps all encrypted-at-rest data, not only Plaid.}
@@ -157,7 +195,8 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-kisbooks}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env for production}@db:5432/${POSTGRES_DB:-kisbooks}
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://${REDIS_PASSWORD:+:${REDIS_PASSWORD}@}redis:6379
+      NODE_OPTIONS: --max-old-space-size=${WORKER_NODE_HEAP_MB:-320}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY must be set in .env (64 hex chars — `openssl rand -hex 32`).}
       PLAID_ENCRYPTION_KEY: ${PLAID_ENCRYPTION_KEY:?PLAID_ENCRYPTION_KEY must be set in .env (64 hex chars — `openssl rand -hex 32`).}
     volumes:

@@ -342,6 +342,7 @@ if [ ! -f ".env" ]; then
   ENCRYPTION_KEY=$(openssl rand -hex 32)
   PLAID_ENCRYPTION_KEY=$(openssl rand -hex 32)
   POSTGRES_PASSWORD=$(openssl rand -base64 32 | tr -d '/+=\n' | head -c 32)
+  REDIS_PASSWORD=$(openssl rand -hex 24)
 
   cat > .env <<ENVEOF
 # Vibe MyBooks — auto-generated on $(date -u '+%Y-%m-%d %H:%M:%S UTC')
@@ -351,6 +352,9 @@ if [ ! -f ".env" ]; then
 POSTGRES_USER=kisbooks
 POSTGRES_PASSWORD=$POSTGRES_PASSWORD
 POSTGRES_DB=kisbooks
+
+# Redis AUTH (hex, so it is safe inside REDIS_URL)
+REDIS_PASSWORD=$REDIS_PASSWORD
 
 # Auth / crypto
 JWT_SECRET=$JWT_SECRET

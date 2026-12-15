@@ -112,6 +112,12 @@ services:
     networks: [vibe_net]
     environment:
       <<: *app-env
+      # Node's heap stops at about half the container limit, so a runaway
+      # request fails on its own instead of the kernel killing the container.
+      NODE_OPTIONS: --max-old-space-size=${VIBE_MYBOOKS_API_NODE_HEAP_MB:-512}
+      # The worker service runs backups, recurring and the other shared
+      # schedulers; the API leaves them to it.
+      SCHEDULERS_IN_WORKER: "1"
     volumes:
       # /data root carries installation-identity state (.sentinel, .host-id,
       # .env.recovery, config/.initialized); without a volume it lives on the
@@ -175,6 +181,7 @@ services:
     networks: [vibe_net]
     environment:
       <<: *app-env
+      NODE_OPTIONS: --max-old-space-size=${VIBE_MYBOOKS_WORKER_NODE_HEAP_MB:-320}
     volumes:
       # /data root carries installation-identity state (.sentinel, .host-id,
       # .env.recovery, config/.initialized); without a volume it lives on the
