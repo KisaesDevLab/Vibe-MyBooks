@@ -1,7 +1,7 @@
 # PROGRESS.md — MyBooks Simple Mode
 
 ## Status
-- Current phase: **Phase 0 done 2026-12-14 (discovery). Owner review needed on the findings in "Decisions to confirm" before Phase 1.**
+- Current phase: **Phase 0 done 2026-12-14 (discovery). Owner answered the Phase 0 findings (see "Decisions settled"); ready for Phase 1.**
 - Branch: `feat/simple-mode`. Origin's branch was cut from `fa224578` (2026-10-13), 849 commits behind main; Phase 0 merged `origin/main` @ `13daf7dd` into it first so the map matches today's code.
 - Engine pin at this point: `engine` submodule @ `37a70542`. **All engine line numbers below are valid at this pin only.** Engine `origin/main` is ~182 commits ahead (highest upgrade number used there: **U-342**; latest migration 0308). Phase 1 bumps the pin first, then re-checks the lines it touches.
 - Gates for Phase 0: docs only, no code changed. Tests, `tsc --noEmit` and the license/any/migration scripts were **not run** (nothing to check).
@@ -9,7 +9,7 @@
 ## Phase log
 | Phase | Status | Commit(s) | Notes |
 |---|---|---|---|
-| 0 Discovery | ✅ 2026-12-14 | see git log | repo map below; OQ1–OQ4 answered in MODULE.md; 11 decision conflicts for the owner |
+| 0 Discovery | ✅ 2026-12-14 | see git log | repo map below; OQ1–OQ4 answered in MODULE.md; 11 conflicts settled with the owner |
 | 1 Data + shared lists | ⬜ | | blocked on engine U-343/U-344 |
 | 2 Toggle, impact, audit | ⬜ | | |
 | 3 API enforcement | ⬜ | | |
@@ -20,23 +20,24 @@
 
 ---
 
-## Decisions to confirm (owner)
+## Decisions settled after Phase 0 (owner, 2026-12-14)
 
-Phase 0 found places where the locked decisions don't match the code. The D-table in MODULE.md is **not** edited; each item has the assumption Phase 1+ will use unless the owner says otherwise.
+Phase 0 found eleven places where the plan didn't match the code. The owner answered C1–C5, C8 and C9; C6, C7, C10 and C11 are technical and use the Phase 0 assumption. MODULE.md is updated to match.
 
-| # | Decision | Finding | Assumption until answered |
-|---|---|---|---|
-| C1 | Layout (whole plan) | There is no `packages/api` or `packages/shared` any more. API and shared types live in the `engine` submodule (`kisaes-gl-engine`). So `packages/shared/src/simple-mode/` would be an **engine** file, and every list change needs an engine PR + pin bump. | The lists live in `engine/packages/shared/src/simple-mode/` (both apps need `SIMPLE_MODE_BLOCKED_TXN_TYPES`; the server guard needs the report list). Web-only lists (hidden routes, New menu) could live in `packages/web/src/simple-mode/` instead — owner to choose. |
-| C2 | D5 firm staff | No server-side `isFirmMember`. The web's check is "member of **any** firm" (`Sidebar.tsx:498`, from `GET /firms`). The tenant-aware helper `isFirmStaffForTenant` (`reconciliation-signoff.service.ts:308`) means active `firm_admin`/`firm_staff` of the firm assigned to **this** tenant and leaves out `firm_readonly`. | Server: "firm staff" = active firm user (any firm role) of the firm assigned to this tenant. Web: keep the existing `isFirmOnlyEligible`. |
-| C3 | D2 / OQ4 who toggles | `PUT /company/settings` today allows owner, accountant and bookkeeper (`company_settings:update`). Firm staff can also hold tenant role `owner` (self-created company) and firm "add client" makes the creator `accountant`. | Toggle allowed when `role === 'owner'` **or** firm staff (C2) **or** super admin. Accountant/bookkeeper who are not firm staff get 403. |
-| C4 | D9 MCP | D9 exempts API-key/MCP callers. MCP tools call services directly (`mcp/tools.ts:296` etc.), so a route guard never sees them — exempt by default. But ClientLedger ADD-13 says MCP principals inherit their user's result, and an OAuth MCP token (`kis_at_`) belongs to a person, who may be a business user. | Keep D9 for MyBooks: MCP and API keys exempt. Flag the ADD-13 mismatch for the engine U-344 design. |
-| C5 | D9 more doors | Blocked types are also created by: `POST /transactions/:id/duplicate` (any type), `POST /transactions/bulk-update`, `PATCH /transactions/:id/dimensions` (main), recurring `post-now`/`run-due`, memorized templates `/:id/enter`, `estimates/:id/convert`, finance charges, `sales-receipts`, `sales-tax/payments`, inventory adjustments, `POST /banking/feed/:id/deposit` (Payments Clearing deposit), and **API v2** (`api-v2.routes.ts`), which accepts session tokens as well as API keys. | Guard all of them: the U-344 list grows to cover the D7 screens' types plus sales receipt, finance charge, sales tax payment, inventory adjustment; v2 is guarded the same as v1 for session callers. |
-| C6 | D9 Bank Deposit vs Deposit | Same `txnType 'deposit'`, same routes. A Bank Deposit has lines with `sourceTransactionId` or lines on the `payments_clearing` system account (`deposit.service.ts:12-31`). | Refuse a `deposit` from a restricted user if any line has `sourceTransactionId` or posts to Payments Clearing. |
-| C7 | D9 edits | Routes keyed by id (`void`, `reinstate`, `DELETE`, `duplicate`, `PUT /:id`) must check the **stored** type, not the body. Precedent: `transactions.routes.ts:271` and `apDocumentPermission`. | Guard reads the stored type on id routes (as D9 "edits = block" requires). |
-| C8 | D10 reports | "Account Detail (bank/card register report)" doesn't exist: `AccountDetailReport.tsx` is the generic "by Account" component (Revenues by Category, Assets/Liabilities/Equity by Account). A register report = **Check Register** `/reports/check-register`, **General Ledger** with `account_ids`, or `/reports/account-report?account_id=`. "Transaction Range" is a per-transaction PDF, not grouped by category (see OQ1). | D10 list = Profit & Loss (incl. Monthly Breakdown), Expenses by Category, Revenues by Category, General Ledger, Check Register. Transaction Range left out. |
-| C9 | D12 bank feed | The web feed has no Expense/Deposit/Transfer picker — rows are categorized by account; the engine picks expense vs deposit (`bank-feed.service.ts:728`), transfers have their own route. Rules only stage an account, they never create a type ("rule that creates a hidden type" doesn't happen). Match suggestions are computed and stored at feed processing (`runCategorizationPipeline` → `potentialMatchService.findMatches`), so they can't be skipped per caller — only filtered on read. | Filter on read: hide `matchCandidateCount`, the Match button/modal, deposit groupings and invoice/bill classification suggestions for restricted users; refuse `POST /feed/:id/deposit` and match-apply for them. Drop the "rules skipped" part of D12. |
-| C10 | D1 export | A new `companies` column goes into archives and transfer files automatically (`tenant-portability/plan.ts`), unless added to `OMITTABLE_COLUMNS` (`:913`). | Add `simple_mode` to `OMITTABLE_COLUMNS` as `{ option: 'transfer', replacement: 'false' }` in U-343. |
-| C11 | Numbering | MyBooks plan uses U-343/U-344 (free on engine main). The local ClientLedger copy of ADD-13 (`C:\Projects\ClientLedger\addenda\ADD-13-simple-mode.md`, 6b2c9df0) still says U-338/U-339, which on engine main are custom fields and group items. Not edited here. | Use U-343/U-344; ClientLedger ADD-13 to be updated in that repo. |
+| # | Topic | Answer |
+|---|---|---|
+| C1 | Where the lists live (no `packages/shared` any more) | **Split:** blocked types, reports and helper in `engine/packages/shared/src/simple-mode/`; hidden routes and New menu in `packages/web/src/simple-mode/`. |
+| C2 | Who is firm staff (D5) | **Admin/staff of this company's firm** (`isFirmStaffForTenant`); `firm_readonly` and other firms' members count as business users. |
+| C3 | Who can toggle (D2) | **Anyone who can edit company settings** today (owner, accountant, bookkeeper, super admin). |
+| C4 | MCP (D9) | **Follows its user**, as in ClientLedger ADD-13; API keys stay exempt. Needs a service-level or MCP-tool check, since MCP skips routes. |
+| C5 | Other doors that create hidden types | **Block all**, including API v2 for session callers. |
+| C6 | Bank Deposit vs Deposit | A `deposit` with a `sourceTransactionId` line or a Payments Clearing line is a Bank Deposit (blocked). |
+| C7 | Edits | Id routes check the stored type. |
+| C8 | Reports (D10) | **P&L (incl. monthly), Expenses by Category, Revenues by Category, Check Register, General Ledger, Balance Sheet, Trial Balance, Transaction Range.** |
+| C9 | Bank feed (D12) | **Hide matching** (filtered on read); refuse feed deposit and match-apply; drop "rules skipped". |
+| C10 | Export (D1) | Add `simple_mode` to `OMITTABLE_COLUMNS` (`transfer`, `false`) in U-343. |
+| C11 | Numbering | U-343 / U-344. ClientLedger ADD-13 still says U-338 / U-339 (taken on engine main) — fix in that repo. |
+| — | Existing hidden-type records | **Read-only** for business users (`edits = block`, unchanged). |
 
 ---
 
@@ -120,3 +121,4 @@ Phase 0 found places where the locked decisions don't match the code. The D-tabl
 | Date | Decision | Source |
 |---|---|---|
 | 2026-12-14 | Merged `origin/main` into `feat/simple-mode` before discovery (branch was 849 commits behind) | Phase 0 |
+| 2026-12-14 | C1–C11 settled (table above); MODULE.md D2, D5, D9, D10, D12 and the lists section updated | Owner Q&A |
