@@ -1,4 +1,15 @@
-FROM node:24-alpine
+# Stages:
+#   base     OS packages, runtime user, entrypoint. No app code.
+#   source   base + dependencies + TypeScript source. This is what
+#            docker-compose.dev.yml targets (it mounts source over it and
+#            runs tsc/tsx watch).
+#   compile  source, with every .ts turned into minified .js in place
+#            (docker/api/compile-runtime.mjs).
+#   runtime  base + the compiled /app. The published image. It holds no
+#            TypeScript source, tests, fixtures or source maps; the source
+#            only ever existed in the discarded stages above, so it is not
+#            in any layer of this one either.
+FROM node:24-alpine AS base
 
 # OCI image labels. metadata-action injects matching labels at build time
 # in CI (which override these), but keeping them in the Dockerfile means
@@ -43,6 +54,29 @@ RUN apk add --no-cache \
     su-exec
 ENV PUPPETEER_SKIP_DOWNLOAD=true \
     PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
+
+# Create the non-root runtime user. The same UID/GID 1001 as the
+# production image (root Dockerfile) so a host bind-mount of ./data works
+# for both.
+RUN addgroup -g 1001 -S app && adduser -S -u 1001 -G app app \
+  && mkdir -p /data/uploads /data/backups /data/config /data/generated \
+  && chown -R app:app /app /data
+
+# Install the shared entrypoint that normalizes the bind-mounted /data
+# volume to UID 1001 before dropping privileges. Same script the prod
+# Dockerfile uses, so dev + prod behave identically on first boot.
+COPY scripts/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh \
+  && chmod 0755 /usr/local/bin/docker-entrypoint.sh
+
+EXPOSE 3001
+
+# Entry runs as root to chown /data, then su-exec's down to `app`.
+# Do NOT add `USER app` — the entrypoint handles privilege drop.
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
+
+# ── source: dependencies + TypeScript (dev target) ────────────────
+FROM base AS source
 
 # Copy root workspace files. The engine (packages api + shared) is the
 # kisaes-gl-engine git submodule at engine/; build from a checkout made
@@ -97,21 +131,22 @@ RUN mkdir -p packages \
 COPY scripts/ ./scripts/
 
 # Build shared package
-RUN npm run build --workspace=@kis-books/shared
+RUN npm run build --workspace=@kis-books/shared \
+  && chown -R app:app /app
 
-# Create the non-root runtime user and transfer ownership. The same
-# UID/GID 1001 as the production image (root Dockerfile) so a host
-# bind-mount of ./data works for both.
-RUN addgroup -g 1001 -S app && adduser -S -u 1001 -G app app \
-  && mkdir -p /data/uploads /data/backups /data/config /data/generated \
-  && chown -R app:app /app /data
+# The dev target runs the TypeScript under tsx.
+CMD ["npx", "tsx", "packages/sso/src/server.ts"]
 
-# Install the shared entrypoint that normalizes the bind-mounted /data
-# volume to UID 1001 before dropping privileges. Same script the prod
-# Dockerfile uses, so dev + prod behave identically on first boot.
-COPY scripts/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh \
-  && chmod 0755 /usr/local/bin/docker-entrypoint.sh
+# ── compile: .ts -> minified .js in place ─────────────────────────
+FROM source AS compile
+# Run from /app so the script's `esbuild` import resolves against
+# /app/node_modules (esbuild comes in with tsx).
+COPY docker/api/compile-runtime.mjs ./compile-runtime.mjs
+RUN node compile-runtime.mjs /app && rm compile-runtime.mjs
+
+# ── runtime: the published image ──────────────────────────────────
+FROM base AS runtime
+COPY --from=compile --chown=app:app /app /app
 
 # What this image was built from, readable without the registry: the release
 # version and the engine (engine/ submodule) commit. Set by the publish
@@ -123,11 +158,11 @@ ENV VIBE_MYBOOKS_BUILD_VERSION=$VERSION
 ENV VIBE_MYBOOKS_ENGINE_COMMIT=$ENGINE_COMMIT
 LABEL com.kisaes.vibe-mybooks.engine-revision=$ENGINE_COMMIT
 
-EXPOSE 3001
-
-# Entry runs as root to chown /data, then su-exec's down to `app`.
-# Do NOT add `USER app` — the entrypoint handles privilege drop.
-ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 # packages/sso registers single sign-on (Vibe Auth) when the Appliance
-# configured it, then starts the engine (bootstrap.ts) unchanged.
+# configured it, then starts the engine (bootstrap) unchanged. Still under
+# tsx, so module loading (JSON and CommonJS imports) behaves as from
+# source; server.ts is a stub that forwards to the compiled
+# server.compiled.js. The same stubs keep `npx tsx packages/api/src/migrate.ts`,
+# `npx tsx packages/worker/src/index.ts` and `npx tsx scripts/<name>.ts`
+# working for the appliance, the compose files and the runbooks.
 CMD ["npx", "tsx", "packages/sso/src/server.ts"]
