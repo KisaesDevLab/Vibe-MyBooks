@@ -126,7 +126,13 @@ export function useShareSession(sessionId: string | null, opts: { poll?: boolean
     queryKey: ['share', 'session', sessionId],
     queryFn: () => apiClient<ShareSessionView>(`/share/sessions/${sessionId}`),
     enabled: !!sessionId,
-    refetchInterval: (query) => (opts.poll ? shareSessionPollInterval(query.state.data) : false),
+    refetchInterval: (query) => {
+      if (!opts.poll) return false;
+      // Never loaded and the last attempt failed (session gone, no access):
+      // stop rather than retry every 2 s. The WebSocket nudge still refetches.
+      if (query.state.data === undefined && query.state.status === 'error') return false;
+      return shareSessionPollInterval(query.state.data);
+    },
   });
 }
 
