@@ -10,13 +10,13 @@
 | Phase | Status | Commit(s) | Notes |
 |---|---|---|---|
 | 0 Discovery | ✅ 2026-12-14 | see git log | repo map below; OQ1–OQ4 answered in MODULE.md; 11 conflicts settled with the owner |
-| 1 Data + shared lists (+ engine enforcement) | 🟡 engine PR #198 open 2026-12-14 | engine `feat/simple-mode-v1`: e4475837, d7d89bc7 (U-343), 4848f723, 99edb6d8 (U-344) | see "Phase 1 — engine" below |
-| 2 Toggle, impact, audit | ⬜ | | |
-| 3 API enforcement | ⬜ | | |
-| 4 Navigation + route guard | ⬜ | | |
-| 5 Reports, dashboard, bank feed UI | ⬜ | | |
-| 6 Setup wizard + KB | ⬜ | | |
-| 7 QA | ⬜ | | |
+| 1 Data + shared lists (+ engine enforcement) | ✅ 2026-12-14 | engine PR #198 (`9927e8b7`, U-343/U-344); MyBooks 5b13624d (pin + policy) | see "Phase 1 — engine" below |
+| 2 Toggle, impact, audit | ✅ 2026-12-14 | engine PR #199 (`d57600c4`, U-346 impact); 51f782d0, b72f1581 | switch on Preferences with the D3 dialog; toggle audited with the company row |
+| 3 API enforcement | ✅ 2026-12-14 | engine PR #198 | done in the engine (U-344); MyBooks registers its policy in `packages/sso/src/server.ts` |
+| 4 Navigation + route guard | ✅ 2026-12-14 | 51f782d0 | one guard in AppShell (`SimpleModeOutlet`) instead of per-route wrappers |
+| 5 Reports, dashboard, bank feed UI | ✅ 2026-12-14 | 72ba66ab | |
+| 6 Setup wizard + KB | ✅ 2026-12-14 | 41a549d3 | question in `SetupWizard` only (every new company passes through it); no cash-basis COA template exists (OQ2) |
+| 7 QA | 🟡 API done 2026-12-14; browser walk-through pending | | see "Phase 7 — QA" below |
 
 ---
 
@@ -135,8 +135,27 @@ Built in `engine/` inside this worktree; pushed as engine PR https://github.com/
 - **MyBooks report list** (`MYBOOKS_SIMPLE_MODE_POLICY.reports`): the seven D10 reports plus `bank-reconciliation-summary` and `reconciliation-detail` (the kept reconcile screens link to them). Transaction Range runs on `/transactions/report-plan`, not `/reports`, so it is not limited. The dashboard tax estimate uses `/dashboard` and `/tax-estimator`, not `/reports`.
 - **Not done in the engine (later phases or a follow-up):** the D3 impact endpoint (`GET /companies/:id/simple-mode/impact`); hiding `matchCandidateCount` on the feed list (the web hides matching from `simpleModeRestricted` instead); filtering the MCP tool list (the company is chosen per call, so blocked tools are refused at call time, not hidden).
 
+## Phases 2–6 — web (MyBooks `packages/web/src`)
+
+- `simple-mode/index.ts`: `SIMPLE_MODE_HIDDEN_ROUTES` (D7), `SIMPLE_MODE_NEW_MENU` (D13), `SIMPLE_MODE_ENTRY_TYPES`, `SIMPLE_MODE_REPORT_PATHS` (from the engine policy's report slugs + Transaction Range), `isSimpleModeHiddenPath`. `hooks/useSimpleMode.ts` reads `company.simpleModeRestricted` (D5: the API's answer).
+- `SimpleModeOutlet` in `AppShell` shows `SimpleModeOffPage` (D15, settings link for the owner) on any hidden path, reports outside D10 included.
+- Sidebar drops hidden items and empty groups; New menus (sidebar, Transactions list), register entry types, contact A/P buttons, dashboard quick actions and onboarding invoice step follow the lists.
+- `TransactionDetail`: hidden types read-only (no Edit, Duplicate, Void); Make recurring hidden for restricted users; related-record links go to the read-only view.
+- Reports page lists only kept reports; dashboard drops A/R, A/P, budget cards and invoice/deposit action items (D11); Bank Feed hides Match and its panel (D12).
+- Preferences: `SimpleModeSetting` card, saved on its own; on asks first with the U-346 counts; off saves at once.
+- `SetupWizard`: the D14 question; yes sends `simpleMode: true` with cash.
+- Knowledge Base article `simple-mode` (static `articles.ts`; installs with DB articles need it added in the editor).
+- Tests: 6 new web test files (path rules and D15 page, sidebar/New menu, read-only detail, settings dialog, wizard, reports page). Full web suite 1,308 passed. Not separately tested: the dashboard and bank-feed hiding (covered by the QA walk-through).
+
+## Phase 7 — QA
+
+**API, against the built image** (2026-12-14): `docker/api/Dockerfile` built at engine `d57600c4` (needs the `NODE_AUTH_TOKEN` BuildKit secret); `scripts/boot-check.sh` passed (API answers /health, worker stays up). The image was then run against a test database and driven over HTTP: 19/19 passed — impact counts; owner turns it on → cash; owner restricted, firm staff not (so `server.ts` registers the policy); owner journal entry, invoice, Payments Clearing deposit and A/R aging refused 403 `SIMPLE_MODE_RESTRICTED`; expense and P&L allowed; firm staff journal entry and A/R aging allowed; owner opens an existing journal entry but can't void it; turning off keeps cash and restores posting; audit log has both toggles.
+
+**Browser walk-through: not done.** The QA-CHECKLIST items that need eyes on screens (sidebar and pages as a business user, friendly page on deep links, read-only detail, bank feed without Match, dashboard cards, wizard "Yes") are covered by unit tests but not yet checked in a running app.
+
 ## Decisions made during build
 | Date | Decision | Source |
 |---|---|---|
 | 2026-12-14 | Merged `origin/main` into `feat/simple-mode` before discovery (branch was 849 commits behind) | Phase 0 |
+| 2026-12-14 | Owner: checks stay allowed in Simple Mode; engine PRs merged by Claude when green; impact endpoint built (U-346) | Owner Q&A |
 | 2026-12-14 | C1–C11 settled (table above); MODULE.md D2, D5, D9, D10, D12 and the lists section updated | Owner Q&A |
