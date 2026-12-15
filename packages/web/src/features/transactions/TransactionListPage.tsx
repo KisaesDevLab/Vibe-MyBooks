@@ -2,6 +2,8 @@
 // Licensed under the PolyForm Small Business License 1.0.0.
 // Free for small businesses; see LICENSE for terms.
 
+import { useSimpleMode } from '../../hooks/useSimpleMode';
+import { isSimpleModeHiddenPath } from '../../simple-mode';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useCompanyContext } from '../../providers/CompanyProvider';
@@ -66,6 +68,7 @@ const fmtDC = (v: string | null | undefined) => {
 };
 
 export function TransactionListPage() {
+  const { restricted: simpleRestricted } = useSimpleMode();
   const navigate = useNavigate();
   const location = useLocation();
   // Filters are URL-synced so (a) they survive refresh, (b) the URL is
@@ -382,13 +385,15 @@ export function TransactionListPage() {
         ['revenue', 'other_revenue', 'cogs', 'expense', 'other_expense'].includes(a.accountType),
       );
 
-  const newTxnOptions = [
+  const allNewTxnOptions = [
     { label: 'Journal Entry', path: '/transactions/new/journal-entry' },
     { label: 'Expense', path: '/transactions/new/expense' },
     { label: 'Transfer', path: '/transactions/new/transfer' },
     { label: 'Deposit', path: '/transactions/new/deposit' },
     { label: 'Cash Sale', path: '/transactions/new/cash-sale' },
   ];
+  // Simple Mode (D13): a restricted user gets only the kept forms.
+  const newTxnOptions = simpleRestricted ? allNewTxnOptions.filter((o) => !isSimpleModeHiddenPath(o.path)) : allNewTxnOptions;
 
   const hasFilters = typeFilter || statusFilter || accountFilter || contactFilter || basisFilter || startDate || endDate || tagFilter || search;
 

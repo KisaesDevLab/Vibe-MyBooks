@@ -2,6 +2,8 @@
 // Licensed under the PolyForm Small Business License 1.0.0.
 // Free for small businesses; see LICENSE for terms.
 
+import { useSimpleMode } from '../../hooks/useSimpleMode';
+import { SIMPLE_MODE_NEW_MENU, isSimpleModeHiddenPath } from '../../simple-mode';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
@@ -358,6 +360,11 @@ const newTxnOptions = [
 
 function NewTransactionButton({ collapsed }: { collapsed?: boolean }) {
   const navigate = useNavigate();
+  const { restricted: simpleRestricted } = useSimpleMode();
+  // Simple Mode (D13): a restricted user's New menu holds only the kept forms.
+  const options = simpleRestricted
+    ? SIMPLE_MODE_NEW_MENU.map((path) => newTxnOptions.find((o) => o.path === path)).filter((o): o is typeof newTxnOptions[number] => !!o)
+    : newTxnOptions;
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -407,7 +414,7 @@ function NewTransactionButton({ collapsed }: { collapsed?: boolean }) {
           className="w-48 bg-white rounded-lg border border-gray-200 shadow-lg py-1"
           style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, zIndex: 9999 }}
         >
-          {newTxnOptions.map((opt) => (
+          {options.map((opt) => (
             <button
               key={opt.path}
               onClick={() => { navigate(opt.path); setOpen(false); }}
@@ -485,6 +492,7 @@ const DEFAULT_APP_NAME = 'Vibe MyBooks';
 // rail ignores the per-group collapse state. The mobile drawer always
 // receives collapsed={false} (see AppShell).
 export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => void; collapsed?: boolean }) {
+  const { restricted: simpleRestricted } = useSimpleMode();
   const logout = useLogout();
   const { data: meData } = useMe();
   const isSuperAdmin = meData?.user?.isSuperAdmin === true;
@@ -560,6 +568,10 @@ export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => 
         )}
 
         {navGroups.map((group, gi) => {
+          // Simple Mode (D7): a restricted user doesn't see hidden screens,
+          // and a group left with nothing (Sales, Payables, Payroll) goes too.
+          const groupItems = simpleRestricted ? group.items.filter((item) => !isSimpleModeHiddenPath(item.to)) : group.items;
+          if (groupItems.length === 0) return null;
           const isCollapsed = group.label ? collapsedGroups[group.label] === true : false;
           // Rail mode has no group headers, so honoring the per-group
           // collapse state would strand items with no way to reach
@@ -588,7 +600,7 @@ export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => 
               {expanded && (
                 <>
                   {group.label === 'Transactions' && <NewTransactionButton collapsed={collapsed} />}
-                  {group.items
+                  {groupItems
                     // requiresWrite items hide from readonly accounts —
                     // the StaffWriteRoute gate would redirect them away
                     // anyway, but seeing a link that won't work is worse

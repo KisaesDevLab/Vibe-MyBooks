@@ -52,6 +52,23 @@ export function useCompanySettings() {
   });
 }
 
+/** What Simple Mode would hide in the active company (engine U-346, simple-mode-impact-v1), for the turn-on confirmation. */
+export interface SimpleModeImpact {
+  openInvoices: number;
+  unpaidBills: number;
+  activeItems: number;
+  inventoryItemsOnHand: number;
+}
+
+export function useSimpleModeImpact(enabled: boolean) {
+  return useQuery({
+    queryKey: ['company', 'simple-mode-impact'],
+    queryFn: () => apiClient<{ impact: SimpleModeImpact }>('/company/simple-mode/impact'),
+    enabled,
+    staleTime: 0,
+  });
+}
+
 export function useUpdateCompanySettings() {
   const queryClient = useQueryClient();
   return useMutation({
