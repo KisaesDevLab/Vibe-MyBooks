@@ -87,8 +87,13 @@ The default budget keeps every part under common proxy upload limits (e.g. Cloud
 bash scripts/backup.sh
 ```
 
-This creates a `.kbk` backup encrypted with `BACKUP_ENCRYPTION_KEY` from your
-`.env`. The script is bash-only (it hands gpg the passphrase over a private
+This creates a compressed PostgreSQL custom-format dump
+(`kis-books-backup-<timestamp>.dump`), encrypted with gpg to `.dump.gpg` when
+`BACKUP_ENCRYPTION_KEY` is set in your `.env`. Restore it with
+`pg_restore --no-owner --no-privileges -d "$DATABASE_URL" <file>.dump` (decrypt
+with `gpg --decrypt` first). Old dumps in the backup folder itself are deleted
+after `RETENTION_DAYS` (30); the app's own backups in its subfolders are left
+alone. The script is bash-only (it hands gpg the passphrase over a private
 file descriptor rather than the command line), so `sh scripts/backup.sh` will
 not work.
 

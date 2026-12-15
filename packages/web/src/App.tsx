@@ -5,7 +5,8 @@
 import { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AR_KIND_LABELS, ArAgingNote, CustomerBalanceNote } from './features/reports/arReconcileNotes';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { noteOwnMutationResponse } from './hooks/useLedgerFreshness';
 import { useDocumentTitleBranding } from './api/hooks/useBranding';
 import { AppShell } from './components/layout/AppShell';
 import { ProtectedRoute } from './components/layout/ProtectedRoute';
@@ -25,7 +26,6 @@ import { ToastProvider } from './components/ui/Toaster';
 
 import { LoginPage } from './features/auth/LoginPage';
 import { FirmLoginPage } from './features/auth/FirmLoginPage';
-import { DashboardPage } from './features/dashboard/DashboardPage';
 import { CompanyProvider } from './providers/CompanyProvider';
 import { DiagnosticRouter } from './features/diagnostics/DiagnosticRouter';
 import { NotFoundPage } from './features/NotFoundPage';
@@ -37,6 +37,10 @@ const lazyNamed = <T extends string>(
   loader: () => Promise<Record<T, React.ComponentType<any>>>,
   name: T,
 ) => lazy(async () => ({ default: (await loader())[name] }));
+
+// The dashboard is the post-login landing page, but it pulls in the chart
+// library; loading it lazily keeps recharts off the login page's first load.
+const DashboardPage = lazyNamed(() => import('./features/dashboard/DashboardPage'), 'DashboardPage');
 
 // QuickZoom helper for GenericReport columns whose rows carry an account
 // identifier. Builds the /transactions URL filtered by that account and
@@ -319,6 +323,9 @@ const BankConnectOAuthReturnPage = lazyNamed(() => import('./features/public/Ban
 const SplitRowV2GalleryPage = lazyNamed(() => import('./features/__dev__/SplitRowV2Gallery'), 'SplitRowV2GalleryPage');
 
 const queryClient = new QueryClient({
+  // Tells useLedgerFreshness when this tab's own writes land, so a stamp
+  // change it caused does not refetch what the mutation already refetched.
+  mutationCache: new MutationCache({ onSuccess: noteOwnMutationResponse }),
   defaultOptions: {
     queries: {
       // Refetch when the user comes back to the tab.
