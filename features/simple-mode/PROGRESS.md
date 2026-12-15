@@ -16,7 +16,7 @@
 | 4 Navigation + route guard | ✅ 2026-12-14 | 51f782d0 | one guard in AppShell (`SimpleModeOutlet`) instead of per-route wrappers |
 | 5 Reports, dashboard, bank feed UI | ✅ 2026-12-14 | 72ba66ab | |
 | 6 Setup wizard + KB | ✅ 2026-12-14 | 41a549d3 | question in `SetupWizard` only (every new company passes through it); no cash-basis COA template exists (OQ2) |
-| 7 QA | 🟡 API done 2026-12-14; browser walk-through pending | | see "Phase 7 — QA" below |
+| 7 QA | ✅ 2026-12-14 | | API 19/19 and browser 17/17; see "Phase 7 — QA" below |
 
 ---
 
@@ -151,7 +151,11 @@ Built in `engine/` inside this worktree; pushed as engine PR https://github.com/
 
 **API, against the built image** (2026-12-14): `docker/api/Dockerfile` built at engine `d57600c4` (needs the `NODE_AUTH_TOKEN` BuildKit secret); `scripts/boot-check.sh` passed (API answers /health, worker stays up). The image was then run against a test database and driven over HTTP: 19/19 passed — impact counts; owner turns it on → cash; owner restricted, firm staff not (so `server.ts` registers the policy); owner journal entry, invoice, Payments Clearing deposit and A/R aging refused 403 `SIMPLE_MODE_RESTRICTED`; expense and P&L allowed; firm staff journal entry and A/R aging allowed; owner opens an existing journal entry but can't void it; turning off keeps cash and restores posting; audit log has both toggles.
 
-**Browser walk-through: not done.** The QA-CHECKLIST items that need eyes on screens (sidebar and pages as a business user, friendly page on deep links, read-only detail, bank feed without Match, dashboard cards, wizard "Yes") are covered by unit tests but not yet checked in a running app.
+**Browser walk-through** (2026-12-14): the same image behind the web dev server (`VITE_API_URL`), driven in headless Chromium (Playwright) as the owner and as firm staff, with screenshots checked by eye. 17/17 passed:
+- Owner: sidebar has no hidden screens and keeps the D8 ones; dashboard has no Receivables or Payables cards; the New menu is Expense, Deposit, Transfer, Write Check; `/invoices/new` and `/reports/ar-aging-summary` show the "turned off" page with the settings link; the Reports page lists only kept reports and Balance Sheet opens; an existing journal entry opens with no Edit, Duplicate or Void; the bank feed line has no match button; Preferences shows the switch on with method Cash; no script errors.
+- Firm staff: sidebar has Invoices and Bills; `/invoices/new` opens; the journal entry has Edit; the bank feed has the match button; no script errors.
+- Found and fixed: the dashboard's bank feed banner said "or match them" to restricted users.
+- Not walked in the browser: the setup wizard's "Yes" (unit-tested; needs a fresh registration).
 
 ## Decisions made during build
 | Date | Decision | Source |

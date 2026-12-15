@@ -430,7 +430,7 @@ export function DashboardPage() {
               <p className="text-sm font-medium text-blue-900">
                 {actions!.pendingFeedCount} unprocessed bank transaction{actions!.pendingFeedCount === 1 ? '' : 's'} in the bank feed
               </p>
-              <p className="text-xs text-blue-700 mt-0.5">Review, categorize, or match them to keep your books current.</p>
+              <p className="text-xs text-blue-700 mt-0.5">{simpleRestricted ? 'Review and categorize them to keep your books current.' : 'Review, categorize, or match them to keep your books current.'}</p>
             </div>
           </div>
           <button
