@@ -94,13 +94,11 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-kisbooks}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set — put it in .env, do not run with the default}@db:5432/${POSTGRES_DB:-kisbooks}
       REDIS_URL: redis://${REDIS_PASSWORD:+:${REDIS_PASSWORD}@}redis:6379
-      # Node's heap stops at about half the container limit, so a runaway
-      # request fails on its own instead of the kernel killing the
-      # container (Chromium for PDFs needs the rest).
-      NODE_OPTIONS: --max-old-space-size=${API_NODE_HEAP_MB:-512}
-      # The worker container runs backups, recurring and the other shared
-      # schedulers; the API leaves them to it.
-      SCHEDULERS_IN_WORKER: "1"
+      # Opt-in (see .env.example): a Node heap cap, and leaving the shared
+      # schedulers (backups, recurring...) to the worker. Off by default:
+      # backups still build in memory, and the worker has the smaller limit.
+      NODE_OPTIONS: ${API_NODE_OPTIONS:-}
+      SCHEDULERS_IN_WORKER: ${SCHEDULERS_IN_WORKER:-0}
       TAILSCALE_SOCKET_PATH: /var/run/tailscale/tailscaled.sock
       # Both crypto keys wrap data at rest. Compose refuses to start without
       # them — rotating a key in place silently corrupts every encrypted row,
@@ -176,7 +174,7 @@ services:
       REDIS_URL: redis://${REDIS_PASSWORD:+:${REDIS_PASSWORD}@}redis:6379
       # Worker shares the api image and reads the same encrypted rows, so it
       # needs the identical key guards. Keep these in sync with the api block.
-      NODE_OPTIONS: --max-old-space-size=${WORKER_NODE_HEAP_MB:-320}
+      NODE_OPTIONS: ${WORKER_NODE_OPTIONS:-}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY must be set in .env (64 hex chars — generate with `openssl rand -hex 32`).}
       PLAID_ENCRYPTION_KEY: ${PLAID_ENCRYPTION_KEY:?PLAID_ENCRYPTION_KEY must be set in .env (64 hex chars — generate with `openssl rand -hex 32`).}
     volumes:

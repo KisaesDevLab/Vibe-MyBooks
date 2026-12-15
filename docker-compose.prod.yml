@@ -131,13 +131,11 @@ services:
       PORT: "3001"
       DATABASE_URL: postgresql://${POSTGRES_USER:-kisbooks}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env for production}@db:5432/${POSTGRES_DB:-kisbooks}
       REDIS_URL: redis://${REDIS_PASSWORD:+:${REDIS_PASSWORD}@}redis:6379
-      # Node's heap stops at about half the container limit, so a runaway
-      # request fails on its own instead of the kernel killing the
-      # container (Chromium for PDFs needs the rest).
-      NODE_OPTIONS: --max-old-space-size=${API_NODE_HEAP_MB:-512}
-      # The worker container runs backups, recurring and the other shared
-      # schedulers; the API leaves them to it.
-      SCHEDULERS_IN_WORKER: "1"
+      # Opt-in (see .env.example): a Node heap cap, and leaving the shared
+      # schedulers (backups, recurring...) to the worker. Off by default:
+      # backups still build in memory, and the worker has the smaller limit.
+      NODE_OPTIONS: ${API_NODE_OPTIONS:-}
+      SCHEDULERS_IN_WORKER: ${SCHEDULERS_IN_WORKER:-0}
       TAILSCALE_SOCKET_PATH: /var/run/tailscale/tailscaled.sock
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY must be set in .env (64 hex chars — `openssl rand -hex 32`). The installer mints one automatically.}
       PLAID_ENCRYPTION_KEY: ${PLAID_ENCRYPTION_KEY:?PLAID_ENCRYPTION_KEY must be set in .env (64 hex chars — `openssl rand -hex 32`). Wraps all encrypted-at-rest data, not only Plaid.}
@@ -196,7 +194,7 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-kisbooks}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env for production}@db:5432/${POSTGRES_DB:-kisbooks}
       REDIS_URL: redis://${REDIS_PASSWORD:+:${REDIS_PASSWORD}@}redis:6379
-      NODE_OPTIONS: --max-old-space-size=${WORKER_NODE_HEAP_MB:-320}
+      NODE_OPTIONS: ${WORKER_NODE_OPTIONS:-}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY must be set in .env (64 hex chars — `openssl rand -hex 32`).}
       PLAID_ENCRYPTION_KEY: ${PLAID_ENCRYPTION_KEY:?PLAID_ENCRYPTION_KEY must be set in .env (64 hex chars — `openssl rand -hex 32`).}
     volumes:
