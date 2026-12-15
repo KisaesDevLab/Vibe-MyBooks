@@ -23,7 +23,24 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     ports:
-      - "${DB_HOST_PORT:-5434}:5432"
+      - "${DB_BIND_ADDR:-127.0.0.1}:${DB_HOST_PORT:-5434}:5432"
+    # Postgres tuning for the container's memory limit (DB_MEM_LIMIT, 1g).
+    # Stock settings use 128MB of shared buffers and assume a 4GB cache.
+    # Raise these with DB_MEM_LIMIT on a larger host.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-256MB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-640MB}
+      - -c
+      - work_mem=${PG_WORK_MEM:-8MB}
+      - -c
+      - maintenance_work_mem=${PG_MAINTENANCE_WORK_MEM:-64MB}
+      - -c
+      - random_page_cost=1.1
+    # Docker's default /dev/shm is 64MB; parallel queries can run out.
+    shm_size: ${PG_SHM_SIZE:-256m}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kisbooks}"]
       interval: 5s
@@ -38,12 +55,25 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    # A memory ceiling below the container limit, so Redis refuses writes
+    # instead of being killed. noeviction: the job queue must never lose
+    # keys. REDIS_PASSWORD (optional, URL-safe, e.g. `openssl rand -hex 32`)
+    # turns on AUTH; the api and worker REDIS_URLs below carry it.
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    command:
+      - /bin/sh
+      - -c
+      - |
+        set -- redis-server --maxmemory "${REDIS_MAXMEMORY:-192mb}" --maxmemory-policy noeviction
+        if [ -n "$$REDIS_PASSWORD" ]; then set -- "$$@" --requirepass "$$REDIS_PASSWORD"; fi
+        exec "$$@"
     volumes:
       - redis-data:/data
     ports:
-      - "${REDIS_HOST_PORT:-6379}:6379"
+      - "${REDIS_BIND_ADDR:-127.0.0.1}:${REDIS_HOST_PORT:-6379}:6379"
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "if [ -n \"$$REDIS_PASSWORD\" ]; then export REDISCLI_AUTH=\"$$REDIS_PASSWORD\"; fi; redis-cli ping | grep -q PONG"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -63,7 +93,12 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-kisbooks}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set — put it in .env, do not run with the default}@db:5432/${POSTGRES_DB:-kisbooks}
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://${REDIS_PASSWORD:+:${REDIS_PASSWORD}@}redis:6379
+      # Opt-in (see .env.example): a Node heap cap, and leaving the shared
+      # schedulers (backups, recurring...) to the worker. Off by default:
+      # backups still build in memory, and the worker has the smaller limit.
+      NODE_OPTIONS: ${API_NODE_OPTIONS:-}
+      SCHEDULERS_IN_WORKER: ${SCHEDULERS_IN_WORKER:-0}
       TAILSCALE_SOCKET_PATH: /var/run/tailscale/tailscaled.sock
       # Both crypto keys wrap data at rest. Compose refuses to start without
       # them — rotating a key in place silently corrupts every encrypted row,
@@ -136,9 +171,10 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-kisbooks}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set — put it in .env, do not run with the default}@db:5432/${POSTGRES_DB:-kisbooks}
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://${REDIS_PASSWORD:+:${REDIS_PASSWORD}@}redis:6379
       # Worker shares the api image and reads the same encrypted rows, so it
       # needs the identical key guards. Keep these in sync with the api block.
+      NODE_OPTIONS: ${WORKER_NODE_OPTIONS:-}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?ENCRYPTION_KEY must be set in .env (64 hex chars — generate with `openssl rand -hex 32`).}
       PLAID_ENCRYPTION_KEY: ${PLAID_ENCRYPTION_KEY:?PLAID_ENCRYPTION_KEY must be set in .env (64 hex chars — generate with `openssl rand -hex 32`).}
     volumes:
