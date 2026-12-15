@@ -25,7 +25,6 @@ import { ToastProvider } from './components/ui/Toaster';
 
 import { LoginPage } from './features/auth/LoginPage';
 import { FirmLoginPage } from './features/auth/FirmLoginPage';
-import { DashboardPage } from './features/dashboard/DashboardPage';
 import { CompanyProvider } from './providers/CompanyProvider';
 import { DiagnosticRouter } from './features/diagnostics/DiagnosticRouter';
 import { NotFoundPage } from './features/NotFoundPage';
@@ -37,6 +36,10 @@ const lazyNamed = <T extends string>(
   loader: () => Promise<Record<T, React.ComponentType<any>>>,
   name: T,
 ) => lazy(async () => ({ default: (await loader())[name] }));
+
+// The dashboard is the post-login landing page, but it pulls in the chart
+// library; loading it lazily keeps recharts off the login page's first load.
+const DashboardPage = lazyNamed(() => import('./features/dashboard/DashboardPage'), 'DashboardPage');
 
 // QuickZoom helper for GenericReport columns whose rows carry an account
 // identifier. Builds the /transactions URL filtered by that account and
