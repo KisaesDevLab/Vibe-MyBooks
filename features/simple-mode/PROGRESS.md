@@ -157,6 +157,21 @@ Built in `engine/` inside this worktree; pushed as engine PR https://github.com/
 - Found and fixed: the dashboard's bank feed banner said "or match them" to restricted users.
 - Not walked in the browser: the setup wizard's "Yes" (unit-tested; needs a fresh registration).
 
+## Engine and ClientLedger compatibility (2026-12-14)
+
+Schema versions: MyBooks v0.9.246 = 304; ClientLedger main (engine fa437d0c) = 309; this branch (d57600c4) = 310. An archive opens only on an engine at its schema version or newer (otherwise 422 ARCHIVE_TOO_NEW).
+
+Checked with real archives, old engine (fa437d0c) and new engine (d57600c4) side by side on fresh databases (company with two posted entries; totals verified and trial balance compared to the cent):
+
+| From | Into | Transfer file | Backup |
+|---|---|---|---|
+| ClientLedger engine fa437d0c | MyBooks d57600c4 | ✅ Simple Mode off | ✅ |
+| MyBooks d57600c4 (Simple Mode on) | ClientLedger engine fa437d0c | ❌ ARCHIVE_TOO_NEW (310 > 309) | ❌ ARCHIVE_TOO_NEW |
+| MyBooks d57600c4 (Simple Mode on) | ClientLedger on d57600c4 | ✅ arrives off (full company) | ✅ stays on |
+| ClientLedger on d57600c4 | MyBooks d57600c4 | ✅ | |
+
+So ClientLedger must move to engine d57600c4 before (or with) the MyBooks release that carries this branch: ClientLedger branch `chore/engine-pin-d57600c4` (pin, contract fixtures regenerated, UPSTREAM rows U-343/U-344/U-346; cl-api spec fixture and company tests pass; its models ignore the new response fields). Today, before either ships, a ClientLedger (309) file already cannot be restored into MyBooks v0.9.246 (304); this branch's release fixes that direction.
+
 ## Decisions made during build
 | Date | Decision | Source |
 |---|---|---|
