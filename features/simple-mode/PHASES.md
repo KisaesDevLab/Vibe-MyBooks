@@ -1,6 +1,6 @@
 # PHASES.md — MyBooks Simple Mode
 
-Complete in order. Each phase ends with: passing tests, `tsc --noEmit` clean in every touched workspace, `scripts/check-license-headers.sh`, `scripts/check-any-baseline.sh`, `scripts/check-migration-policy.sh` green, a conventional commit on `feat/simple-mode`, and a PROGRESS.md update. MODULE.md is authoritative.
+Complete in order. Each phase ends with: passing tests, `tsc --noEmit` clean in every touched workspace, `scripts/check-license-headers.sh`, `scripts/check-any-baseline.sh`, `engine/scripts/check-migration-policy.sh` (for engine migrations) green, a conventional commit on `feat/simple-mode`, and a PROGRESS.md update. MODULE.md is authoritative.
 
 ---
 

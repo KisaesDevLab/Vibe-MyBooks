@@ -43,23 +43,25 @@ The sidebar, New menu, route guard, Reports page, dashboard and API middleware a
 
 | Concern | Location |
 |---|---|
-| Column + migration | **kisaes-gl-engine** U-343 (additive migration + `.rollback.sql`, `openapi.json` updated); MyBooks bumps its engine pin |
+| Column + migration | **kisaes-gl-engine** U-343 (next free number on engine main as of 2026-12-14; add `simple_mode` to `COMPANY_UPDATABLE_FIELDS` in `company.service.ts` and to `OMITTABLE_COLUMNS` in `tenant-portability/plan.ts`) (additive migration + `.rollback.sql`, `openapi.json` updated); MyBooks bumps its engine pin |
 | Enforcement middleware | **kisaes-gl-engine** U-344 policy middleware; MyBooks sets its policy at startup |
-| Shared lists/helper | `packages/shared/src/simple-mode/` |
-| Toggle endpoint | existing company settings route (PATCH company) + `GET /companies/:id/simple-mode/impact` for the D3 summary |
+| Shared lists/helper | `engine/packages/shared/src/simple-mode/` (there is no `packages/shared` in MyBooks any more; see PROGRESS.md C1) |
+| Toggle endpoint | existing `PUT /company/settings` (`engine/packages/api/src/routes/company.routes.ts:221`; there is no PATCH) + `GET /companies/:id/simple-mode/impact` for the D3 summary |
 | Sidebar / New menu | `packages/web/src/components/layout/Sidebar.tsx` — add `simpleHidden?: true` to `NavItem`, filter like `nonFirmOnly` |
 | Route guard | `packages/web/src/components/` new `SimpleModeGuard` wrapping hidden routes in `App.tsx` |
 | Hook | `packages/web/src/hooks/useSimpleMode.ts` (mirrors `useTaxEstimatorVisibility.ts`) |
-| Settings UI | `packages/web/src/features/settings/PreferencesPage.tsx` (or Company settings page — Phase 0 confirms) |
+| Settings UI | `packages/web/src/features/settings/PreferencesPage.tsx`, Accounting section (confirmed: accounting method is edited there) |
 | Reports | `packages/web/src/features/reports/ReportsPage.tsx` + report routes |
 | Dashboard | `packages/web/src/features/dashboard/DashboardPage.tsx` |
-| Bank feed | `packages/web/src/features/banking/` feed + the match-suggestion service in `packages/api/src/services/` |
-| Setup | `packages/web/src/features/setup/FirstRunSetupWizard.tsx` + new-company flow |
+| Bank feed | `packages/web/src/features/banking/BankFeedPage.tsx` + `engine/packages/api/src/services/` (`bank-feed.service.ts`, `potential-match.service.ts`, `match-apply.service.ts`) |
+| Setup | `packages/web/src/features/company/SetupWizard.tsx` + firm add-client forms (OQ3) |
 | Knowledge base | add "Simple Mode" article |
 
-## Open questions (resolve in Phase 0, don't block)
+## Open questions — answered in Phase 0 (2026-12-14)
 
-- **OQ1** Is `TransactionRangeReport` the right "transaction detail by category" report, or does the generic report have a grouped-by-account variant? Pick the one that lists every transaction grouped by income/expense account.
-- **OQ2** Does a cash-basis small-business COA template exist in `/admin/coa-templates`? If not, the wizard just uses the normal default.
-- **OQ3** Is there a new-company flow separate from `FirstRunSetupWizard` (e.g. firm "Add client")? Add the D14 question to each.
-- **OQ4** Which existing role names count as "company owner" for D2?
+- **OQ1** No report lists every income and expense transaction under one grouping. `TransactionRangeReport` is a date-ordered PDF of transaction blocks, not grouped by category. The closest are **Expenses by Category** and **Revenues by Category** in their Detail view (each lists every line grouped by account), and **General Ledger** filtered by accounts. Assumption: D10 uses Expenses by Category + Revenues by Category (detail) and leaves Transaction Range out. Owner to confirm (PROGRESS.md C8).
+- **OQ2** No cash-basis small-business COA template exists: the 33 built-in templates (`engine/packages/shared/src/constants/coa-templates.ts`) all carry A/R, A/P, Payments Clearing and Sales Tax Payable as system accounts. The wizard uses the normal default (per D14's fallback).
+- **OQ3** Yes, several. Web: `FirstRunSetupWizard` (`/first-run-setup`, appliance first run), `features/company/SetupWizard.tsx` (`/setup`, first login; already sets accounting method), `RegisterPage` (self-signup → `/setup`), `CompanySwitcher` AddCompanyModal (firm "New Company (no owner)" → `POST /auth/create-client`; "New Business" → `POST /auth/create-tenant`), admin `TenantListPage` (`POST /admin/create-client`), and `TenantImportPage` (import). Assumption: the D14 question goes in `SetupWizard` (every new company passes through it before `setupComplete`) and in the firm AddCompanyModal / admin create-client form; `FirstRunSetupWizard` only gets it if the owner wants it there too. Imports keep whatever the file has, minus `simple_mode` (C10).
+- **OQ4** "Company owner" = tenant role `owner` (`req.userRole === 'owner'` / `meData.user.role === 'owner'`), the convention used by existing owner-only gates (`company.routes.ts:334`). Caveat: firm staff can hold `owner` on a company they created themselves, and the settings route today also lets accountants and bookkeepers write. Assumption in PROGRESS.md C3.
+
+Phase 0 also found eleven places where the code doesn't match a locked decision. They are listed in **PROGRESS.md → Decisions to confirm (C1–C11)**; the table above is unchanged until the owner answers.
