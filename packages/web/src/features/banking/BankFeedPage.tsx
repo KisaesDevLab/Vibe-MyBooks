@@ -2,6 +2,7 @@
 // Licensed under the PolyForm Small Business License 1.0.0.
 // Free for small businesses; see LICENSE for terms.
 
+import { useSimpleMode } from '../../hooks/useSimpleMode';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { BankFeedStatus, BankFeedItem } from '@kis-books/shared';
@@ -101,6 +102,7 @@ const SORT_KEYS: readonly SortKey[] = ['feedDate', 'name', 'description', 'origi
 const DEFAULT_ACTIONABLE_ONLY = true;
 
 export function BankFeedPage() {
+  const { restricted: simpleRestricted } = useSimpleMode();
   // Feed filters persist for the tab session (sessionStorage).
   const [statusFilter, setStatusFilter] = useSessionState<BankFeedStatus | ''>('vibe:bank-feed:status', '');
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -1191,7 +1193,8 @@ export function BankFeedPage() {
                                 <Brain className="h-4 w-4" />
                               </button>
                             )}
-                            {(item.matchCandidateCount ?? 0) > 0 ? (
+                            {simpleRestricted ? null : (item.matchCandidateCount ?? 0) > 0 ? (
+                              // Simple Mode (D12): a restricted user categorizes only, no matching.
                               // A posted ledger transaction already matches this
                               // feed item (e.g. a check written in-system) —
                               // surface it so it's linked, not duplicated.
@@ -1238,7 +1241,7 @@ export function BankFeedPage() {
       )}
       <Pagination total={data?.total ?? 0} limit={PAGE_SIZE} offset={offset} onChange={setOffset} unit="items" />
 
-      {matchModalFor && (
+      {matchModalFor && !simpleRestricted && (
         <MatchCandidatesModal
           feedItemId={matchModalFor}
           onClose={() => { setMatchModalFor(null); setMatchError(null); }}

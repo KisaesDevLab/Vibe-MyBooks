@@ -2,6 +2,8 @@
 // Licensed under the PolyForm Small Business License 1.0.0.
 // Free for small businesses; see LICENSE for terms.
 
+import { useSimpleMode } from '../../hooks/useSimpleMode';
+import { isSimpleModeHiddenPath } from '../../simple-mode';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Sparkles, X, CircleCheck, Landmark, Receipt, Users, Briefcase } from 'lucide-react';
@@ -59,6 +61,7 @@ interface OnboardingBannerProps {
 
 export function OnboardingBanner({ hasBanking, hasInvoices, hasTeam, accountant }: OnboardingBannerProps) {
   const [dismissed, setDismissed] = useState(isOnboardingDismissed());
+  const { restricted: simpleRestricted } = useSimpleMode();
 
   if (dismissed) return null;
 
@@ -104,7 +107,9 @@ export function OnboardingBanner({ hasBanking, hasInvoices, hasTeam, accountant 
   ];
 
   // If every item is done, drop the banner entirely — the user has graduated.
-  if (items.every((i) => i.done)) return null;
+  // Simple Mode (D7): no invoice step for a restricted user.
+  const shown = simpleRestricted ? items.filter((i) => !isSimpleModeHiddenPath(i.href)) : items;
+  if (shown.every((i) => i.done)) return null;
 
   const handleDismiss = () => {
     dismissOnboarding();
@@ -133,8 +138,8 @@ export function OnboardingBanner({ hasBanking, hasInvoices, hasTeam, accountant 
         </button>
       </div>
 
-      <ul className={`grid grid-cols-1 gap-3 mt-3 ${items.length === 4 ? 'md:grid-cols-2 lg:grid-cols-4' : 'md:grid-cols-3'}`}>
-        {items.map((item) => {
+      <ul className={`grid grid-cols-1 gap-3 mt-3 ${shown.length === 4 ? 'md:grid-cols-2 lg:grid-cols-4' : 'md:grid-cols-3'}`}>
+        {shown.map((item) => {
           const Icon = item.icon;
           return (
             <li
