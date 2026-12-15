@@ -2,10 +2,12 @@
 // Licensed under the PolyForm Small Business License 1.0.0.
 // Free for small businesses; see LICENSE for terms.
 
+import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import type { TaskOption, TaskOptions, AiFunctionKey, ExtractionOptions } from '@kis-books/shared';
 import { apiClient, isApiError } from '../client';
 import { useToast } from '../../components/ui/Toaster';
+import { InFlightTracker, JOB_POLL_GIVE_UP_MS, jobPollInterval } from '../pollBackoff';
 
 export type { TaskOption, TaskOptions, AiFunctionKey, ExtractionOptions };
 
@@ -892,14 +894,19 @@ export function useStatementJobs(opts?: {
   if (opts?.sortDir) params.set('sortDir', opts.sortDir);
   if (opts?.status && opts.status.length > 0) params.set('status', opts.status.join(','));
   const qs = params.toString();
+  const [tracker] = useState(() => new InFlightTracker());
   return useQuery({
     queryKey: ['statement-jobs', opts?.limit ?? 50, opts?.offset ?? 0, opts?.sortBy ?? '', opts?.sortDir ?? '', (opts?.status ?? []).join(',')],
     queryFn: () => apiClient<{ jobs: StatementJobSummary[]; total: number }>(`/ai/parse/statement/jobs${qs ? `?${qs}` : ''}`),
     // Poll while any statement is still extracting in the background so rows
-    // flip from Processing → Pending review without a manual refresh.
+    // flip from Processing → Pending review without a manual refresh. Backs
+    // off as the job ages and gives up after 10 minutes so a job stuck in
+    // the worker does not poll forever; the row then stays "Processing"
+    // until the page is refreshed (the header Refresh button picks it up).
     refetchInterval: (query) => {
       const jobs = query.state.data?.jobs ?? [];
-      return jobs.some((j) => j.status === 'pending' || j.status === 'processing') ? 4000 : false;
+      const inFlight = jobs.filter((j) => j.status === 'pending' || j.status === 'processing').map((j) => j.jobId);
+      return jobPollInterval(tracker, inFlight, { baseMs: 4000, maxMs: 30_000, giveUpAfterMs: JOB_POLL_GIVE_UP_MS });
     },
   });
 }
