@@ -253,3 +253,17 @@ companies.
 # Full installation integrity check
 docker compose exec api npx tsx scripts/verify-installation.ts
 ```
+
+## Servers first set up with v0.9.218 to v0.9.246
+
+On these versions, setup wrote a wrong key into the recovery file. The recovery
+key looks valid, but after a loss it could not bring back stored bank, e-mail,
+SMS, AI and storage credentials or authenticator sign-in. Books and documents
+are not affected. To correct it:
+
+1. Admin → Installation Security → type your recovery key and test it. The page
+   says so when it corrects the file; your recovery key stays the same. (On the
+   old versions themselves: create a new recovery key there and save it.)
+2. Make a new full backup. Older backups still contain the wrong file.
+3. Keep a copy of the server's `.env` file somewhere safe until then: its
+   `PLAID_ENCRYPTION_KEY` opens the credentials in the older backups.

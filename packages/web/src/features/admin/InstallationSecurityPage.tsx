@@ -161,7 +161,7 @@ export function InstallationSecurityPage() {
 
   // Test recovery key state
   const [testKey, setTestKey] = useState('');
-  const [testResult, setTestResult] = useState<null | { valid: true; createdAt?: string } | { valid: false; message: string }>(null);
+  const [testResult, setTestResult] = useState<null | { valid: true; createdAt?: string; corrected?: boolean } | { valid: false; message: string }>(null);
 
   const reset = () => {
     setActionInFlight(null);
@@ -239,7 +239,7 @@ export function InstallationSecurityPage() {
   async function runTest() {
     setTestResult(null);
     try {
-      const res = await apiClient<{ valid: boolean; createdAt?: string }>(
+      const res = await apiClient<{ valid: boolean; createdAt?: string; corrected?: boolean }>(
         '/admin/security/recovery-key/test',
         {
           method: 'POST',
@@ -247,7 +247,7 @@ export function InstallationSecurityPage() {
         },
       );
       if (res.valid) {
-        setTestResult({ valid: true, createdAt: res.createdAt });
+        setTestResult({ valid: true, createdAt: res.createdAt, corrected: res.corrected });
         void queryClient.invalidateQueries({ queryKey: ['admin', 'recovery-readiness'] });
       } else {
         setTestResult({ valid: false, message: 'Key rejected' });
@@ -448,6 +448,7 @@ export function InstallationSecurityPage() {
           <p className="text-sm text-green-700 flex items-center gap-1">
             <CheckCircle className="h-4 w-4" /> Key is valid
             {testResult.createdAt && ` — file created ${new Date(testResult.createdAt).toLocaleString()}`}
+            {testResult.corrected && '. The recovery file held outdated or wrong values and has been corrected. Your recovery key stays the same. Make a new full backup now: older backups still contain the wrong file.'}
           </p>
         ) : testResult ? (
           <p className="text-sm text-red-700 flex items-center gap-1">
