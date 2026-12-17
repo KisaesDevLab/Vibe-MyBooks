@@ -19,6 +19,10 @@ import {
   coaPreviewForBusinessType,
   type PersistedSetupProgress,
 } from './setupHelpers';
+import {
+  BundleKind, RecoveryKeyField, RestoreWarnings, SettingsToPutBack, sortBundles,
+  type BackupContains, type SettingToPutBack,
+} from './RestoreParts';
 
 // Subpath-aware setup API base. Vite injects import.meta.env.BASE_URL from
 // the runtime sentinel `/__VIBE_BASE_PATH__/` (substituted by the web
@@ -56,7 +60,8 @@ const RESTORE_RUN_STORAGE_KEY = 'vmb-restore-run';
 // key — the installationId alone is public and must not unlock the key.
 const RECOVERY_CLAIM_STORAGE_KEY = 'vmb-recovery-claim';
 const RESTORE_POLL_INTERVAL_MS = 2500;
-const RESTORE_POLL_MAX_MS = 30 * 60 * 1000; // ~30 min ceiling
+// A large backup is downloaded, decrypted, restored and read back in one run.
+const RESTORE_POLL_MAX_MS = 24 * 60 * 60 * 1000;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -88,6 +93,8 @@ interface LocalRestoreBundle {
   partCount: number;
   size: number;
   modifiedAt: string;
+  contains?: BackupContains;
+  missing?: number[];
 }
 
 interface RemoteRestoreBundle {
@@ -97,6 +104,8 @@ interface RemoteRestoreBundle {
   partCount: number;
   size: number;
   modifiedAt: string;
+  contains?: BackupContains;
+  missing?: number[];
 }
 
 // Human-readable byte size. The existing upload UI hard-codes a MB divisor;
@@ -480,7 +489,7 @@ export function FirstRunSetupWizard() {
         // Keep the sessionStorage runId — a reload resumes waiting.
         setRestoreExecuting(false);
         setRestoreError(
-          'The restore is still running after 30 minutes. Reload this page to keep waiting, or check the server logs.',
+          'The restore is still running after 24 hours. Reload this page to keep waiting, or check the server logs.',
         );
         return;
       }
@@ -571,7 +580,7 @@ export function FirstRunSetupWizard() {
       }
       const data = (await res.json()) as { roots?: LocalRestoreRoot[]; bundles?: LocalRestoreBundle[] };
       setLocalRoots(data.roots ?? []);
-      setLocalBundles(data.bundles ?? []);
+      setLocalBundles(sortBundles(data.bundles ?? []));
       // Drop a stale selection if the refreshed list no longer contains it.
       setLocalSelectedId((id) => (id && (data.bundles ?? []).some((b) => b.id === id) ? id : null));
     } catch (err) {
@@ -631,7 +640,7 @@ export function FirstRunSetupWizard() {
         throw new Error(err.error?.message || 'Failed to list backups');
       }
       const data = (await res.json()) as { bundles?: RemoteRestoreBundle[] };
-      setRemoteBundles(data.bundles ?? []);
+      setRemoteBundles(sortBundles(data.bundles ?? []));
     } catch (err) {
       setRemoteListError(err instanceof Error ? err.message : 'Failed to list backups');
     } finally {
@@ -1939,13 +1948,14 @@ export function FirstRunSetupWizard() {
                                   {b.kind === 'multipart' && (
                                     <>
                                       <span>·</span>
-                                      <span>multipart — {b.partCount} parts</span>
+                                      <span>{b.partCount} files</span>
                                     </>
                                   )}
                                 </div>
+                                <BundleKind contains={b.contains} missing={b.missing} partCount={b.partCount} />
                               </button>
 
-                              {selected && (
+                              {selected && !b.missing?.length && (
                                 <div className="mt-2 space-y-3 max-w-md pl-1">
                                   <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-1">Passphrase</label>
@@ -1963,6 +1973,7 @@ export function FirstRunSetupWizard() {
                                       </button>
                                     </div>
                                   </div>
+                                  <RecoveryKeyField value={restoreRecoveryKey} onChange={setRestoreRecoveryKey} />
                                   <Button onClick={handleLocalExecute} loading={restoreExecuting} disabled={!localPassphrase}>
                                     Restore this backup
                                   </Button>
@@ -1990,7 +2001,7 @@ export function FirstRunSetupWizard() {
                         label="Endpoint"
                         value={remoteForm.endpoint}
                         onChange={setRemote('endpoint')}
-                        placeholder="s3.us-west-000.backblazeb2.com"
+                        placeholder="https://s3.us-west-004.backblazeb2.com"
                       />
                       <Input label="Key ID" value={remoteForm.keyId} onChange={setRemote('keyId')} />
                       <div className="space-y-1">
@@ -2057,13 +2068,14 @@ export function FirstRunSetupWizard() {
                                   {b.partCount > 1 && (
                                     <>
                                       <span>·</span>
-                                      <span>multipart — {b.partCount} parts</span>
+                                      <span>{b.partCount} files</span>
                                     </>
                                   )}
                                 </div>
+                                <BundleKind contains={b.contains} missing={b.missing} partCount={b.partCount} />
                               </button>
 
-                              {selected && (
+                              {selected && !b.missing?.length && (
                                 <div className="mt-2 space-y-3 max-w-md pl-1">
                                   <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-1">Passphrase</label>
@@ -2081,6 +2093,7 @@ export function FirstRunSetupWizard() {
                                       </button>
                                     </div>
                                   </div>
+                                  <RecoveryKeyField value={restoreRecoveryKey} onChange={setRestoreRecoveryKey} />
                                   <Button onClick={() => handleRemoteExecute(b)} loading={restoreExecuting} disabled={!remotePassphrase}>
                                     Restore
                                   </Button>
@@ -2141,6 +2154,7 @@ export function FirstRunSetupWizard() {
                         The restore saved what it could, but the items below could <strong>not</strong> be
                         restored. Review them before relying on this data — do not assume the restore was complete.
                       </p>
+                      <RestoreWarnings warnings={(restoreResult['warnings'] as string[] | undefined) ?? []} />
                       {rowFailures.length > 0 && (
                         <div className="text-sm text-amber-900">
                           <p className="font-medium">Rows not restored:</p>
@@ -2289,22 +2303,33 @@ export function FirstRunSetupWizard() {
                     super admin. Offer the fix NOW, before the login page. */}
                 {(() => {
                   const locked = (restoreResult['tfaLockedUsers'] as { email: string; isSuperAdmin: boolean }[] | undefined) ?? [];
-                  if (locked.length === 0) return null;
+                  const unreadable = (restoreResult['checklist'] as Record<string, { status: string }> | undefined)?.['encryption']?.status === 'warning';
+                  if (locked.length === 0 && !unreadable) return null;
                   const runId = restoreRunId ?? sessionStorage.getItem(RESTORE_RUN_STORAGE_KEY);
                   return (
                     <div className="bg-red-50 border-2 border-red-300 rounded-lg p-4 space-y-3">
                       <div className="flex items-center gap-2">
                         <AlertTriangle className="h-5 w-5 text-red-600" />
                         <span className="font-semibold text-red-900">
-                          {locked.length} account{locked.length === 1 ? '' : 's'} with authenticator 2FA cannot sign in yet
+                          {locked.length === 0
+                            ? 'Enter the recovery key of the old server'
+                            : `${locked.length} account${locked.length === 1 ? '' : 's'} with authenticator 2FA cannot sign in yet`}
                         </span>
                       </div>
+                      {locked.length === 0 ? (
+                      <p className="text-sm text-red-900/80">
+                        Your books are restored, but the stored bank, e-mail and storage credentials, and the passphrase for
+                        scheduled backups, can only be read with the old server&apos;s key. Until you enter it, bank feeds and
+                        scheduled backups do not run.
+                      </p>
+                      ) : (
                       <p className="text-sm text-red-900/80">
                         Their authenticator secrets were encrypted under the backup server&apos;s key and cannot be read on
                         this server. The password step would succeed and every code would then be rejected. Enter the{' '}
                         <strong>recovery key from the original server</strong> to re-encrypt them (and all other restored
                         credentials) before going to the login page.
                       </p>
+                      )}
                       <ul className="text-sm text-red-900 list-disc pl-5">
                         {locked.map((u) => (
                           <li key={u.email}>
@@ -2361,6 +2386,8 @@ export function FirstRunSetupWizard() {
                 {restoreResult['checklist'] != null && (
                   <RestoreChecklist items={restoreResult['checklist'] as Record<string, { status: string; message: string }>} />
                 )}
+
+                <SettingsToPutBack settings={(restoreResult['settingsToPutBack'] as SettingToPutBack[] | undefined) ?? []} />
 
                 <div className="pt-4 border-t border-gray-100">
                   {restoreResult['needsAdminUser'] === true ? (

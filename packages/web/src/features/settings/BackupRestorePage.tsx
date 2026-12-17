@@ -92,7 +92,6 @@ export function BackupRestorePage() {
   const [showPassphrase, setShowPassphrase] = useState(false);
   const [restorePassphrase, setRestorePassphrase] = useState('');
   const [showRestorePassphrase, setShowRestorePassphrase] = useState(false);
-  const [confirmText, setConfirmText] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [successMsg, setSuccessMsg] = useState('');
 
@@ -127,7 +126,7 @@ export function BackupRestorePage() {
     },
   });
 
-  // Restore from backup
+  // Check a backup file. It is decrypted and read in full; nothing is restored here.
   const restoreBackup = useMutation({
     mutationFn: async (file: File) => {
       const formData = new FormData();
@@ -144,8 +143,8 @@ export function BackupRestorePage() {
       });
 
       if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: { message: 'Restore failed' } }));
-        throw new Error(err.error?.message || 'Restore failed');
+        const err = await res.json().catch(() => ({ error: { message: 'The check failed' } }));
+        throw new Error(err.error?.message || 'The check failed');
       }
 
       return res.json();
@@ -154,9 +153,8 @@ export function BackupRestorePage() {
       const recommendation = result.recommendation
         ? `\n\n${result.recommendation}`
         : '';
-      setSuccessMsg(`Backup validated (${result.method} encryption).${recommendation}`);
+      setSuccessMsg(`This backup can be opened and read (${result.method} encryption).${recommendation}`);
       setSelectedFile(null);
-      setConfirmText('');
       setRestorePassphrase('');
       if (fileInputRef.current) fileInputRef.current.value = '';
       setTimeout(() => setSuccessMsg(''), 10000);
@@ -166,7 +164,6 @@ export function BackupRestorePage() {
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0] ?? null;
     setSelectedFile(file);
-    setConfirmText('');
   };
 
   const handleDownload = (fileName: string) => {
@@ -186,7 +183,7 @@ export function BackupRestorePage() {
   };
 
   const handleRestore = () => {
-    if (!selectedFile || confirmText !== 'RESTORE') return;
+    if (!selectedFile) return;
     restoreBackup.mutate(selectedFile);
   };
 
@@ -318,15 +315,16 @@ export function BackupRestorePage() {
         )}
       </div>
 
-      {/* Restore from Backup */}
+      {/* Check a backup file */}
       <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-6">
         <h2 className="text-lg font-semibold text-gray-800 mb-3 flex items-center gap-2">
           <ShieldAlert className="h-5 w-5 text-amber-500" />
-          Restore from Backup
+          Check a Backup File
         </h2>
         <p className="text-sm text-gray-500 mb-4">
-          Upload a backup file (.kbk or .vmb) to validate and restore. Both passphrase-encrypted
-          and legacy server-key encrypted backups are supported.
+          Decrypts and reads the whole file to prove it is intact and the passphrase is right. Your books are
+          not changed. To bring a backup back, install Vibe MyBooks on an empty server and choose
+          &quot;Restore from backup&quot; in its setup wizard.
         </p>
 
         <div className="space-y-4 max-w-md">
@@ -335,7 +333,7 @@ export function BackupRestorePage() {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".kbk,.vmb"
+              accept=".kbk,.vmb,.vmx"
               onChange={handleFileChange}
               className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border file:border-gray-300 file:text-sm file:font-medium file:bg-white file:text-gray-700 hover:file:bg-gray-50"
             />
@@ -345,7 +343,7 @@ export function BackupRestorePage() {
             <>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Passphrase (for .vmb files)
+                  Passphrase (for .vmb and .vmx files)
                 </label>
                 <div className="relative">
                   <input
@@ -367,29 +365,15 @@ export function BackupRestorePage() {
                   Leave empty for legacy .kbk files (uses server key).
                 </p>
               </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Type <span className="font-bold text-red-600">RESTORE</span> to confirm
-                </label>
-                <input
-                  type="text"
-                  value={confirmText}
-                  onChange={(e) => setConfirmText(e.target.value)}
-                  placeholder="Type RESTORE"
-                  className="block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-                />
-              </div>
             </>
           )}
 
           <Button
-            variant="danger"
             onClick={handleRestore}
             loading={restoreBackup.isPending}
-            disabled={!selectedFile || confirmText !== 'RESTORE'}
+            disabled={!selectedFile}
           >
-            <Upload className="h-4 w-4 mr-1" /> Validate & Restore
+            <Upload className="h-4 w-4 mr-1" /> Check file
           </Button>
         </div>
       </div>

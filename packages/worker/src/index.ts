@@ -45,6 +45,8 @@ import { startStatementParseWorker } from './processors/statement-parse.processo
 import { startBillCaptureWorker } from './processors/bill-capture.processor.js';
 import { startReportPackWorker } from './processors/report-pack.processor.js';
 import { startTaxParamAiCheckWorker } from './processors/tax-param-ai-check.processor.js';
+import { startPdfRenderWorker, type PdfRenderWorkerHandle } from '../../../engine/packages/api/src/services/pdf-worker-link.js';
+import { renderPdfHere } from '../../../engine/packages/api/src/services/pdf-render.js';
 import { checkPdftoppmAvailable } from '../../../engine/packages/api/src/services/extraction/pdf-render.service.js';
 import { healthCheck as extractionHealthCheck } from '../../../engine/packages/api/src/services/extraction/qwen-client.service.js';
 import type { WorkerHandle } from '../../../engine/packages/api/src/queue/job-queue.js';
@@ -60,6 +62,7 @@ let statementParseWorker: WorkerHandle | null = null;
 let billCaptureWorker: WorkerHandle | null = null;
 let reportPackWorker: WorkerHandle | null = null;
 let taxParamAiCheckWorker: WorkerHandle | null = null;
+let pdfRenderWorker: PdfRenderWorkerHandle | null = null;
 
 try {
   startBackupScheduler();
@@ -81,6 +84,12 @@ try {
   // as a transient artifact swept by report-pack-sweep-scheduler.
   reportPackWorker = await startReportPackWorker();
   console.log('[Worker] Report-pack worker registered: report-pack');
+
+  // Prints PDFs (invoices, reports, statements) for the API, so Chromium runs
+  // in this container. The API prints them itself while this one is down.
+  // Null with PDF_RENDER_IN_WORKER=0.
+  pdfRenderWorker = await startPdfRenderWorker(renderPdfHere);
+  console.log(`[Worker] PDF rendering for the API: ${pdfRenderWorker ? 'on' : 'off'}`);
 
   // Tax Estimator AI parameter check runs (super admin, OPEN-QUESTIONS Q48). Always on; idle
   // unless a super admin starts a check. The API runs a run in-process if no worker claims it.
@@ -179,6 +188,7 @@ const shutdown = async (signal: string) => {
   // Close the document-extraction BullMQ workers first so in-flight jobs
   // finish and their Redis connections drain before the pool closes.
   await Promise.all([
+    pdfRenderWorker?.close().catch((err) => console.error('[Worker] pdf-render close error:', err)),
     docRenderWorker?.close().catch((err) => console.error('[Worker] doc-render close error:', err)),
     docExtractWorker?.close().catch((err) => console.error('[Worker] doc-extract close error:', err)),
     statementParseWorker?.close().catch((err) => console.error('[Worker] statement-parse close error:', err)),

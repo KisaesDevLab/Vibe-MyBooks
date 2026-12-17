@@ -209,7 +209,8 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
-    mem_limit: ${VIBE_MYBOOKS_WORKER_MEM_LIMIT:-512m}
+    # Prints PDFs for the API too; under 700m it leaves them to the API.
+    mem_limit: ${VIBE_MYBOOKS_WORKER_MEM_LIMIT:-768m}
     mem_reservation: 128m
     logging: *default-logging
 

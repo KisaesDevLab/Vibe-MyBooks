@@ -190,7 +190,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    mem_limit: ${WORKER_MEM_LIMIT:-512m}
+    # Prints PDFs for the API too; under 700m it leaves them to the API.
+    mem_limit: ${WORKER_MEM_LIMIT:-768m}
     mem_reservation: 128m
     logging: *default-logging
 
