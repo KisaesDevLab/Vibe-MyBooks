@@ -13,6 +13,7 @@ import { ErrorMessage } from '../../components/ui/ErrorMessage';
 import { LineTagPicker } from '../../components/forms/SplitRowV2';
 import { Plus, Save, Calendar, Copy, Percent, ArrowRight, EyeOff, Eye, Grid3X3, DollarSign, Sparkles } from 'lucide-react';
 import { NumericInput } from '../../components/forms/NumericInput';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 
 interface Budget {
   id: string;
@@ -67,6 +68,8 @@ export function BudgetEditorPage() {
   const [hideZero, setHideZero] = useState(false);
   const [entryMode, setEntryMode] = useState<'annual' | 'monthly'>('annual');
   const [showSetupModal, setShowSetupModal] = useState(false);
+  // Copy Prior Year replaces every amount in this budget: ask first.
+  const [confirmCopyPrior, setConfirmCopyPrior] = useState(false);
   const [showPercentModal, setShowPercentModal] = useState(false);
   const [percentValue, setPercentValue] = useState('5');
   const [setupGrowthPct, setSetupGrowthPct] = useState('5');
@@ -340,7 +343,7 @@ export function BudgetEditorPage() {
               </div>
 
               {priorBudget && (
-                <Button variant="secondary" onClick={() => copyFromBudget.mutate(priorBudget.id)} loading={copyFromBudget.isPending}>
+                <Button variant="secondary" onClick={() => setConfirmCopyPrior(true)} loading={copyFromBudget.isPending}>
                   <Copy className="h-4 w-4 mr-1" /> Copy Prior Year
                 </Button>
               )}
@@ -439,6 +442,16 @@ export function BudgetEditorPage() {
           )}
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmCopyPrior && !!priorBudget}
+        title="Copy the prior year's budget?"
+        message={`This replaces the amounts in the ${fiscalYear} budget with last year's. Amounts you have entered here will be overwritten.`}
+        confirmLabel="Copy prior year"
+        variant="danger"
+        onConfirm={() => { setConfirmCopyPrior(false); if (priorBudget) copyFromBudget.mutate(priorBudget.id); }}
+        onCancel={() => setConfirmCopyPrior(false)}
+      />
 
       {/* Quick Setup Modal */}
       {showSetupModal && (

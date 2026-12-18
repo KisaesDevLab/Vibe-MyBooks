@@ -207,6 +207,23 @@ function describeError(err: unknown): string {
         return 'This session has already been committed, failed, or cancelled. Start a new upload.';
       case 'IMPORT_POST_FAILED':
         return err.message;
+      case 'IMPORT_ALREADY_COMMITTED':
+        return 'This file has already been imported into this company. Importing it again would enter everything twice.';
+      case 'IMPORT_PERIOD_OVERLAP': {
+        const d = (err.details ?? {}) as Record<string, unknown>;
+        const range = typeof d['from'] === 'string' && typeof d['to'] === 'string' ? ` (${d['from']} to ${d['to']})` : '';
+        return `An earlier import already covers part of this file's dates${range}. Undo that import, or import only the dates it does not cover.`;
+      }
+      case 'IMPORT_BUSY':
+      case 'IMPORT_RUNNING':
+        return 'Another import is running for this company. Wait for it to finish, then try again.';
+      case 'IMPORT_ADMIN_REQUIRED':
+        return 'Only the company owner can commit or undo an import here. Ask the owner to do it.';
+      case 'IMPORT_AMOUNT_CENTS':
+      case 'AMOUNT_SUBCENT':
+        return 'An amount in the file has a fraction of a cent. Amounts must have at most 2 decimal places; correct the file and upload it again.';
+      case 'IMPORT_LOCKED_PERIOD':
+        return err.message; // names the closing date and the dates in the file
       default:
         return err.message;
     }
