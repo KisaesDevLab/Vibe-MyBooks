@@ -3,11 +3,8 @@
 // Free for small businesses; see LICENSE for terms.
 
 import { Fragment, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Ban, ChevronDown, ChevronRight, ListChecks, Search } from 'lucide-react';
 import type { ClientRulesOverviewRow, ClientRulesOverviewSortKey, ClientRulesPostTenantResult } from '@kis-books/shared';
-import { apiClient, setTokens } from '../../../api/client';
-import { useCompanyContext } from '../../../providers/CompanyProvider';
 import {
   useClientMappingOptions,
   useClientRulesOverview,

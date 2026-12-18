@@ -62,7 +62,7 @@ export function PromoteRuleModal({ rule, onClose, onSuccess }: Props) {
   if (!next) return null;
 
   // Accounts this rule sets with neither a system tag nor a standard tag
-  // (engine migration 0303; absent on an older engine): other clients match
+  // (engine migration 0311; absent on an older engine): other clients match
   // them only through a mapping.
   const targets = ruleTargetAccountIds(rule.actions);
   const byId = new Map((accounts.data?.data ?? []).map((a) => [a.id, a]));
