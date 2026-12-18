@@ -39,6 +39,10 @@ interface Props {
   // (undefined) on surfaces that don't support tier moves.
   onRequestPromote?: () => void;
   onRequestDemote?: () => void;
+  /** Tier a new rule starts on (Firm → Rules "New global rule" opens on Global). */
+  initialScope?: RuleScope;
+  /** Called with the rule the server created (create flow only), before onClose. */
+  onCreated?: (rule: ConditionalRule) => void;
   onClose: () => void;
 }
 
@@ -57,7 +61,7 @@ const EMPTY_ACTIONS: ActionsField = [{ type: 'set_account', accountId: '' }];
 // On save, the modal POSTs/PUTs the assembled rule. Server-side
 // Zod is the source of truth for validation; surface errors as
 // inline text rather than blocking the submit until edit time.
-export function RuleBuilderModal({ open, rule, firmRole, onRequestPromote, onRequestDemote, onClose }: Props) {
+export function RuleBuilderModal({ open, rule, firmRole, onRequestPromote, onRequestDemote, initialScope, onCreated, onClose }: Props) {
   // Per-tier role gates (mirror RulesTable): who may move a rule UP or DOWN
   // from its current scope. The server re-checks; this only governs visibility.
   const canPromote = (s: string) => !!firmRole && (
@@ -109,14 +113,14 @@ export function RuleBuilderModal({ open, rule, firmRole, onRequestPromote, onReq
       setContinueAfterMatch(false);
       setConditions(EMPTY_CONDITION);
       setActions(EMPTY_ACTIONS);
-      setScope('tenant_user');
+      setScope(initialScope ?? 'tenant_user');
     }
     setJsonMode('view');
     setJsonValid(true);
     setJsonError(null);
     setSubmitError(null);
     setActiveTab('builder');
-  }, [open, rule]);
+  }, [open, rule, initialScope]);
 
   // Escape-to-close + body scroll lock. The original click-outside
   // backdrop handler stays — these are additive a11y wins.
@@ -171,7 +175,8 @@ export function RuleBuilderModal({ open, rule, firmRole, onRequestPromote, onReq
       if (rule) {
         await update.mutateAsync({ id: rule.id, patch: payload });
       } else {
-        await create.mutateAsync(payload);
+        const created = await create.mutateAsync(payload);
+        onCreated?.(created);
       }
       onClose();
     } catch (err) {
@@ -290,9 +295,9 @@ export function RuleBuilderModal({ open, rule, firmRole, onRequestPromote, onReq
                 </div>
                 {scope === 'global_firm' && (
                   <p className="text-[11px] text-amber-700">
-                    Global rules use account <code className="font-mono">system_tag</code>{' '}
-                    handles to resolve targets per-tenant. Pick accounts that have a
-                    matching tag in every managed tenant&apos;s Chart of Accounts.
+                    Global rules apply to every client your firm manages. Pick this client&apos;s
+                    accounts and vendors; after you create the rule you choose, for each other client,
+                    which of its accounts and vendors to use (matched by name, or by a standard tag).
                   </p>
                 )}
               </fieldset>

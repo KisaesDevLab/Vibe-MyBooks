@@ -31,6 +31,7 @@ vi.mock('../../../api/hooks/useGlobalRuleMatch', async (orig) => ({
 
 const { PromoteRuleModal } = await import('./PromoteRuleModal');
 const { changedChoices, defaultChoice } = await import('./GlobalMatchPanel');
+const { GlobalMatchModal } = await import('./GlobalMatchModal');
 
 const rule = {
   id: 'r1', name: 'City Power → Utilities', scope: 'tenant_firm',
@@ -148,5 +149,24 @@ describe('pre-selection and changed rows', () => {
     expect(defaultChoice(tagged)).toBe('');
     const client: MatchClient = { tenantId: 't', tenantName: 'T', canSave: true, targets: [tagged] };
     expect(changedChoices([client], { 't|account:s': 'y' })).toEqual([]);
+  });
+});
+
+describe('GlobalMatchModal (a rule that is already Global)', () => {
+  it('saves the changed picks and closes', async () => {
+    const onClose = vi.fn();
+    render(<GlobalMatchModal rule={{ id: 'r1', name: 'City Power → Utilities' }} onClose={onClose} />);
+    expect(screen.getByRole('dialog', { name: 'Match City Power → Utilities at your other clients' })).toBeInTheDocument();
+    expect(screen.getByText(/Nothing is saved until you save\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save 1 match' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(save).toHaveBeenCalledWith({ ruleId: 'r1', choices: [{ tenantId: 'tB', kind: 'account', sourceId: 'src-util', targetId: 'b-util' }] });
+    expect(promote).not.toHaveBeenCalled();
+  });
+
+  it('points to Client Rules Overview when the engine has no ranked matching', () => {
+    preview = { error: Object.assign(new Error('Not found'), { name: 'ApiError', status: 404 }) };
+    render(<GlobalMatchModal rule={{ id: 'r1', name: 'X' }} onClose={() => {}} />);
+    expect(screen.getByTestId('global-match-unavailable')).toHaveTextContent('Practice → Client Rules Overview');
   });
 });

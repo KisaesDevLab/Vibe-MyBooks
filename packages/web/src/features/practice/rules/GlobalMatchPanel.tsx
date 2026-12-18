@@ -111,7 +111,8 @@ function candidateLabel(c: { name: string; accountNumber: string | null; percent
   return `${c.name}${c.accountNumber ? ` · ${c.accountNumber}` : ''} — ${c.percent}%`;
 }
 
-export function GlobalMatchPanel({ state }: { state: GlobalMatchState }) {
+/** `saveVerb` names the dialog's button: "promote" (Promote to Global) or "save". */
+export function GlobalMatchPanel({ state, saveVerb = 'promote' }: { state: GlobalMatchState; saveVerb?: 'promote' | 'save' }) {
   if (!state.enabled || state.unavailable) return null;
   if (state.loading) {
     return (
@@ -147,7 +148,7 @@ export function GlobalMatchPanel({ state }: { state: GlobalMatchState }) {
         <p>
           Each client&apos;s accounts and vendors are ranked by how closely their name matches the text
           (100% is exact). Exact matches are pre-selected; anything else is kept as it is today until you
-          pick one. Nothing is saved until you promote.
+          pick one. Nothing is saved until you {saveVerb}.
         </p>
         <p>A pick applies at that client to every Firm or Global rule that sets the same account or vendor.</p>
       </div>

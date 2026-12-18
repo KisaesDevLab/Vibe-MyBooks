@@ -3,11 +3,15 @@
 // Free for small businesses; see LICENSE for terms.
 
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { Scale, ChevronRight } from 'lucide-react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Scale, ChevronRight, Link2, Plus, X } from 'lucide-react';
 import type { ConditionalRule } from '@kis-books/shared';
+import { Button } from '../../components/ui/Button';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
-import { useFirm } from '../../api/hooks/useFirms';
+import { useFirm, useFirmTenants } from '../../api/hooks/useFirms';
+import { useMe } from '../../api/hooks/useAuth';
+import { useSwitchAndOpen } from '../../hooks/useSwitchAndOpen';
+import { GlobalMatchModal } from '../practice/rules/GlobalMatchModal';
 import {
   useConditionalRules,
   useTenantOverrides,
@@ -30,6 +34,14 @@ export function FirmRulesPage() {
   // solo book tab this returns empty and the empty state surfaces.
   const { data, isLoading } = useConditionalRules({ scope: 'global_firm' });
   const [expandedRuleId, setExpandedRuleId] = useState<string | null>(null);
+  const [choosingClient, setChoosingClient] = useState(false);
+  const [matchingRule, setMatchingRule] = useState<ConditionalRule | null>(null);
+  const tenants = useFirmTenants(firmId ?? null);
+  const nameByTenant = new Map((tenants.data?.assignments ?? []).map((a) => [a.tenantId, a.tenantName]));
+  // The caller's role in THIS firm (GET /firms/:id), not the active
+  // client's firm: the New global rule picker exists to reach this firm's
+  // clients from anywhere.
+  const isFirmAdmin = firm.data?.myRole === 'firm_admin';
 
   if (!firmId) return null;
 
@@ -42,14 +54,19 @@ export function FirmRulesPage() {
         <FirmTabs firmId={firmId} active="rules" />
       </header>
 
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-gray-900">Global rules</h2>
           <p className="text-xs text-gray-500">
-            Auto-applied across every tenant your firm manages. Tenants can fork a global
-            for client-specific tweaks.
+            Applied to every client your firm manages. A client that needs a variation can fork a
+            Global rule for its own books.
           </p>
         </div>
+        {isFirmAdmin && (
+          <Button onClick={() => setChoosingClient(true)}>
+            <Plus className="h-4 w-4 mr-1" /> New global rule
+          </Button>
+        )}
       </div>
 
       {isLoading ? (
@@ -58,8 +75,8 @@ export function FirmRulesPage() {
         <div className="rounded-lg border border-gray-200 bg-white p-8 text-center">
           <Scale className="mx-auto h-8 w-8 text-gray-400" />
           <p className="mt-2 text-sm text-gray-500">
-            No global rules yet. Promote a tenant rule to global from the Practice
-            &rarr; Rules page on a managed tenant.
+            No Global rules yet.{isFirmAdmin ? ' Click New global rule, or promote' : ' A firm admin can create one, or promote'} a
+            Firm rule from Practice &rarr; Rules at one of your clients.
           </p>
         </div>
       ) : (
@@ -70,10 +87,97 @@ export function FirmRulesPage() {
               rule={r}
               expanded={expandedRuleId === r.id}
               onToggle={() => setExpandedRuleId((prev) => (prev === r.id ? null : r.id))}
+              // Matching runs in the active client's firm: offer it for this firm's rules only.
+              onMatch={isFirmAdmin && r.ownerFirmId === firmId ? () => setMatchingRule(r) : undefined}
+              nameByTenant={nameByTenant}
             />
           ))}
         </ul>
       )}
+
+      {choosingClient && (
+        <ChooseBaseClientDialog firmId={firmId} onClose={() => setChoosingClient(false)} />
+      )}
+      {matchingRule && <GlobalMatchModal rule={matchingRule} onClose={() => setMatchingRule(null)} />}
+    </div>
+  );
+}
+
+// A rule's accounts and vendors are one client's, so a new Global rule is
+// written on a client: pick it, then the rule builder opens there on the
+// Global tier. Another client means switching to it first.
+function ChooseBaseClientDialog({ firmId, onClose }: { firmId: string; onClose: () => void }) {
+  const tenants = useFirmTenants(firmId);
+  const me = useMe();
+  const navigate = useNavigate();
+  const switchAndOpen = useSwitchAndOpen();
+  const accessible = new Set((me.data?.accessibleTenants ?? []).map((t) => t.tenantId));
+  const activeTenantId = me.data?.activeTenantId ?? me.data?.user.tenantId ?? null;
+  const clients = (tenants.data?.assignments ?? [])
+    .filter((a) => a.isActive && accessible.has(a.tenantId))
+    .sort((a, b) => a.tenantName.localeCompare(b.tenantName));
+  const [chosen, setChosen] = useState<string>('');
+  const value = chosen || (clients.some((c) => c.tenantId === activeTenantId) ? activeTenantId ?? '' : '');
+  const path = '/practice/rules?new=global';
+
+  const handleContinue = () => {
+    if (!value) return;
+    if (value === activeTenantId) navigate(path);
+    else void switchAndOpen(value, path);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="new-global-rule-title"
+    >
+      <div className="bg-white rounded-lg shadow-xl w-full max-w-md flex flex-col">
+        <div className="flex items-center justify-between px-5 py-3 border-b border-gray-200">
+          <h2 id="new-global-rule-title" className="text-lg font-semibold text-gray-900">New global rule</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="rounded-md p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="px-5 py-4 flex flex-col gap-3 text-sm">
+          <p className="text-gray-700">
+            Write the rule at one of your clients: it uses that client&apos;s accounts and vendors. After you
+            create it, you choose which accounts and vendors to use at each other client.
+          </p>
+          {tenants.isLoading || me.isLoading ? (
+            <div className="h-9 animate-pulse rounded bg-gray-100" />
+          ) : tenants.isError ? (
+            <p className="text-rose-700">Could not load the firm&apos;s clients.</p>
+          ) : clients.length === 0 ? (
+            <p className="text-gray-500">You do not work any client this firm manages.</p>
+          ) : (
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-gray-700">Write it at</span>
+              <select
+                aria-label="Client to write the rule at"
+                value={value}
+                onChange={(e) => setChosen(e.target.value)}
+                className="rounded-md border border-gray-300 px-2 py-1.5"
+              >
+                <option value="" disabled>Choose a client…</option>
+                {clients.map((c) => (
+                  <option key={c.tenantId} value={c.tenantId}>
+                    {c.tenantName}{c.tenantId === activeTenantId ? ' (current)' : ''}
+                  </option>
+                ))}
+              </select>
+              {value && value !== activeTenantId && (
+                <span className="text-xs text-gray-500">You will switch to this client.</span>
+              )}
+            </label>
+          )}
+        </div>
+        <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-gray-200">
+          <Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button onClick={handleContinue} disabled={!value}>Continue</Button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -82,17 +186,22 @@ function GlobalRuleRow({
   rule,
   expanded,
   onToggle,
+  onMatch,
+  nameByTenant,
 }: {
   rule: ConditionalRule;
   expanded: boolean;
   onToggle: () => void;
+  onMatch?: () => void;
+  nameByTenant: Map<string, string>;
 }) {
   return (
     <li className="rounded-lg border border-gray-200 bg-white">
+      <div className="flex items-center">
       <button
         type="button"
         onClick={onToggle}
-        className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-gray-50"
+        className="flex-1 flex items-center justify-between px-4 py-3 text-left hover:bg-gray-50"
       >
         <div className="flex items-center gap-3">
           <ChevronRight
@@ -105,12 +214,23 @@ function GlobalRuleRow({
         </div>
         <span className="text-xs text-gray-500 font-mono">priority {rule.priority}</span>
       </button>
-      {expanded && <TenantOverridesPanel ruleId={rule.id} />}
+      {onMatch && (
+        <button
+          type="button"
+          onClick={onMatch}
+          aria-label={`Match ${rule.name} at clients`}
+          className="mx-2 inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-sky-700 hover:bg-sky-50"
+        >
+          <Link2 className="h-3.5 w-3.5" /> Match at clients
+        </button>
+      )}
+      </div>
+      {expanded && <TenantOverridesPanel ruleId={rule.id} nameByTenant={nameByTenant} />}
     </li>
   );
 }
 
-function TenantOverridesPanel({ ruleId }: { ruleId: string }) {
+function TenantOverridesPanel({ ruleId, nameByTenant }: { ruleId: string; nameByTenant: Map<string, string> }) {
   const { data, isLoading } = useTenantOverrides(ruleId);
   if (isLoading) {
     return (
@@ -123,18 +243,18 @@ function TenantOverridesPanel({ ruleId }: { ruleId: string }) {
   return (
     <div className="px-4 py-3 border-t border-gray-100 flex flex-col gap-2">
       <h3 className="text-xs font-semibold uppercase tracking-wider text-gray-600">
-        Tenant overrides ({overrides.length})
+        Client forks ({overrides.length})
       </h3>
       {overrides.length === 0 ? (
         <p className="text-xs italic text-gray-500">
-          No tenant has forked this rule. Every managed tenant runs the global verbatim.
+          No client has forked this rule. Every client your firm manages uses it as written.
         </p>
       ) : (
         <ul className="text-xs text-gray-700 flex flex-col gap-1">
           {overrides.map((o) => (
             <li key={o.ruleId} className="flex items-center gap-2">
               <TierBadge scope="tenant_firm" forked />
-              <span className="font-mono">{o.tenantId.slice(0, 8)}…</span>
+              <span>{nameByTenant.get(o.tenantId) ?? <span className="font-mono">{o.tenantId.slice(0, 8)}…</span>}</span>
               <span className="text-gray-500">
                 — last edited {new Date(o.updatedAt).toLocaleDateString()}
               </span>

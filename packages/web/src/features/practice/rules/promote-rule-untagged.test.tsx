@@ -25,6 +25,7 @@ vi.mock('../../../api/hooks/useAccounts', () => ({
   useAccounts: () => ({ data: { total: 2, data: [
     { id: 'a-util', name: 'Utilities', systemTag: null },
     { id: 'a-cash', name: 'Cash', systemTag: 'cash' },
+    { id: 'a-office', name: 'Office Supplies', systemTag: null, standardTag: 'office_supplies' },
   ] } }),
 }));
 
@@ -54,6 +55,10 @@ describe('PromoteRuleModal', () => {
     const { unmount } = render(<PromoteRuleModal rule={rule([{ type: 'set_account', accountId: 'a-cash' }])} onClose={() => {}} />);
     expect(screen.queryByTestId('untagged-targets')).toBeNull();
     unmount();
+    // A starter-chart account with a standard tag (engine migration 0303).
+    const second = render(<PromoteRuleModal rule={rule([{ type: 'set_account', accountId: 'a-office' }])} onClose={() => {}} />);
+    expect(screen.queryByTestId('untagged-targets')).toBeNull();
+    second.unmount();
     render(<PromoteRuleModal rule={rule([{ type: 'set_account', accountId: 'a-util' }], 'tenant_user')} onClose={() => {}} />);
     expect(screen.queryByTestId('untagged-targets')).toBeNull();
   });
