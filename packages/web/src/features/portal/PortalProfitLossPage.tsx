@@ -42,9 +42,18 @@ interface PLData {
 
 // Bank feed items dated in range that the bookkeeper has not posted yet,
 // sent to every contact who can open the P&L. moneyIn / moneyOut are
-// optional here so a response carrying only the gross amount still renders.
+// optional here so a response without the split still renders (the count
+// only: one gross figure would read like money missing from the P&L).
 type UnpostedBankFeed = Pick<PortalUnpostedBankFeed, 'count' | 'amount'>
   & Partial<Pick<PortalUnpostedBankFeed, 'moneyIn' | 'moneyOut'>>;
+
+// A finished request: its key (see PortalProfitLossPage) and either the
+// statement or the error message.
+interface PLResult {
+  key: string;
+  data?: PLData;
+  error?: string;
+}
 
 interface TxnLine {
   transactionId: string;
@@ -121,35 +130,39 @@ export function PortalProfitLossPage() {
   const [start, setStart] = useState(initial.start);
   const [end, setEnd] = useState(initial.end);
   const [preset, setPreset] = useState<PresetKey | null>('this-month');
-  const [data, setData] = useState<PLData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<PLResult | null>(null);
   const [drill, setDrill] = useState<PLEntry | null>(null);
 
   const rangeValid = !!start && !!end && start <= end;
 
+  // Every result remembers the request it answers (company, range, retry
+  // count). Loading, the statement and the error are all read from whether
+  // that request is the one on screen now, so none of them can outlive the
+  // dates they belong to: an old statement never flashes under new dates,
+  // an old error never sits under an invalid range, and a request dropped
+  // half-way never leaves the skeleton up.
+  const wanted = activeCompanyId && rangeValid
+    ? `${activeCompanyId}|${start}|${end}|${attempt}`
+    : null;
+  const current = wanted !== null && result?.key === wanted ? result : null;
+  const loading = wanted !== null && current === null;
+  const error = current?.error ?? null;
+  const data = current?.data ?? null;
+
   useEffect(() => {
-    if (!activeCompanyId || !rangeValid) {
-      // Nothing to load. A request cancelled on the way here never clears
-      // the flag itself, so clear it or the skeleton stays up for good.
-      setLoading(false);
-      return;
-    }
+    if (!activeCompanyId || wanted === null) return;
     let cancelled = false;
-    setLoading(true);
-    setError(null);
     const qs = new URLSearchParams({ companyId: activeCompanyId, start_date: start, end_date: end });
     fetch(`${import.meta.env.BASE_URL}api/portal/profit-loss?${qs}`, { credentials: 'include' })
       .then(async (r) => {
         if (!r.ok) throw new Error(await errorMessage(r));
         return r.json() as Promise<PLData>;
       })
-      .then((body) => { if (!cancelled) setData(body); })
-      .catch((e: Error) => { if (!cancelled) setError(e.message); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+      .then((body) => { if (!cancelled) setResult({ key: wanted, data: body }); })
+      .catch((e: Error) => { if (!cancelled) setResult({ key: wanted, error: e.message }); });
     return () => { cancelled = true; };
-  }, [activeCompanyId, start, end, rangeValid, attempt]);
+  }, [activeCompanyId, start, end, wanted]);
 
   const applyPreset = (key: PresetKey) => {
     const r = presetRange(key);
@@ -214,10 +227,8 @@ export function PortalProfitLossPage() {
 
   const netLoss = !!data && data.netIncome < 0;
 
-  // The statement on screen belongs to the last valid range. While the
-  // inputs hold an invalid one, hide it rather than show it under dates it
-  // was not built for.
-  const shown = rangeValid ? data : null;
+  // `data` is only ever the statement for the dates on screen (see above).
+  const shown = data;
   // Only when there is something waiting: a company with no bank feed, or
   // none in this period, gets no line at all.
   const unposted = shown?.unpostedBankFeed && shown.unpostedBankFeed.count > 0
@@ -281,6 +292,12 @@ export function PortalProfitLossPage() {
         </div>
       </div>
       {!rangeValid && <p className="text-xs text-red-600">Choose a start date on or before the end date.</p>}
+
+      {!activeCompanyId && (
+        <div className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">
+          No company is selected, so there is no Profit &amp; Loss to show. If you expected to see one, ask your bookkeeper.
+        </div>
+      )}
 
       {loading && (
         <div className="space-y-3" aria-busy="true" aria-label="Loading profit and loss">
@@ -369,8 +386,7 @@ export function PortalProfitLossPage() {
 // amount belongs in the figures above, and money in and money out are
 // shown apart rather than as one number that reads like a missing total.
 // Plain text on purpose: there is nothing in the ledger to drill into.
-function UnpostedBankFeedLine({ count, amount, moneyIn, moneyOut }: UnpostedBankFeed) {
-  const split = moneyIn !== undefined && moneyOut !== undefined;
+function UnpostedBankFeedLine({ count, moneyIn, moneyOut }: UnpostedBankFeed) {
   return (
     <div
       className="bg-white border border-gray-200 rounded-xl flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5 pl-4 pr-4 sm:pl-6 sm:pr-6 text-sm"
@@ -382,7 +398,7 @@ function UnpostedBankFeedLine({ count, amount, moneyIn, moneyOut }: UnpostedBank
           {count} {count === 1 ? 'transaction' : 'transactions'} in this period. Not in the figures above, and some may not change profit.
         </p>
       </div>
-      {split ? (
+      {moneyIn !== undefined && moneyOut !== undefined && (
         <dl className="flex gap-4 shrink-0 text-right">
           <div>
             <dt className="text-xs text-gray-500">Money in</dt>
@@ -392,11 +408,6 @@ function UnpostedBankFeedLine({ count, amount, moneyIn, moneyOut }: UnpostedBank
             <dt className="text-xs text-gray-500">Money out</dt>
             <dd className="tabular-nums text-gray-900">{money.format(moneyOut)}</dd>
           </div>
-        </dl>
-      ) : (
-        <dl className="shrink-0 text-right">
-          <dt className="text-xs text-gray-500">Total in and out</dt>
-          <dd className="tabular-nums text-gray-900">{money.format(amount)}</dd>
         </dl>
       )}
     </div>

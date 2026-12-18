@@ -19,6 +19,7 @@ import { useToast } from '../../components/ui/Toaster';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { Check, AlertTriangle, Save, Send, Ban } from 'lucide-react';
 
+import { formatMoney } from '../../utils/money';
 function compute(lines: DailySalesTemplateLine[], values: Record<string, string>) {
   let debits = 0, credits = 0, sales = 0, tax = 0, payments = 0;
   const unmapped: string[] = [];
@@ -32,7 +33,7 @@ function compute(lines: DailySalesTemplateLine[], values: Record<string, string>
   }
   return { debits, credits, overShort: debits - credits, sales, tax, payments, unmapped };
 }
-const usd = (n: number) => `$${n.toFixed(2)}`;
+const usd = (n: number) => formatMoney(n);
 
 function todayISO(): string {
   // Local date as YYYY-MM-DD without pulling a date lib.

@@ -18,6 +18,7 @@ import type { Item } from '@kis-books/shared';
 import { CommitInput } from '../../components/forms/CommitInput';
 import { STICKY_TABLE_CARD, STICKY_THEAD } from '../../components/ui/stickyTable';
 
+import { formatMoney } from '../../utils/money';
 const PAGE_SIZE = 100;
 const SORT_KEYS: readonly ItemSortKey[] = ['name', 'price', 'taxable', 'status'];
 const STATUS_OPTIONS = [{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }];
@@ -76,7 +77,7 @@ export function ItemsListPage() {
 
   const formatPrice = (price: string | null) => {
     if (!price) return '--';
-    return `$${parseFloat(price).toFixed(2)}`;
+    return formatMoney(parseFloat(price));
   };
 
   const truncate = (text: string | null, maxLen: number) => {

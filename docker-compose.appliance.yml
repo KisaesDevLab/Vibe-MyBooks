@@ -112,6 +112,11 @@ services:
     networks: [vibe_net]
     environment:
       <<: *app-env
+      # Opt-in (see .env.example): a Node heap cap, and leaving the shared
+      # schedulers (backups, recurring...) to the worker. Off by default:
+      # the api has the larger memory limit for big backups and restores.
+      NODE_OPTIONS: ${VIBE_MYBOOKS_API_NODE_OPTIONS:-}
+      SCHEDULERS_IN_WORKER: ${VIBE_MYBOOKS_SCHEDULERS_IN_WORKER:-0}
     volumes:
       # /data root carries installation-identity state (.sentinel, .host-id,
       # .env.recovery, config/.initialized); without a volume it lives on the
@@ -175,6 +180,7 @@ services:
     networks: [vibe_net]
     environment:
       <<: *app-env
+      NODE_OPTIONS: ${VIBE_MYBOOKS_WORKER_NODE_OPTIONS:-}
     volumes:
       # /data root carries installation-identity state (.sentinel, .host-id,
       # .env.recovery, config/.initialized); without a volume it lives on the
@@ -203,7 +209,8 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
-    mem_limit: ${VIBE_MYBOOKS_WORKER_MEM_LIMIT:-512m}
+    # Prints PDFs for the API too; under 700m it leaves them to the API.
+    mem_limit: ${VIBE_MYBOOKS_WORKER_MEM_LIMIT:-768m}
     mem_reservation: 128m
     logging: *default-logging
 

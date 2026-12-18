@@ -31,6 +31,17 @@ export function toLocalISODate(d: Date): string {
 }
 
 /**
+ * Show a calendar day ("2026-10-31", or a timestamp whose date part is the
+ * day) in the browser's locale, without a timezone shift:
+ * `new Date('2026-10-31')` is midnight UTC, which reads 10/30 in the US.
+ */
+export function formatDateOnly(value: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  if (!m) return value;
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).toLocaleDateString();
+}
+
+/**
  * The fiscal year window (start/end, inclusive) containing `onDate`
  * (defaults to local today) for a company whose fiscal year starts in
  * `fyStartMonth` (1-based). July start → Jul 1 .. Jun 30.

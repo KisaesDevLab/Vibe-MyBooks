@@ -9,7 +9,9 @@
 //     in and out apart, sits after the percentages note, and appears only
 //     when the API sends it with something waiting
 //   - an invalid date range hides the statement instead of leaving the old
-//     one (or the skeleton) on screen
+//     one (or the skeleton, or an old error) on screen
+//   - a new range never shows the previous range's statement, even briefly
+//   - no company selected: a message, no request
 //   - clicking a row opens the account's transactions
 //   - "Ask a question" posts the transactionId to the existing ask endpoint
 //   - no ask button without questionsForUsAccess
@@ -19,6 +21,7 @@ import { screen, waitFor, fireEvent } from '@testing-library/react';
 import { renderRoute } from '../../test-utils';
 
 let questionsForUsAccess = true;
+let activeCompanyId: string | null = 'co1';
 
 vi.mock('./PortalLayout', () => ({
   usePortal: () => ({
@@ -29,7 +32,7 @@ vi.mock('./PortalLayout', () => ({
       },
       preview: null,
     },
-    activeCompanyId: 'co1',
+    activeCompanyId,
     fullName: 'Cli Ent',
     refresh: async () => {},
   }),
@@ -70,6 +73,7 @@ function json(body: unknown, status = 200): Promise<Response> {
 
 beforeEach(() => {
   questionsForUsAccess = true;
+  activeCompanyId = 'co1';
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
   vi.stubEnv('BASE_URL', '/mb/');
@@ -130,11 +134,14 @@ describe('PortalProfitLossPage', () => {
     expect(line.textContent).toContain('1 transaction in this period');
   });
 
-  it('shows one gross total when the API sends no in/out split', async () => {
+  it('shows only the count when the API sends no in/out split', async () => {
     fetchMock.mockImplementation(() => json({ ...pl, unpostedBankFeed: { count: 2, amount: 310 } }));
     renderRoute(<PortalProfitLossPage />);
     await waitFor(() => expect(screen.getByTestId('unposted-bank-feed')).toBeTruthy());
-    expect(screen.getByTestId('unposted-bank-feed').textContent).toContain('Total in and out$310.00');
+    const line = screen.getByTestId('unposted-bank-feed');
+    expect(line.textContent).toContain('2 transactions in this period');
+    // Never one gross figure that reads like money missing from the P&L.
+    expect(line.textContent).not.toContain('$310.00');
   });
 
   it('shows no unposted line when the API leaves the field off', async () => {
@@ -178,6 +185,39 @@ describe('PortalProfitLossPage', () => {
     expect(screen.getByLabelText('Loading profit and loss')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('From'), { target: { value: '' } });
     await waitFor(() => expect(screen.queryByLabelText('Loading profit and loss')).toBeNull());
+  });
+
+  it('drops an old error and its Retry when the range turns invalid', async () => {
+    fetchMock.mockImplementationOnce(() => json({ error: { message: 'Boom' } }, 500));
+    routeFetch();
+    renderRoute(<PortalProfitLossPage />);
+    await waitFor(() => expect(screen.getByText('Boom')).toBeTruthy());
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2999-01-01' } });
+    expect(screen.getByText('Choose a start date on or before the end date.')).toBeTruthy();
+    expect(screen.queryByText('Boom')).toBeNull();
+    expect(screen.queryByText('Retry')).toBeNull();
+  });
+
+  it('never shows the previous range statement under new dates', async () => {
+    let calls = 0;
+    fetchMock.mockImplementation(() => (++calls === 1 ? json(pl) : new Promise<Response>(() => {})));
+    renderRoute(<PortalProfitLossPage />);
+    await waitFor(() => expect(screen.getByText('Sales')).toBeTruthy());
+    // A different valid range: on the very first render after the change,
+    // the skeleton is up and the old statement and memo line are gone.
+    fireEvent.click(screen.getByText('Last year'));
+    expect(screen.queryByText('Sales')).toBeNull();
+    expect(screen.queryByTestId('unposted-bank-feed')).toBeNull();
+    expect(screen.getByLabelText('Loading profit and loss')).toBeTruthy();
+  });
+
+  it('says so when no company is selected, and requests nothing', async () => {
+    activeCompanyId = null;
+    routeFetch();
+    renderRoute(<PortalProfitLossPage />);
+    expect(screen.getByText(/No company is selected/)).toBeTruthy();
+    expect(screen.queryByLabelText('Loading profit and loss')).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('shows an error with a working Retry', async () => {

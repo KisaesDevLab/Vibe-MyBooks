@@ -10,7 +10,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
 import { renderRoute } from '../../test-utils';
-import { apMocks, accountsMocks, passthroughQuery } from '../../test-mocks';
+import { apMocks, accountsMocks, companyMocks, passthroughQuery } from '../../test-mocks';
 
 const navigate = vi.fn();
 vi.mock('react-router-dom', async () => {
@@ -31,6 +31,7 @@ vi.mock('../../api/hooks/useAp', () => ({
   usePayBills: () => ({ mutate, isPending: false }),
 }));
 vi.mock('../../api/hooks/useAccounts', () => accountsMocks());
+vi.mock('../../api/hooks/useCompany', () => companyMocks());
 vi.mock('../../api/hooks/useChecks', () => ({
   useCheckSettings: passthroughQuery({ settings: { defaultBankAccountId: 'bank-1' } }),
 }));

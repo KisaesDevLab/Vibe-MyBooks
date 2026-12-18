@@ -20,6 +20,7 @@ import type { BillStatus } from '@kis-books/shared';
 import { CommitInput } from '../../components/forms/CommitInput';
 import { STICKY_TABLE_CARD, STICKY_THEAD } from '../../components/ui/stickyTable';
 
+import { formatMoney } from '../../utils/money';
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
   unpaid: { label: 'Unpaid', color: 'bg-yellow-100 text-yellow-800' },
   partial: { label: 'Partial', color: 'bg-blue-100 text-blue-800' },
@@ -190,10 +191,10 @@ export function BillListPage() {
                       </span>
                     </td>
                     <td className="py-2 px-3 text-sm text-right font-mono">
-                      ${parseFloat(b.total || '0').toFixed(2)}
+                      {formatMoney(parseFloat(b.total || '0'))}
                     </td>
                     <td className="py-2 px-3 text-sm text-right font-mono">
-                      ${parseFloat(b.balanceDue || '0').toFixed(2)}
+                      {formatMoney(parseFloat(b.balanceDue || '0'))}
                     </td>
                   </tr>
                 );

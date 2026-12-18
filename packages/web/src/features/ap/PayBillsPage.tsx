@@ -7,6 +7,7 @@ import { todayLocalISO } from '../../utils/date';
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { usePayableBills, usePayBills } from '../../api/hooks/useAp';
+import { useCompanySettings } from '../../api/hooks/useCompany';
 import { useCheckSettings } from '../../api/hooks/useChecks';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
@@ -16,7 +17,9 @@ import { MoneyInput } from '../../components/forms/MoneyInput';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { useToast } from '../../components/ui/Toaster';
 import { CHECK_MEMO_PRINT_LIMIT, type BillPaymentMethod } from '@kis-books/shared';
+import { displayBalanceMoney, subCentPart, wholeCentsDown } from './subCentBalance';
 
+import { formatMoney } from '../../utils/money';
 interface BillSelection {
   selected: boolean;
   amount: string;
@@ -94,7 +97,7 @@ export function PayBillsPage() {
         delete next[billId];
         return next;
       }
-      return { ...prev, [billId]: { selected: true, amount: parseFloat(balanceDue || '0').toFixed(2) } };
+      return { ...prev, [billId]: { selected: true, amount: wholeCentsDown(balanceDue || '0') } };
     });
   };
 
@@ -121,7 +124,7 @@ export function PayBillsPage() {
         ...prev,
         [creditId]: {
           selected: true,
-          amount: parseFloat(balanceDue || '0').toFixed(2),
+          amount: wholeCentsDown(balanceDue || '0'),
           billId: targetBill.id,
         },
       };
@@ -156,6 +159,18 @@ export function PayBillsPage() {
     0,
   );
   const netPayment = Math.max(0, totalBills - totalCredits);
+
+  // Bills saved before whole cents (balance 100.005) paid down to their
+  // fraction: the engine writes the fraction off to a discount account, so
+  // one has to be named (the company default, if any, is offered).
+  const writesOffFraction = selectedBillIds.some((id) => {
+    const bill = bills.find((b) => b.id === id);
+    const balance = bill?.balanceDue || '0';
+    return !!subCentPart(balance) && billSelections[id]?.amount === wholeCentsDown(balance);
+  });
+  const { data: companySettings } = useCompanySettings();
+  const [writeOffAccountId, setWriteOffAccountId] = useState('');
+  const writeOffAccount = writeOffAccountId || companySettings?.settings?.billDiscountAccountId || '';
 
   const filteredCredits = useMemo(() => {
     // Only show credits for vendors who have a selected bill
@@ -203,7 +218,7 @@ export function PayBillsPage() {
   // date. The DatePicker has `required` but native validation only
   // fires on form submit; keeping it in canSubmit guards the
   // imperative button click path too.
-  const canSubmit = bankAccountId && selectedBillIds.length > 0 && txnDate.length > 0;
+  const canSubmit = bankAccountId && selectedBillIds.length > 0 && txnDate.length > 0 && (!writesOffFraction || !!writeOffAccount);
   const paysByCheck = method === 'check' || method === 'check_handwritten';
 
   const handlePay = () => {
@@ -230,6 +245,7 @@ export function PayBillsPage() {
         referenceNumber: paysByCheck ? undefined : referenceNumber.trim() || undefined,
         bills: billsPayload,
         credits: creditsPayload.length > 0 ? creditsPayload : undefined,
+        discountAccountId: writesOffFraction ? writeOffAccount : undefined,
       },
       {
         onSuccess: (result) => {
@@ -351,7 +367,7 @@ export function PayBillsPage() {
             <tbody>
               {bills.map((b) => {
                 const sel = billSelections[b.id];
-                const balance = parseFloat(b.balanceDue || '0');
+                const fraction = subCentPart(b.balanceDue || '0');
                 const overdue = b.daysOverdue && b.daysOverdue > 0;
                 return (
                   <tr key={b.id} className="border-b last:border-0">
@@ -369,13 +385,20 @@ export function PayBillsPage() {
                       {b.dueDate || '—'}
                       {overdue ? ` (${b.daysOverdue}d)` : ''}
                     </td>
-                    <td className="py-2 px-2 text-sm text-right font-mono">${balance.toFixed(2)}</td>
+                    <td className="py-2 px-2 text-sm text-right font-mono">{displayBalanceMoney(b.balanceDue || '0')}</td>
                     <td className="py-2 px-2">
                       {sel?.selected ? (
-                        <MoneyInput
-                          value={sel.amount}
-                          onChange={(v) => updateBillAmount(b.id, v)}
-                        />
+                        <>
+                          <MoneyInput
+                            value={sel.amount}
+                            onChange={(v) => updateBillAmount(b.id, v)}
+                          />
+                          {fraction && sel.amount === wholeCentsDown(b.balanceDue || '0') && (
+                            <p className="mt-1 text-xs text-gray-500">
+                              The last ${fraction} (saved before whole cents) is written off to the bill discount account.
+                            </p>
+                          )}
+                        </>
                       ) : (
                         <span className="text-xs text-gray-400">—</span>
                       )}
@@ -388,6 +411,23 @@ export function PayBillsPage() {
           </div>
         )}
       </div>
+
+      {writesOffFraction && (
+        <div className="bg-amber-50 rounded-lg border border-amber-200 p-4 mb-4">
+          <p className="text-sm text-amber-900 mb-3">
+            A selected bill has a balance with a fraction of a cent, saved before amounts were whole cents. It is paid in
+            whole cents and the fraction is written off to this account.
+          </p>
+          <div className="max-w-sm">
+            <AccountSelector
+              label="Write-off account"
+              value={writeOffAccount}
+              onChange={setWriteOffAccountId}
+              required
+            />
+          </div>
+        </div>
+      )}
 
       {/* Credits */}
       {filteredCredits.length > 0 && (
@@ -424,7 +464,7 @@ export function PayBillsPage() {
                     <td className="py-2 px-2 text-sm font-mono">{c.txnNumber}</td>
                     <td className="py-2 px-2 text-sm">{c.txnDate}</td>
                     <td className="py-2 px-2 text-sm text-right font-mono">
-                      ${parseFloat(c.balanceDue || '0').toFixed(2)}
+                      {displayBalanceMoney(c.balanceDue || '0')}
                     </td>
                     <td className="py-2 px-2">
                       {sel?.selected ? (
@@ -463,17 +503,17 @@ export function PayBillsPage() {
           <div className="w-80 space-y-1 text-sm">
             <div className="flex justify-between">
               <span>Bills selected ({selectedBillIds.length})</span>
-              <span className="font-mono">${totalBills.toFixed(2)}</span>
+              <span className="font-mono">{formatMoney(totalBills)}</span>
             </div>
             {totalCredits > 0 && (
               <div className="flex justify-between text-gray-600">
                 <span>Credits applied ({selectedCreditIds.length})</span>
-                <span className="font-mono">-${totalCredits.toFixed(2)}</span>
+                <span className="font-mono">-{formatMoney(totalCredits)}</span>
               </div>
             )}
             <div className="flex justify-between font-bold text-lg border-t pt-2">
               <span>Net Payment</span>
-              <span className="font-mono">${netPayment.toFixed(2)}</span>
+              <span className="font-mono">{formatMoney(netPayment)}</span>
             </div>
           </div>
         </div>
@@ -483,7 +523,7 @@ export function PayBillsPage() {
 
       <div className="flex gap-3">
         <Button type="button" onClick={handlePay} disabled={!canSubmit} loading={payBills.isPending}>
-          {netPayment === 0 ? 'Apply Credits' : 'Pay Selected'}
+          {totalBills > 0 && netPayment === 0 ? 'Apply Credits' : 'Pay Selected'}
         </Button>
         <Button type="button" variant="secondary" onClick={() => navigate('/bills')}>Cancel</Button>
       </div>

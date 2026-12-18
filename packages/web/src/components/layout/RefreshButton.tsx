@@ -6,15 +6,19 @@
 //
 // useLedgerFreshness keeps screens current for anything that moves the GL,
 // but plenty of writes never touch journal_lines — bank feed rows, contacts,
-// rules, document requests, settings — so a screen can still sit stale until
-// something remounts it. This is the escape hatch: mark EVERY cached query
-// stale. The ones on screen refetch now; the rest refetch when next shown.
+// rules, document requests — so a screen can still sit stale until something
+// remounts it. This is the escape hatch: mark every ledger-derived cached
+// query stale (the same set useLedgerFreshness refreshes — everything except
+// identity and configuration such as the signed-in user, feature flags, firms
+// and company settings, which no data entry changes). The ones on screen
+// refetch now; the rest refetch when next shown.
 // Unlike a browser reload it keeps the route, scroll position and any
 // half-entered form.
 
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
+import { isLedgerDerivedQueryKey } from '../../api/ledgerQueryScope';
 
 // Fast refetches finish before the eye registers anything. Hold the spinner
 // this long so a click always reads as "it did something".
@@ -31,7 +35,9 @@ export function RefreshButton() {
       await Promise.all([
         // Resolves once the active queries have settled. A failed refetch
         // surfaces through that screen's own error state, not here.
-        queryClient.invalidateQueries().catch(() => undefined),
+        queryClient
+          .invalidateQueries({ predicate: (q) => isLedgerDerivedQueryKey(q.queryKey) })
+          .catch(() => undefined),
         new Promise((resolve) => setTimeout(resolve, MIN_SPIN_MS)),
       ]);
     } finally {
