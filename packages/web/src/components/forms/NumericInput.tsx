@@ -22,6 +22,8 @@ export interface NumericInputProps
   allowNegative?: boolean;
   /** Whole numbers only (counts, days, months …). */
   integer?: boolean;
+  /** Round a plain typed number to `decimals` places when the field is left (amounts that post). */
+  roundPlain?: boolean;
 }
 
 /**
@@ -32,13 +34,13 @@ export interface NumericInputProps
  * invalid entry keeps a red border + tooltip after the field is left.
  */
 export const NumericInput = forwardRef<HTMLInputElement, NumericInputProps>(function NumericInput(
-  { value, onChange, decimals, padDecimals, min, max, step: _step, allowNegative, integer, onBlur, onFocus, onKeyDown, title, style, ...rest },
+  { value, onChange, decimals, padDecimals, min, max, step: _step, allowNegative, integer, roundPlain, onBlur, onFocus, onKeyDown, title, style, ...rest },
   ref,
 ) {
   const calc = useCalcInput({
     value: value === null || value === undefined ? '' : String(value),
     onChange, forwardedRef: ref, onBlur, onFocus, onKeyDown,
-    decimals, padDecimals, min, max, allowNegative, integer,
+    decimals, padDecimals, min, max, allowNegative, integer, roundPlain,
   });
   const negOk = allowNegative ?? !(min !== undefined && min >= 0);
   const bubbleVisible = calc.focused && !!(calc.preview || calc.error);

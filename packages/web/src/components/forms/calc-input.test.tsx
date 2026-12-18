@@ -8,6 +8,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MoneyInput } from './MoneyInput';
 import { NumericInput } from './NumericInput';
+import { roundPlainNumberText } from './useCalcInput';
 
 function ControlledMoney(props: { onChange?: (v: string) => void; allowNegative?: boolean; initial?: string }) {
   const [v, setV] = useState(props.initial ?? '');
@@ -235,5 +236,60 @@ describe('onBlur with an invalid expression', () => {
     fireEvent.blur(el);
     expect(onBlur).not.toHaveBeenCalled();
     expect(el).toHaveAttribute('aria-invalid', 'true');
+  });
+});
+
+describe('whole cents: a typed amount is rounded when the field is left', () => {
+  it('roundPlainNumberText rounds half away from zero, exactly, and only when needed', () => {
+    expect(roundPlainNumberText('10.005', 2)).toBe('10.01');
+    expect(roundPlainNumberText('1.005', 2)).toBe('1.01'); // a float would give 1.00
+    expect(roundPlainNumberText('10.004', 2)).toBe('10.00');
+    expect(roundPlainNumberText('-10.005', 2)).toBe('-10.01');
+    expect(roundPlainNumberText('-0.001', 2)).toBe('0.00');
+    expect(roundPlainNumberText('.999', 2)).toBe('1.00');
+    expect(roundPlainNumberText('9007199254740993.555', 2)).toBe('9007199254740993.56');
+    // Nothing to round: kept as typed.
+    for (const s of ['10', '10.5', '10.50', '10.5000', '5.', '.5', '-', '']) expect(roundPlainNumberText(s, 2), s).toBe(s);
+  });
+
+  it('MoneyInput: "10.005" becomes "10.01" on blur and on Enter', async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(<><ControlledMoney onChange={onChange} /><button>other</button></>);
+    const el = screen.getByRole('textbox', { name: 'amt' }) as HTMLInputElement;
+    await user.type(el, '10.005');
+    await user.click(screen.getByText('other'));
+    expect(onChange).toHaveBeenLastCalledWith('10.01');
+    expect(el.value).toBe('10.01');
+    await user.clear(el);
+    await user.type(el, '2.345{Enter}');
+    expect(onChange).toHaveBeenLastCalledWith('2.35');
+  });
+
+  it('MoneyInput: a loaded value the user does not edit is left as it is', async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    render(<><ControlledMoney onChange={onChange} initial="10.0050" /><button>other</button></>);
+    const el = screen.getByRole('textbox', { name: 'amt' }) as HTMLInputElement;
+    await user.click(el);
+    await user.click(screen.getByText('other'));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(el.value).toBe('10.0050');
+  });
+
+  it('NumericInput rounds only with roundPlain', async () => {
+    const onChange = vi.fn();
+    const user = userEvent.setup();
+    function Cell({ roundPlain }: { roundPlain?: boolean }) {
+      const [v, setV] = useState('');
+      return <NumericInput aria-label={roundPlain ? 'rounded' : 'kept'} decimals={2} roundPlain={roundPlain} value={v} onChange={(n) => { onChange(n); setV(n); }} />;
+    }
+    render(<><Cell roundPlain /><Cell /><button>other</button></>);
+    await user.type(screen.getByRole('textbox', { name: 'rounded' }), '7.777');
+    await user.click(screen.getByText('other'));
+    expect(onChange).toHaveBeenLastCalledWith('7.78');
+    await user.type(screen.getByRole('textbox', { name: 'kept' }), '7.777');
+    await user.click(screen.getByText('other'));
+    expect(onChange).toHaveBeenLastCalledWith('7.777');
   });
 });
