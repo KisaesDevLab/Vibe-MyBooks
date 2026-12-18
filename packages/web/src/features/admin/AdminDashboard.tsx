@@ -7,6 +7,7 @@ import { apiClient } from '../../api/client';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { CloudflaredStatusCard } from './CloudflaredStatusCard';
 import { UpdateCheckCard } from './UpdateCheckCard';
+import { RecoveryWarning } from './RecoveryReadinessPanel';
 import {
   Building2,
   Users,
@@ -113,6 +114,8 @@ export function AdminDashboard() {
         <h1 className="text-2xl font-bold text-gray-900">Admin Dashboard</h1>
         <p className="text-sm text-gray-500 mt-1">System-wide overview and settings</p>
       </div>
+
+      <RecoveryWarning />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard title="Total Tenants" value={stats?.totalTenants ?? 0} icon={Building2} color="bg-blue-500" />
