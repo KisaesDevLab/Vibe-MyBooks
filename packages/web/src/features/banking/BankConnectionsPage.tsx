@@ -280,7 +280,8 @@ export function BankConnectionsPage() {
         publicToken,
         institutionId: metadata.institution?.institution_id,
         institutionName: metadata.institution?.name,
-        accounts: metadata.accounts,
+        // Link reports a missing mask as null; the API takes it as absent.
+        accounts: metadata.accounts.map((a) => ({ ...a, mask: a.mask ?? undefined })),
         linkSessionId: metadata.link_session_id,
       });
     } catch (err) {
