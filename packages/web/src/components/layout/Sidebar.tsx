@@ -2,7 +2,9 @@
 // Licensed under the PolyForm Small Business License 1.0.0.
 // Free for small businesses; see LICENSE for terms.
 
-import { NavLink, useNavigate } from 'react-router-dom';
+import { useSimpleMode } from '../../hooks/useSimpleMode';
+import { SIMPLE_MODE_NEW_MENU, isSimpleModeHiddenPath } from '../../simple-mode';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -64,6 +66,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useLogout, useMe } from '../../api/hooks/useAuth';
+import { signInRoute } from '../../api/client';
 import { SidebarDisplayControls } from './SidebarDisplayControls';
 import { CompanySwitcher } from './CompanySwitcher';
 import { PracticeGroup } from './PracticeGroup';
@@ -236,11 +239,31 @@ const navGroups: NavGroup[] = [
   },
 ];
 
+// Menu paths nested under another menu path (Batch Entry under
+// Transactions, Bank Deposit under Banking, Budget vs. Actuals under
+// Budgets). On such a page only the nested entry is highlighted; the
+// parent still lights up for its own pages (a transaction's detail page).
+const MENU_PATHS: readonly string[] = [...adminNavItems, ...navGroups.flatMap((g) => g.items)].map((i) => i.to);
+
+/** The longer menu paths under `to` that take the highlight from it. */
+export function nestedMenuPaths(to: string, paths: readonly string[] = MENU_PATHS): string[] {
+  if (to === '/') return [];
+  return paths.filter((p) => p.startsWith(`${to}/`));
+}
+
+/** Whether a nested menu entry owns this location. */
+export function shadowedByNested(pathname: string, nested: readonly string[]): boolean {
+  return nested.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+}
+
 function SidebarLink({ item, end, onClick, collapsed }: { item: NavItem; end?: boolean; onClick?: () => void; collapsed?: boolean }) {
+  const { pathname } = useLocation();
+  const shadowed = shadowedByNested(pathname, nestedMenuPaths(item.to));
   return (
     <NavLink
       to={item.to}
       end={end}
+      aria-current={shadowed ? 'false' : 'page'}
       onClick={onClick}
       // Collapsed rail: icon-only, centered, with the label surfaced via
       // title (hover tooltip) + aria-label (screen readers).
@@ -250,10 +273,10 @@ function SidebarLink({ item, end, onClick, collapsed }: { item: NavItem; end?: b
         clsx(
           'flex items-center rounded-lg text-sm font-medium transition-colors',
           collapsed ? 'justify-center px-2 py-2' : 'gap-3 px-3 py-2',
-          isActive ? 'sidebar-active' : 'sidebar-item',
+          isActive && !shadowed ? 'sidebar-active' : 'sidebar-item',
         )
       }
-      style={({ isActive }) => isActive
+      style={({ isActive }) => isActive && !shadowed
         ? { backgroundColor: '#1F2937', color: '#FFFFFF' }
         : { color: '#D1D5DB' }
       }
@@ -337,6 +360,11 @@ const newTxnOptions = [
 
 function NewTransactionButton({ collapsed }: { collapsed?: boolean }) {
   const navigate = useNavigate();
+  const { restricted: simpleRestricted } = useSimpleMode();
+  // Simple Mode (D13): a restricted user's New menu holds only the kept forms.
+  const options = simpleRestricted
+    ? SIMPLE_MODE_NEW_MENU.map((path) => newTxnOptions.find((o) => o.path === path)).filter((o): o is typeof newTxnOptions[number] => !!o)
+    : newTxnOptions;
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -386,7 +414,7 @@ function NewTransactionButton({ collapsed }: { collapsed?: boolean }) {
           className="w-48 bg-white rounded-lg border border-gray-200 shadow-lg py-1"
           style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, zIndex: 9999 }}
         >
-          {newTxnOptions.map((opt) => (
+          {options.map((opt) => (
             <button
               key={opt.path}
               onClick={() => { navigate(opt.path); setOpen(false); }}
@@ -464,6 +492,7 @@ const DEFAULT_APP_NAME = 'Vibe MyBooks';
 // rail ignores the per-group collapse state. The mobile drawer always
 // receives collapsed={false} (see AppShell).
 export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => void; collapsed?: boolean }) {
+  const { restricted: simpleRestricted } = useSimpleMode();
   const logout = useLogout();
   const { data: meData } = useMe();
   const isSuperAdmin = meData?.user?.isSuperAdmin === true;
@@ -492,9 +521,11 @@ export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => 
   const isCustomAppName = meData?.branding?.isCustomName === true;
 
   const handleLogout = () => {
+    // Back to the sign-in page this browser uses (the firm page after a firm sign-in).
+    const page = signInRoute().slice(1);
     logout.mutate(undefined, {
       onSuccess: () => {
-        window.location.href = `${import.meta.env.BASE_URL}login`;
+        window.location.href = `${import.meta.env.BASE_URL}${page}`;
       },
     });
   };
@@ -537,6 +568,10 @@ export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => 
         )}
 
         {navGroups.map((group, gi) => {
+          // Simple Mode (D7): a restricted user doesn't see hidden screens,
+          // and a group left with nothing (Sales, Payables, Payroll) goes too.
+          const groupItems = simpleRestricted ? group.items.filter((item) => !isSimpleModeHiddenPath(item.to)) : group.items;
+          if (groupItems.length === 0) return null;
           const isCollapsed = group.label ? collapsedGroups[group.label] === true : false;
           // Rail mode has no group headers, so honoring the per-group
           // collapse state would strand items with no way to reach
@@ -565,7 +600,7 @@ export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => 
               {expanded && (
                 <>
                   {group.label === 'Transactions' && <NewTransactionButton collapsed={collapsed} />}
-                  {group.items
+                  {groupItems
                     // requiresWrite items hide from readonly accounts —
                     // the StaffWriteRoute gate would redirect them away
                     // anyway, but seeing a link that won't work is worse

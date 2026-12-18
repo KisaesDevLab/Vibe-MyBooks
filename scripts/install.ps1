@@ -222,6 +222,14 @@ if ($update) {
         Write-Err "Failed to pull updates."
         Pause-Then-Exit 1
     }
+    # The engine (engine/) is a git submodule. The running stack uses the
+    # prebuilt images, but operator scripts read engine sources from the
+    # checkout, so keep it in step with the pin (as install.sh does).
+    & git submodule update --init
+    if ($LASTEXITCODE -ne 0) {
+        Write-Err "Could not update the engine submodule (engine/). Run: cd $InstallDir; git submodule update --init"
+        Pause-Then-Exit 1
+    }
 
     Write-Info "Pulling latest image..."
     & docker compose -f $ComposeFile pull
@@ -242,7 +250,11 @@ if (Test-Path $InstallDir) {
     }
 } else {
     Write-Info "Cloning Vibe MyBooks to $InstallDir..."
-    & git clone $Repo $InstallDir
+    & git clone --recurse-submodules $Repo $InstallDir
+    if ($LASTEXITCODE -ne 0) {
+        Write-Err "Failed to download Vibe MyBooks."
+        Pause-Then-Exit 1
+    }
 }
 
 Set-Location $InstallDir
@@ -270,6 +282,7 @@ if (-not (Test-Path $envFile)) {
     $encryptionKey       = New-SecretHex 32  # 64 hex chars / 32 bytes
     $plaidEncryptionKey  = New-SecretHex 32  # 64 hex chars / 32 bytes
     $postgresPassword    = New-SecretHex 16  # 32 hex chars
+    $redisPassword       = New-SecretHex 24  # 48 hex chars, safe inside REDIS_URL
     $generatedAt         = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm:ss UTC')
 
     $envContent = @"
@@ -280,6 +293,9 @@ if (-not (Test-Path $envFile)) {
 POSTGRES_USER=kisbooks
 POSTGRES_PASSWORD=$postgresPassword
 POSTGRES_DB=kisbooks
+
+# Redis AUTH (hex, so it is safe inside REDIS_URL)
+REDIS_PASSWORD=$redisPassword
 
 # Auth / crypto
 JWT_SECRET=$jwtSecret

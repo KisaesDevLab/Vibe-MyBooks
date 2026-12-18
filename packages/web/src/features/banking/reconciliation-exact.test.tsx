@@ -21,6 +21,7 @@ const undoMutate = vi.fn();
 let recon: Record<string, unknown>;
 let me: { user: { id: string; role: string; isSuperAdmin: boolean } };
 let history: Array<Record<string, unknown>> = [];
+let accountType = 'asset';
 
 const statements = [{
   id: 'stmt-1', accountId: 'acct-1', accountName: 'Operating Checking', accountNumber: '1010',
@@ -48,7 +49,10 @@ vi.mock('../../api/hooks/useBanking', () => ({
   useUndoReconciliation: () => ({ ...passthroughMutation(), mutate: undoMutate }),
 }));
 vi.mock('../../api/hooks/useAuth', () => ({ useMe: () => ({ data: me }) }));
-vi.mock('../../api/hooks/useAccounts', () => accountsMocks());
+vi.mock('../../api/hooks/useAccounts', () => ({
+  ...accountsMocks(),
+  useAccount: () => ({ data: { account: { id: 'acct-1', accountType } } }),
+}));
 vi.mock('../../api/hooks/useContacts', () => contactsMocks());
 vi.mock('../../api/hooks/useCompany', () => companyMocks());
 vi.mock('../../api/hooks/useTags', () => tagsMocks());
@@ -92,6 +96,21 @@ describe('Reconcile worksheet — exact difference', () => {
   beforeEach(() => {
     completeMutate.mockReset();
     me = { user: { id: 'u1', role: 'owner', isSuperAdmin: false } };
+    accountType = 'asset';
+  });
+
+  // A card's balance as printed is covered by reconciliation-card-sign.test.tsx (#285, #303).
+
+  it('a closed period asks for the closing date password and finishes with it', () => {
+    recon = inProgress('170.0000', '0.0000', 0);
+    completeMutate.mockImplementationOnce((_arg: unknown, opts: { onError: (e: unknown) => void }) => {
+      opts.onError(new ApiError('closed', 'TB_PERIOD_LOCKED', { lockDate: '2026-03-31', closingPasswordRequired: true }, 423));
+    });
+    renderWorksheet();
+    fireEvent.click(finishButton());
+    fireEvent.change(screen.getByLabelText('Closing date password'), { target: { value: 'closing-pw-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Complete reconciliation' }));
+    expect(completeMutate).toHaveBeenLastCalledWith({ id: 'rec-1', closingPassword: 'closing-pw-1' }, expect.anything());
   });
 
   it('keeps Finish disabled for a difference that only rounds to 0.00', () => {
@@ -165,6 +184,18 @@ describe('Reconciliation history — undo', () => {
     renderRoute(<ReconciliationHistoryPage />);
     fireEvent.click(screen.getByRole('button', { name: 'pick account' }));
     expect(screen.getAllByRole('button', { name: 'Undo' })).toHaveLength(1);
+  });
+
+  it('a closed period asks staff to confirm and sends the undo again with the override', () => {
+    me = { user: { id: 'u2', role: 'bookkeeper', isSuperAdmin: false } };
+    undoMutate.mockImplementationOnce((_arg: unknown, opts: { onError: (e: unknown) => void }) => {
+      opts.onError(new ApiError('closed', 'TB_PERIOD_LOCKED', { lockDate: '2026-03-31', canOverride: true }, 423));
+    });
+    renderRoute(<ReconciliationHistoryPage />);
+    fireEvent.click(screen.getByRole('button', { name: 'pick account' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo reconciliation' }));
+    expect(undoMutate).toHaveBeenLastCalledWith({ id: 'r2', mode: 'clear_checks', overrideConfirmed: true }, expect.anything());
   });
 });
 

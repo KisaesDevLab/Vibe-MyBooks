@@ -51,7 +51,15 @@ export function StorageSettingsPage() {
   const { data: migrationData } = useQuery({
     queryKey: ['storage-migration'],
     queryFn: async () => (await fetch(`${import.meta.env.BASE_URL}api/v1/settings/storage/migrate/status`, { headers })).json(),
-    refetchInterval: data?.active?.provider !== 'local' ? 5000 : false,
+    // Poll only while a migration is queued or running. (This used to test
+    // the storage config, which is undefined until it loads, so the page
+    // polled every 5 s from the moment it opened.) Starting a migration
+    // invalidates this query, which picks up 'pending'/'running' and starts
+    // the poll; the server answers { status: 'none' } when there is none.
+    refetchInterval: (query) => {
+      const status = (query.state.data as { status?: string } | undefined)?.status;
+      return status === 'pending' || status === 'running' ? 5000 : false;
+    },
   });
 
   const activate = useMutation({

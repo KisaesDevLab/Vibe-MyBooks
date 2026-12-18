@@ -326,7 +326,9 @@ export function TbWorkpaperPage() {
         </select>
         <input type="date" value={effPeriodEnd} onChange={(e) => setPeriodEnd(e.target.value)}
           aria-label="Period end" className="rounded-lg border border-gray-300 px-2 py-1.5" />
-        <button onClick={() => setShowDiagnostics((s) => !s)}
+        <button type="button" onClick={() => setShowDiagnostics((s) => !s)}
+          title={diagData ? `Diagnostics: ${diagData.errorCount} ${diagData.errorCount === 1 ? 'error' : 'errors'}, ${diagData.warningCount} ${diagData.warningCount === 1 ? 'warning' : 'warnings'}` : 'Diagnostics'}
+          aria-label={diagData ? `Diagnostics: ${diagData.errorCount} ${diagData.errorCount === 1 ? 'error' : 'errors'}, ${diagData.warningCount} ${diagData.warningCount === 1 ? 'warning' : 'warnings'}` : 'Diagnostics'}
           className={`flex items-center gap-1 rounded-lg px-2 py-1.5 border ${diagData?.errorCount ? 'border-red-300 bg-red-50 text-red-700' : diagData?.warningCount ? 'border-amber-300 bg-amber-50 text-amber-700' : 'border-gray-300 text-gray-500'}`}>
           <AlertTriangle className="h-4 w-4" />
           {diagData ? `${diagData.errorCount} / ${diagData.warningCount}` : '…'}

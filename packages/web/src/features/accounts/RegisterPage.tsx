@@ -3,6 +3,8 @@
 // Free for small businesses; see LICENSE for terms.
 
 
+import { useSimpleMode } from '../../hooks/useSimpleMode';
+import { simpleModeEntryTypes } from '../../simple-mode';
 import { todayLocalISO } from '../../utils/date';
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -21,6 +23,7 @@ import { useLocalState } from '../../hooks/useLocalState';
 import { CommitInput } from '../../components/forms/CommitInput';
 import { useRegisterNonRecurringIds } from '../tax-estimator/register/useRegisterNonRecurring';
 import { STICKY_TABLE_CARD, STICKY_THEAD } from '../../components/ui/stickyTable';
+import { naturalBalance } from './naturalBalance';
 
 // Server caps per_page at 200.
 const PAGE_SIZE_OPTIONS = ['25', '50', '100', '200'];
@@ -43,6 +46,7 @@ const datePresets = [
 ];
 
 export function RegisterPage() {
+  const { restricted: simpleRestricted } = useSimpleMode();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   // Tax Estimator non-recurring flags (empty unless TAX_ESTIMATOR_V1 + firm access + linked company).
@@ -99,6 +103,9 @@ export function RegisterPage() {
   if (isError || !data) return <ErrorMessage onRetry={() => refetch()} />;
 
   const { account, lines, balanceForward, endingBalance, pagination, allowedEntryTypes } = data;
+  // The summary's current balance is the stored one (debits less credits);
+  // show it in the account's natural sign, like the lines and the footer.
+  const currentBalance = naturalBalance(summary?.currentBalance || 0, account.accountType);
   const isBankOrCC = account.detailType === 'bank' || account.detailType === 'credit_card';
   const paymentLabel = isBankOrCC ? 'Payment' : 'Decrease';
   const depositLabel = isBankOrCC ? 'Deposit' : 'Increase';
@@ -232,8 +239,8 @@ export function RegisterPage() {
         </div>
         <div className="text-right">
           <p className="text-sm text-gray-500">Current Balance</p>
-          <p className={`text-2xl font-bold font-mono ${(summary?.currentBalance || 0) < 0 ? 'text-red-600' : 'text-gray-900'}`}>
-            ${fmt(summary?.currentBalance || 0)}
+          <p className={`text-2xl font-bold font-mono ${currentBalance < 0 ? 'text-red-600' : 'text-gray-900'}`}>
+            {currentBalance < 0 ? '-' : ''}${fmt(Math.abs(currentBalance))}
           </p>
           {summary && summary.unclearedCount > 0 && (
             <p className="text-xs text-gray-400">{summary.unclearedCount} uncleared</p>
@@ -276,7 +283,7 @@ export function RegisterPage() {
       </div>
 
       {/* Register Entry Form */}
-      <RegisterEntryRow accountId={id!} accountType={account.accountType} allowedEntryTypes={allowedEntryTypes} isBankOrCC={isBankOrCC} />
+      <RegisterEntryRow accountId={id!} accountType={account.accountType} allowedEntryTypes={simpleRestricted ? simpleModeEntryTypes(allowedEntryTypes) : allowedEntryTypes} isBankOrCC={isBankOrCC} />
 
       {/* Register Table */}
       <div className={`bg-white rounded-lg border border-gray-200 shadow-sm ${STICKY_TABLE_CARD}`}>

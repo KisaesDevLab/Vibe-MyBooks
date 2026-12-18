@@ -19,6 +19,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  packages: read
 jobs:
   npm-audit:
     runs-on: ubuntu-latest
@@ -30,8 +31,14 @@ jobs:
         with:
           node-version: '24'
           cache: npm
+          # @kisaesdevlab/vibe-auth (packages/sso) is on GitHub Packages,
+          # which wants a token even for reads: NODE_AUTH_TOKEN below.
+          registry-url: https://npm.pkg.github.com
+          scope: '@kisaesdevlab'
       - name: Install (lockfile only)
         run: npm ci --ignore-scripts
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Report (moderate+, non-blocking)
         continue-on-error: true
         run: |

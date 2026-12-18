@@ -28,9 +28,9 @@ const STYLES: Record<RuleScope, { bg: string; fg: string; label: string }> = {
 };
 
 const TOOLTIPS: Record<RuleScope, string> = {
-  tenant_user: 'Visible only to you on this tenant.',
-  tenant_firm: 'Visible to all firm staff on this tenant.',
-  global_firm: 'Auto-applied to every tenant your firm manages.',
+  tenant_user: 'Visible only to you, on this client.',
+  tenant_firm: 'Visible to all firm staff, on this client.',
+  global_firm: 'Applied to every client your firm manages.',
 };
 
 interface Props {

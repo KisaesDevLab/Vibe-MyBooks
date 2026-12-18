@@ -20,6 +20,7 @@ import { YearInputsForm } from './YearInputsForm';
 import { AdjustmentsSection } from './AdjustmentsSection';
 import { StateRowsEditor } from './StateRowsEditor';
 import { FirmSettingsDialog } from './FirmSettingsDialog';
+import { EstimateTabs } from '../estimate/EstimateTabs';
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : 'Request failed');
 const THIS_YEAR = new Date().getFullYear();
@@ -134,6 +135,7 @@ export function AnnualSettingsPage() {
           </div>
         </div>
       </div>
+      <EstimateTabs taxpayerId={tp.id} taxYear={taxYear} active="settings" />
 
       {!detail.exists ? (
         <section className="rounded-lg border border-dashed border-gray-300 bg-white p-6 space-y-3" aria-label="Year not set up">

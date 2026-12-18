@@ -2,6 +2,8 @@
 // Licensed under the PolyForm Small Business License 1.0.0.
 // Free for small businesses; see LICENSE for terms.
 
+import { useSimpleMode } from '../../hooks/useSimpleMode';
+import { isSimpleModeHiddenPath } from '../../simple-mode';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
@@ -18,6 +20,7 @@ import { useFirms } from '../../api/hooks/useFirms';
 import { useFirmInvites } from '../../api/hooks/useFirmInvites';
 import { usePracticeVisibility } from '../../hooks/usePracticeVisibility';
 import { useLocalState } from '../../hooks/useLocalState';
+import { formatDateOnly } from '../../utils/date';
 
 // Revenue-vs-Expenses period options. Values are what we persist;
 // 'ytd' resolves to "months elapsed this calendar year" at render time
@@ -194,6 +197,7 @@ interface DashboardSummary {
 }
 
 export function DashboardPage() {
+  const { restricted: simpleRestricted } = useSimpleMode();
   const navigate = useNavigate();
 
   // /me tells us how many users have access — one of the onboarding
@@ -252,10 +256,16 @@ export function DashboardPage() {
   // the previous data visible while the new range loads.
   const trend = trendMonths === 6 ? (summary?.trend ?? null) : (trendQ.data ?? summary?.trend ?? null);
   const cash = summary?.cashPosition ?? null;
-  const receivables = summary?.receivables ?? null;
-  const payables = summary?.payables ?? null;
-  const budgetPerf = summary?.budgetPerformance ?? null;
-  const actions = summary?.actionItems ?? null;
+  // Simple Mode (D11): a restricted user sees no receivable, payable or budget
+  // figures (those screens are hidden); cash, income/expense and the bank
+  // feed stay.
+  const receivables = simpleRestricted ? null : summary?.receivables ?? null;
+  const payables = simpleRestricted ? null : summary?.payables ?? null;
+  const budgetPerf = simpleRestricted ? null : summary?.budgetPerformance ?? null;
+  const rawActions = summary?.actionItems ?? null;
+  const actions = rawActions && simpleRestricted
+    ? { ...rawActions, overdueInvoiceCount: 0, pendingDepositCount: 0, pendingDepositAmount: 0 }
+    : rawActions;
   const bankingHealth = summary?.bankingHealth ?? null;
   const portalActivity = summary?.portalActivity ?? null;
 
@@ -330,7 +340,7 @@ export function DashboardPage() {
     },
   ].filter((r) => r.show);
 
-  const quickActions = QUICK_ACTIONS.filter((a) => can(a.resource, a.action));
+  const quickActions = QUICK_ACTIONS.filter((a) => can(a.resource, a.action) && !(simpleRestricted && isSimpleModeHiddenPath(a.to)));
   const openRegister = (id: string) => navigate(`/accounts/${id}/register`);
 
   return (
@@ -420,7 +430,7 @@ export function DashboardPage() {
               <p className="text-sm font-medium text-blue-900">
                 {actions!.pendingFeedCount} unprocessed bank transaction{actions!.pendingFeedCount === 1 ? '' : 's'} in the bank feed
               </p>
-              <p className="text-xs text-blue-700 mt-0.5">Review, categorize, or match them to keep your books current.</p>
+              <p className="text-xs text-blue-700 mt-0.5">{simpleRestricted ? 'Review and categorize them to keep your books current.' : 'Review, categorize, or match them to keep your books current.'}</p>
             </div>
           </div>
           <button
@@ -625,7 +635,7 @@ export function DashboardPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Receivables */}
-        <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-5">
+        {!simpleRestricted && <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-5">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-sm font-semibold text-gray-700">Receivables</h2>
             <button onClick={() => navigate('/reports/ar-aging-summary')} className="text-xs text-primary-600 hover:underline flex items-center gap-1">
@@ -644,10 +654,10 @@ export function DashboardPage() {
               <p className="text-xs text-gray-400">{receivables?.overdueCount || 0} invoices</p>
             </div>
           </div>
-        </div>
+        </div>}
 
         {/* Payables */}
-        <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-5">
+        {!simpleRestricted && <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-5">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-sm font-semibold text-gray-700">Payables</h2>
             <button onClick={() => navigate('/reports/ap-aging-summary')} className="text-xs text-primary-600 hover:underline flex items-center gap-1">
@@ -671,7 +681,7 @@ export function DashboardPage() {
               {payables!.creditCount} vendor credit{payables!.creditCount > 1 ? 's' : ''} available ({fmt(payables!.creditAmount)})
             </p>
           )}
-        </div>
+        </div>}
 
         {/* Action Items */}
         <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-5">
@@ -701,7 +711,7 @@ export function DashboardPage() {
                 <div>
                   <p className="text-sm font-medium">{r.accountName} needs reconciliation</p>
                   <p className="text-xs text-gray-400">
-                    {r.lastReconciled ? `Last: ${new Date(r.lastReconciled).toLocaleDateString()}` : 'Never reconciled'}
+                    {r.lastReconciled ? `Last: ${formatDateOnly(r.lastReconciled)}` : 'Never reconciled'}
                   </p>
                 </div>
               </button>
@@ -710,7 +720,7 @@ export function DashboardPage() {
               <button onClick={() => navigate('/banking/deposit')} className="flex items-center gap-3 w-full text-left p-2 rounded-lg hover:bg-gray-50">
                 <div className="p-2 bg-green-100 rounded-lg"><DollarSign className="h-4 w-4 text-green-600" /></div>
                 <div>
-                  <p className="text-sm font-medium">{actions!.pendingDepositCount} payments (${fmt(actions!.pendingDepositAmount)}) ready to deposit</p>
+                  <p className="text-sm font-medium">{actions!.pendingDepositCount} {actions!.pendingDepositCount === 1 ? 'payment' : 'payments'} ({fmt(actions!.pendingDepositAmount)}) ready to deposit</p>
                   <p className="text-xs text-gray-400">Group into a bank deposit</p>
                 </div>
               </button>

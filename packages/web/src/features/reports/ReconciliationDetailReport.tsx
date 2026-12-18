@@ -14,6 +14,8 @@
 import { useSearchParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient, API_BASE } from '../../api/client';
+import { useAccount } from '../../api/hooks/useAccounts';
+import { printedStatementAmount } from '../banking/statementSign';
 import { ReportShell } from './ReportShell';
 import { ReportTable } from './ReportTable';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
@@ -25,6 +27,7 @@ import {
 } from './reconciliation/ReconProofSections';
 import { ReconSignoffPanel } from '../banking/ReconSignoffPanel';
 
+import { formatMoney } from '../../utils/money';
 interface DetailLine {
   txnDate: string;
   txnType: string;
@@ -70,7 +73,7 @@ interface DetailResponse {
   };
 }
 
-const money = (v: number | null | undefined) => (v == null ? '—' : `$${v.toFixed(2)}`);
+const money = (v: number | null | undefined) => (v == null ? '—' : formatMoney(v));
 
 const lineColumns = [
   { key: 'txn_date', label: 'Date' },
@@ -99,6 +102,10 @@ export function ReconciliationDetailReport() {
     queryFn: () => apiClient<DetailResponse>(`/reports/reconciliation-detail?reconciliation_id=${reconciliationId}`),
     enabled: !!reconciliationId,
   });
+  // A card's statement figures are shown as printed (owed = positive), like
+  // the worksheet; the engine stores them in books sign.
+  const { data: accountData } = useAccount(data?.reconciliation?.accountId ?? '');
+  const accountType = accountData?.account?.accountType;
 
   if (!reconciliationId) {
     return (
@@ -150,7 +157,7 @@ export function ReconciliationDetailReport() {
             </div>
             <div className="bg-white rounded-lg border p-4">
               <p className="text-xs text-gray-500 uppercase">Beginning → Ending</p>
-              <p className="text-lg font-mono">{money(rec.beginningBalance)} → {money(rec.statementEndingBalance)}</p>
+              <p className="text-lg font-mono">{money(printedStatementAmount(rec.beginningBalance, accountType))} → {money(printedStatementAmount(rec.statementEndingBalance, accountType))}</p>
             </div>
             <div className="bg-white rounded-lg border p-4">
               <p className="text-xs text-gray-500 uppercase">Balance per books / Unreconciled</p>

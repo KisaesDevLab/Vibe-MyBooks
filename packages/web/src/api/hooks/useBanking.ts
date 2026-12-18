@@ -116,14 +116,26 @@ export function usePayrollOverlapCheck(feedItemId: string | null) {
 export function useMatchFeedItem() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, transactionId }: { id: string; transactionId: string }) =>
-      apiClient(`/banking/feed/${id}/match`, { method: 'PUT', body: JSON.stringify({ transactionId }) }),
+    // journalLineId names the entry's line on the bank account. The engine
+    // needs it when more than one line of the entry fits (400 LINE_REQUIRED).
+    mutationFn: ({ id, transactionId, journalLineId }: { id: string; transactionId: string; journalLineId?: string }) =>
+      apiClient(`/banking/feed/${id}/match`, {
+        method: 'PUT',
+        body: JSON.stringify(journalLineId ? { transactionId, journalLineId } : { transactionId }),
+      }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['bank-feed'] }),
   });
 }
 
+// One row per journal line: a payroll entry with two bank lines is two rows
+// with the same `id` (the entry) and different `journalLineId`s.
 export interface MatchCandidate {
   id: string;
+  journalLineId: string;
+  /** The line's amount in the feed sign (equal to the feed item's amount). */
+  amount?: string;
+  lineDescription?: string | null;
+  source?: string | null;
   txnType: string;
   txnNumber: string | null;
   txnDate: string;
@@ -154,7 +166,7 @@ export function useBulkApprove() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (feedItemIds: string[]) =>
-      apiClient<{ approved: number; skipped: number; failed: number; failures?: Array<{ id: string; error: string }> }>('/banking/feed/bulk-approve', { method: 'POST', body: JSON.stringify({ feedItemIds }) }),
+      apiClient<{ approved: number; skipped: number; failed: number; failures?: Array<{ id: string; error: string; code?: string }> }>('/banking/feed/bulk-approve', { method: 'POST', body: JSON.stringify({ feedItemIds }) }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['bank-feed'] }); qc.invalidateQueries({ queryKey: ['accounts'] }); },
   });
 }
@@ -308,18 +320,24 @@ export interface BankFileImportResult {
   imported: number;
   items: BankFeedItem[];
   cleansing?: CleansingAggregateDto;
+  /** OFX: bank ids more than one line in the file used (all lines imported). */
+  repeatedFitids?: string[];
+  /** A sentence to show when the engine imported something worth checking. */
+  warning?: string;
 }
 
 export function useImportBankFile() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { file: File; accountId: string; mapping?: Record<string, number>; startDate?: string; endDate?: string }) => {
+    // moneyOut: how a CSV's amount column writes money out (engine bank-csv-sign-v1).
+    mutationFn: async (input: { file: File; accountId: string; mapping?: Record<string, number>; startDate?: string; endDate?: string; moneyOut?: 'negative' | 'positive' }) => {
       const formData = new FormData();
       formData.append('file', input.file);
       formData.append('accountId', input.accountId);
       if (input.mapping) formData.append('mapping', JSON.stringify(input.mapping));
       if (input.startDate) formData.append('startDate', input.startDate);
       if (input.endDate) formData.append('endDate', input.endDate);
+      if (input.moneyOut) formData.append('moneyOut', input.moneyOut);
       const res = await fetch(`${API_BASE}/banking/feed/import`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` },
@@ -572,7 +590,14 @@ export function useUpdateReconciliationLines() {
 export function useCompleteReconciliation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => apiClient(`/banking/reconciliations/${id}/complete`, { method: 'POST' }),
+    // The object form carries the closed-period answer (ClosedPeriodDialog).
+    mutationFn: (arg: string | { id: string; closingPassword?: string; overrideConfirmed?: true }) => {
+      const { id, ...answer } = typeof arg === 'string' ? { id: arg } : arg;
+      return apiClient(`/banking/reconciliations/${id}/complete`, {
+        method: 'POST',
+        ...(Object.keys(answer).length > 0 ? { body: JSON.stringify(answer) } : {}),
+      });
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['reconciliation'] });
       qc.invalidateQueries({ queryKey: ['reconciliations'] });
@@ -817,10 +842,13 @@ export type ReconciliationUndoMode = 'clear_checks' | 'keep_checks' | 'discard';
 export function useUndoReconciliation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, mode = 'clear_checks' }: { id: string; mode?: ReconciliationUndoMode }) =>
+    // closingPassword / overrideConfirmed: the closed-period answer (ClosedPeriodDialog).
+    mutationFn: ({ id, mode = 'clear_checks', closingPassword, overrideConfirmed }: {
+      id: string; mode?: ReconciliationUndoMode; closingPassword?: string; overrideConfirmed?: true;
+    }) =>
       apiClient<{ message: string; mode: ReconciliationUndoMode }>(`/banking/reconciliations/${id}/undo`, {
         method: 'POST',
-        body: JSON.stringify({ mode }),
+        body: JSON.stringify({ mode, closingPassword, overrideConfirmed }),
       }),
     // Undo resets every auto/confirmed statement-line match of the linked
     // statement — the match panel must not keep showing them.

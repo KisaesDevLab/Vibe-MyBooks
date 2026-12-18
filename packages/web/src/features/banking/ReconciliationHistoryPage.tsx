@@ -5,6 +5,8 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useReconciliations, useUndoReconciliation } from '../../api/hooks/useBanking';
+import { useAccount } from '../../api/hooks/useAccounts';
+import { printedStatementBalance } from './statementSign';
 import { AccountSelector } from '../../components/forms/AccountSelector';
 import { Button } from '../../components/ui/Button';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
@@ -16,12 +18,19 @@ import { selectRows } from '../../utils/columnView';
 import { reconSignoffBadge } from '@kis-books/shared';
 import { ReconSignoffStatusBadge } from '../reports/reconciliation/ReconProofSections';
 import { reconcileErrorMessage } from './reconcileErrors';
+import { useClosedPeriodPrompt, type ClosedPeriodAnswer } from '../../components/ui/ClosedPeriodDialog';
 
+import { formatMoney } from '../../utils/money';
 type HistorySortKey = 'statementDate' | 'endingBalance' | 'status' | 'completed';
 
 export function ReconciliationHistoryPage() {
   const [accountId, setAccountId] = useState('');
   const { data, isLoading, isError, refetch } = useReconciliations(accountId);
+  // A card's ending balance is shown as the statement prints it (owed =
+  // positive), like the worksheet; the engine stores it in books sign.
+  const { data: accountData } = useAccount(accountId);
+  const accountType = accountData?.account?.accountType;
+  const printedEnding = (stored: string) => parseFloat(printedStatementBalance(stored, accountType)) || 0;
   const undoRecon = useUndoReconciliation();
   const toast = useToast();
   // Undo is open to staff with banking rights, as it was before (owner
@@ -36,7 +45,7 @@ export function ReconciliationHistoryPage() {
   const rows = selectRows(data?.reconciliations ?? [], view, {
     sortValue: {
       statementDate: (r) => r.statementDate,
-      endingBalance: (r) => parseFloat(r.statementEndingBalance) || 0,
+      endingBalance: (r) => printedEnding(r.statementEndingBalance),
       status: (r) => r.status,
       completed: (r) => r.completedAt ?? null,
     },
@@ -45,9 +54,15 @@ export function ReconciliationHistoryPage() {
   // most recent — the ONLY one eligible to undo (server enforces this too).
   const latestCompleteId = data?.reconciliations.find((r) => r.status === 'complete')?.id;
   // clear_checks: reopen with every line unticked, as this screen always did.
-  const onUndo = (id: string) => undoRecon.mutate({ id, mode: 'clear_checks' }, {
+  // A closed period asks for the closing date password (or a staff
+  // confirmation when none is set) and the undo is sent again with it.
+  const closedPeriod = useClosedPeriodPrompt('Undo reconciliation');
+  const onUndo = (id: string, answer: ClosedPeriodAnswer = {}) => undoRecon.mutate({ id, mode: 'clear_checks', ...answer }, {
     onSuccess: () => toast.success('Reconciliation undone.'),
-    onError: (err) => toast.error(reconcileErrorMessage(err, 'Could not undo reconciliation.')),
+    onError: (err) => {
+      if (closedPeriod.handle(err, (next) => onUndo(id, next))) return;
+      toast.error(reconcileErrorMessage(err, 'Could not undo reconciliation.'));
+    },
   });
 
   return (
@@ -82,7 +97,7 @@ export function ReconciliationHistoryPage() {
               {rows.map((r) => (
                 <tr key={r.id}>
                   <td className="px-4 py-2">{r.statementDate}</td>
-                  <td className="px-4 py-2 text-right font-mono">${parseFloat(r.statementEndingBalance).toFixed(2)}</td>
+                  <td className="px-4 py-2 text-right font-mono">{formatMoney(printedEnding(r.statementEndingBalance))}</td>
                   <td className="px-4 py-2 text-center">
                     <span className={`text-xs px-2 py-0.5 rounded-full ${r.status === 'complete' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
                       {r.status}
@@ -121,6 +136,7 @@ export function ReconciliationHistoryPage() {
           </table>
         </div>
       )}
+      {closedPeriod.dialog}
     </div>
   );
 }

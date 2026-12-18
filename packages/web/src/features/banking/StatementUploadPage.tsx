@@ -22,6 +22,7 @@ import { OcrQualityNotice } from '../../components/ui/OcrQualityNotice';
 import { AccountSelector } from '../../components/forms/AccountSelector';
 import { NumericInput } from '../../components/forms/NumericInput';
 
+import { formatMoney } from '../../utils/money';
 interface ParsedTransaction {
   date: string;
   description: string;
@@ -885,9 +886,9 @@ export function StatementUploadPage() {
                 <div className="text-gray-500">
                   <span>Balances:</span>{' '}
                   <span className="font-medium">
-                    {metadata.openingBalance != null ? `$${parseFloat(metadata.openingBalance).toFixed(2)}` : '—'}
+                    {metadata.openingBalance != null ? formatMoney(parseFloat(metadata.openingBalance)) : '—'}
                     {' → '}
-                    {metadata.closingBalance != null ? `$${parseFloat(metadata.closingBalance).toFixed(2)}` : '—'}
+                    {metadata.closingBalance != null ? formatMoney(parseFloat(metadata.closingBalance)) : '—'}
                   </span>
                 </div>
               )}
@@ -915,7 +916,7 @@ export function StatementUploadPage() {
                   <p>Statement reconciles: opening balance + transactions = closing balance.{metadata.reconciliation.repaired ? ` (auto-fixed: ${metadata.reconciliation.fixDescription})` : ''}</p>
                 ) : (
                   <p>
-                    Statement does <strong>not</strong> reconcile — off by ${Math.abs(metadata.reconciliation.deltaCents / 100).toFixed(2)}.
+                    Statement does <strong>not</strong> reconcile — off by {formatMoney(Math.abs(metadata.reconciliation.deltaCents / 100))}.
                     A transaction may be missing, duplicated, or mis-signed. Review before importing.
                   </p>
                 )}
@@ -1003,7 +1004,7 @@ export function StatementUploadPage() {
                       {txn.duplicate && <span className="text-xs text-amber-600 ml-2">(duplicate)</span>}
                       {suspectByIndex[idx] !== undefined && (
                         <span className="text-xs text-amber-600 ml-2" title="Running balance disagrees with prior balance + amount">
-                          ⚠ off by ${Math.abs(suspectByIndex[idx]! / 100).toFixed(2)}
+                          ⚠ off by {formatMoney(Math.abs(suspectByIndex[idx]! / 100))}
                         </span>
                       )}
                       {previewByIndex[idx]?.cleanedName && previewByIndex[idx]!.cleanedName !== txn.description && (
@@ -1076,7 +1077,7 @@ export function StatementUploadPage() {
                         <span className="text-xs text-gray-300">—</span>
                       )}
                     </td>
-                    <td className="px-4 py-2 text-right font-mono text-gray-500">{txn.balance ? `$${parseFloat(txn.balance).toFixed(2)}` : ''}</td>
+                    <td className="px-4 py-2 text-right font-mono text-gray-500">{txn.balance ? formatMoney(parseFloat(txn.balance)) : ''}</td>
                   </tr>
                 ))}
               </tbody>

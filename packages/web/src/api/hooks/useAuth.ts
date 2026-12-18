@@ -5,6 +5,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LoginInput, RegisterInput, User, UserType, EffectivePermissions, MeFirmCapabilities, ClientBankingStatus, ClientPortalActivity } from '@kis-books/shared';
 import { apiClient, setTokens, clearTokens } from '../client';
+import { ssoSignOut } from '../../features/auth/sso';
 
 // The wire User type from shared has userType optional; the
 // MeResponse User is the same but the consumer-side helper below
@@ -55,6 +56,9 @@ export function useLogout() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
+      // A session from firm single sign-on also tells the single sign-on
+      // layer (it ends the chain and audits it); the firm sign-in stays.
+      await ssoSignOut();
       // The refresh token lives in an HttpOnly cookie; the server reads it
       // off the request automatically and clears the cookie on response.
       await apiClient('/auth/logout', {
