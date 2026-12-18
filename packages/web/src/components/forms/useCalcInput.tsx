@@ -35,6 +35,30 @@ export interface CalcOptions {
   integer?: boolean;
   /** Wording for the negative-value error ("Amount can't be negative here"). */
   negativeMessage?: string;
+  /**
+   * Round a plain typed number to `decimals` places when the field is
+   * committed (blur, Enter, Tab): "10.005" becomes "10.01" where the user
+   * can see it. For amounts that post: the engine refuses a fraction of a
+   * cent. A value the user never edits is not touched.
+   */
+  roundPlain?: boolean;
+}
+
+/**
+ * A plain decimal with non-zero digits past `decimals` places, rounded half
+ * away from zero (exact, BigInt); anything else is returned as typed.
+ */
+export function roundPlainNumberText(text: string, decimals: number): string {
+  const m = /^([+-])?(\d*)\.(\d+)$/.exec(text);
+  if (!m) return text;
+  const frac = m[3]!;
+  if (frac.length <= decimals || !/[1-9]/.test(frac.slice(decimals))) return text;
+  const negative = m[1] === '-';
+  let scaled = BigInt((m[2] || '0') + frac.slice(0, decimals));
+  if (Number(frac[decimals]) >= 5) scaled += 1n;
+  const digits = scaled.toString().padStart(decimals + 1, '0');
+  const out = decimals === 0 ? digits : `${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`;
+  return negative && scaled !== 0n ? `-${out}` : out;
 }
 
 interface UseCalcInputArgs extends CalcOptions {
@@ -67,7 +91,9 @@ export function validateCalcText(text: string, opts: CalcOptions): Validation {
   if (opts.max !== undefined && r.value > opts.max) return { ok: false, error: `Must be at most ${fmtLimit(opts.max)}` };
   // A plain number the user typed is kept verbatim (the old number-input
   // contract); only real expressions are normalised.
-  if (isPlainNumberText(trimmed)) return { ok: true, text: trimmed };
+  if (isPlainNumberText(trimmed)) {
+    return { ok: true, text: opts.roundPlain && opts.decimals !== undefined ? roundPlainNumberText(trimmed, opts.decimals) : trimmed };
+  }
   let out = r.format(opts.integer ? 0 : opts.decimals);
   if (opts.decimals !== undefined && !opts.padDecimals && out.includes('.')) out = out.replace(/\.?0+$/, '');
   return { ok: true, text: out };

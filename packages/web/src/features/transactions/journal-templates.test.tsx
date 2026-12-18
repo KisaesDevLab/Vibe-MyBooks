@@ -220,8 +220,8 @@ describe('JournalTemplateEntryPage', () => {
     };
     expect(payload.txnType).toBe('journal_entry');
     expect(payload.lines).toHaveLength(2);
-    expect(payload.lines[0]).toMatchObject({ accountId: 'acct-exp', debit: '1000.0000', credit: '0', description: 'Gross wages' });
-    expect(payload.lines[1]).toMatchObject({ accountId: 'acct-liab', debit: '0', credit: '1000.0000', description: 'Accrued payroll' });
+    expect(payload.lines[0]).toMatchObject({ accountId: 'acct-exp', debit: '1000.00', credit: '0', description: 'Gross wages' });
+    expect(payload.lines[1]).toMatchObject({ accountId: 'acct-liab', debit: '0', credit: '1000.00', description: 'Accrued payroll' });
   });
 
   it('attaches files as a draft and hands the draft id to the post so they link to the new entry', async () => {
