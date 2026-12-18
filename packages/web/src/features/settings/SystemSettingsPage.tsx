@@ -90,6 +90,7 @@ export function SystemSettingsPage() {
   const [backupSaveError, setBackupSaveError] = useState('');
   const [backupTestStatus, setBackupTestStatus] = useState<'idle' | 'testing' | 'healthy' | 'error'>('idle');
   const [backupTestError, setBackupTestError] = useState('');
+  const [backupTestWarning, setBackupTestWarning] = useState('');
 
   // System-level file storage (default for tenants without their own provider)
   const [fileStorage, setFileStorage] = useState({
@@ -358,7 +359,7 @@ export function SystemSettingsPage() {
         Object.assign(providerConfig, {
           bucket: backupRemote.s3Bucket, endpoint: backupRemote.s3Endpoint,
           keyId: backupRemote.b2KeyId, applicationKey: backupRemote.b2ApplicationKey,
-          region: backupRemote.s3Region, prefix: backupRemote.s3Prefix,
+          prefix: backupRemote.s3Prefix,
         });
       } else if (backupRemote.provider === 'dropbox') {
         Object.assign(providerConfig, {
@@ -400,6 +401,8 @@ export function SystemSettingsPage() {
         setBackupRemote((b) => ({ ...b, scheduledPassphrase: '', hasScheduledPassphrase: true }));
       }
       setBackupSaveStatus('saved');
+      // Saved settings that cannot store a backup are worse than none: find out now.
+      if (backupRemote.provider !== 'none') void handleTestBackupRemote();
       setTimeout(() => setBackupSaveStatus('idle'), 3000);
     } catch (err) {
       setBackupSaveStatus('error');
@@ -410,6 +413,7 @@ export function SystemSettingsPage() {
   const handleTestBackupRemote = async () => {
     setBackupTestStatus('testing');
     setBackupTestError('');
+    setBackupTestWarning('');
     try {
       const res = await fetch(`${import.meta.env.BASE_URL}api/v1/admin/backup/remote-test`, {
         method: 'POST', headers: authHeaders,
@@ -417,6 +421,7 @@ export function SystemSettingsPage() {
       const data = await res.json();
       if (res.ok && data.status === 'healthy') {
         setBackupTestStatus('healthy');
+        setBackupTestWarning(data.warning ?? '');
       } else {
         setBackupTestStatus('error');
         // Same as SMTP: never store the raw API error object (React error #31).
@@ -1118,10 +1123,11 @@ export function SystemSettingsPage() {
           {backupRemote.provider !== 'none' && (
             <div className="flex items-center gap-3 border-t border-gray-100 pt-4">
               <Button type="button" variant="secondary" onClick={handleTestBackupRemote} loading={backupTestStatus === 'testing'}>
-                Test Connection
+                Test Saved Storage
               </Button>
-              {backupTestStatus === 'healthy' && <span className="text-sm text-green-600 flex items-center gap-1"><CheckCircle className="h-4 w-4" /> Healthy</span>}
-              {backupTestStatus === 'error' && <span className="text-sm text-red-600">{backupTestError}</span>}
+              {backupTestStatus === 'healthy' && !backupTestWarning && <span className="text-sm text-green-600 flex items-center gap-1"><CheckCircle className="h-4 w-4" /> A test file was stored, found, read back and deleted</span>}
+              {backupTestStatus === 'healthy' && backupTestWarning && <span className="text-sm text-amber-700">{backupTestWarning}</span>}
+              {backupTestStatus === 'error' && <span role="alert" className="text-sm text-red-600">Backups will not reach this storage. {backupTestError}</span>}
             </div>
           )}
 

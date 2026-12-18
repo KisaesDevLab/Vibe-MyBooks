@@ -3,6 +3,7 @@
 // Free for small businesses; see LICENSE for terms.
 
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Check, EyeOff, Trash2 } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import {
@@ -15,13 +16,20 @@ interface Props {
   onClear: () => void;
 }
 
+// Same key the rule hooks invalidate (a literal, so tests that mock the hooks
+// module need not provide it).
+const RULES_KEY = ['practice', 'conditional-rules'] as const;
+
 // Phase 5a §5.1 — bulk enable / disable / delete. Each action
 // fans out one mutation per selected id (the existing CRUD
 // endpoints are single-row only). Alternatives like a bulk
-// endpoint are deferred.
+// endpoint are deferred. The per-row mutations skip their own cache
+// invalidation; the rules list is invalidated once after the batch
+// settles (also on partial failure), not once per row.
 export function BulkActionMenu({ selectedIds, onClear }: Props) {
-  const update = useUpdateConditionalRule();
-  const remove = useDeleteConditionalRule();
+  const qc = useQueryClient();
+  const update = useUpdateConditionalRule({ skipInvalidate: true });
+  const remove = useDeleteConditionalRule({ skipInvalidate: true });
   const [busy, setBusy] = useState(false);
 
   if (selectedIds.length === 0) return null;
@@ -30,14 +38,16 @@ export function BulkActionMenu({ selectedIds, onClear }: Props) {
     if (busy) return;
     setBusy(true);
     try {
-      await Promise.all(
+      const results = await Promise.allSettled(
         selectedIds.map((id) => update.mutateAsync({ id, patch: { active } })),
       );
+      await qc.invalidateQueries({ queryKey: RULES_KEY });
       // Selection stays — enable/disable is in-place, and keeping the rows
       // checked lets the user follow up (e.g. re-enable or delete) without
       // re-selecting.
-    } catch {
-      window.alert('Some rules could not be updated — check the list and retry.');
+      if (results.some((r) => r.status === 'rejected')) {
+        window.alert('Some rules could not be updated — check the list and retry.');
+      }
     } finally {
       setBusy(false);
     }
@@ -48,10 +58,13 @@ export function BulkActionMenu({ selectedIds, onClear }: Props) {
     if (!window.confirm(`Delete ${selectedIds.length} rule(s)? This removes their audit history too.`)) return;
     setBusy(true);
     try {
-      await Promise.all(selectedIds.map((id) => remove.mutateAsync(id)));
-      onClear();
-    } catch {
-      window.alert('Some rules could not be deleted — check the list and retry.');
+      const results = await Promise.allSettled(selectedIds.map((id) => remove.mutateAsync(id)));
+      await qc.invalidateQueries({ queryKey: RULES_KEY });
+      if (results.some((r) => r.status === 'rejected')) {
+        window.alert('Some rules could not be deleted — check the list and retry.');
+      } else {
+        onClear();
+      }
     } finally {
       setBusy(false);
     }

@@ -21,6 +21,7 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Brain, CheckCircle, AlertTriangle, XCircle, ShieldCheck, Lock } from 'lucide-react';
 import { NumericField } from '../../components/forms/NumericField';
 
+import { formatMoney } from '../../utils/money';
 interface SelfTestRow {
   task: string;
   provider: string | null;
@@ -1812,7 +1813,7 @@ function ChatSettingsSection() {
             </div>
             <div className="bg-gray-50 rounded-lg p-2">
               <p className="text-xs text-gray-500">Est. Cost</p>
-              <p className="text-lg font-semibold text-gray-900">${stats.estimatedCostThisMonth.toFixed(2)}</p>
+              <p className="text-lg font-semibold text-gray-900">{formatMoney(stats.estimatedCostThisMonth)}</p>
             </div>
           </div>
         ) : (

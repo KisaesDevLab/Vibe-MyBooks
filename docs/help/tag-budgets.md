@@ -70,7 +70,13 @@ Use "Actuals + Growth" for "Do last year again, but +5%" in one click.
 1. Go to **Reports → Budget vs. Actuals**.
 2. Pick the budget to compare against. The report picks up its fiscal year,
    period type, and tag scope automatically.
-3. Each cell shows Budget / Actual / Variance / Variance %.
+3. Each month shows the actual amount, with the budget under it ("of
+   $2,500.00"); an actual that is worse than budget is red, and hovering
+   shows the variance. The right-hand columns give the year's Budget,
+   Actual, Variance and Variance %.
+4. Revenue accounts come first, then cost of sales and expenses, each with
+   its own total, and **Net Income** (revenue less expenses) at the
+   bottom.
 
 Variance is sign-adjusted so that **positive is always "good"**:
 

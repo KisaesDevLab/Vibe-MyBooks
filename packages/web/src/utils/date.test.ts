@@ -3,7 +3,7 @@
 // Free for small businesses; see LICENSE for terms.
 
 import { describe, it, expect } from 'vitest';
-import { toLocalISODate, todayLocalISO, dateShortcut } from './date';
+import { toLocalISODate, todayLocalISO, dateShortcut, formatDateOnly } from './date';
 
 describe('toLocalISODate', () => {
   it('formats a date as YYYY-MM-DD in local time', () => {
@@ -81,5 +81,13 @@ describe('dateShortcut', () => {
     const t = new Date();
     t.setDate(t.getDate() + 1);
     expect(dateShortcut('+', '')).toBe(toLocalISODate(t));
+  });
+});
+
+describe('formatDateOnly', () => {
+  it('shows the calendar day as stored, whatever the timezone', () => {
+    expect(formatDateOnly('2026-10-31')).toBe(new Date(2026, 9, 31).toLocaleDateString());
+    expect(formatDateOnly('2026-10-31T00:00:00.000Z')).toBe(new Date(2026, 9, 31).toLocaleDateString());
+    expect(formatDateOnly('not a date')).toBe('not a date');
   });
 });

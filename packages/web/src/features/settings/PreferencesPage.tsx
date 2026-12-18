@@ -5,6 +5,7 @@
 import { useState, useEffect, type FormEvent } from 'react';
 import { useCompanySettings, useUpdateCompanySettings } from '../../api/hooks/useCompany';
 import { Input } from '../../components/ui/Input';
+import { SimpleModeSetting } from './SimpleModeSetting';
 import { Button } from '../../components/ui/Button';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { ErrorMessage } from '../../components/ui/ErrorMessage';
@@ -77,6 +78,9 @@ export function PreferencesPage() {
   return (
     <div>
       <h1 className="text-2xl font-bold text-gray-900 mb-6">Preferences</h1>
+      <div className="max-w-2xl mb-6">
+        <SimpleModeSetting />
+      </div>
       <form onSubmit={handleSubmit} className="max-w-2xl space-y-6">
         <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-6 space-y-4">
           <h2 className="text-lg font-semibold text-gray-800">Accounting</h2>

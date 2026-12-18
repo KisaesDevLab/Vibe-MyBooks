@@ -12,6 +12,7 @@ import { Input } from '../../components/ui/Input';
 import { CheckCircle } from 'lucide-react';
 import { isFeedableAccount } from './feedableAccounts';
 
+import { formatMoney } from '../../utils/money';
 interface Props {
   accounts: PlaidAccount[];
   hiddenAccountCount?: number;
@@ -123,7 +124,7 @@ export function PlaidMappingWizard({ accounts, hiddenAccountCount = 0, onClose, 
                         <div>
                           <p className="text-sm font-medium text-gray-900">{acct.name} {acct.mask && `(****${acct.mask})`}</p>
                           <p className="text-xs text-gray-500">{acct.accountType} · {acct.accountSubtype}
-                            {acct.currentBalance && ` · Balance: $${parseFloat(acct.currentBalance).toFixed(2)}`}
+                            {acct.currentBalance && ` · Balance: ${formatMoney(parseFloat(acct.currentBalance))}`}
                           </p>
                         </div>
                         <label className="flex items-center gap-1.5 text-xs text-gray-500 cursor-pointer">

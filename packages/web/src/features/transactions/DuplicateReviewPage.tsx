@@ -9,6 +9,7 @@ import { Button } from '../../components/ui/Button';
 import { DatePicker } from '../../components/forms/DatePicker';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { ArrowLeft, ArrowRight, XCircle } from 'lucide-react';
+import { formatMoney as formatSharedMoney } from '../../utils/money';
 
 // ─── Types (mirror duplicate-detection.service DuplicatePair) ───────
 
@@ -99,8 +100,7 @@ function useDismissDuplicate() {
 
 function formatMoney(value: string): string {
   const num = parseFloat(value);
-  if (isNaN(num)) return '$0.00';
-  return `$${Math.abs(num).toFixed(2)}`;
+  return formatSharedMoney(isNaN(num) ? 0 : Math.abs(num));
 }
 
 function TxnCard({ txn, side }: { txn: DuplicateTxn; side: 'left' | 'right' }) {

@@ -2,6 +2,8 @@
 // Licensed under the PolyForm Small Business License 1.0.0.
 // Free for small businesses; see LICENSE for terms.
 
+import { useSimpleMode } from '../../hooks/useSimpleMode';
+import { isSimpleModeHiddenPath } from '../../simple-mode';
 import { useNavigate } from 'react-router-dom';
 import { BarChart3, DollarSign, Users, Landmark, Receipt, BookOpen, Wallet, Layers, Plus } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
@@ -104,6 +106,13 @@ const reportGroups = [
 
 export function ReportsPage() {
   const navigate = useNavigate();
+  const { restricted: simpleRestricted } = useSimpleMode();
+  // Simple Mode (D10): a restricted user sees only the kept reports; empty groups go.
+  const groups = simpleRestricted
+    ? reportGroups
+      .map((g) => ({ ...g, reports: g.reports.filter((r) => !isSimpleModeHiddenPath(r.path)) }))
+      .filter((g) => g.reports.length > 0)
+    : reportGroups;
 
   return (
     <div>
@@ -130,7 +139,7 @@ export function ReportsPage() {
       </button>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {reportGroups.map((group) => (
+        {groups.map((group) => (
           <div key={group.title} className="bg-white rounded-lg border border-gray-200 shadow-sm p-6">
             <div className="flex items-center gap-2 mb-4">
               <group.icon className="h-5 w-5 text-primary-600" />

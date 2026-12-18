@@ -79,7 +79,18 @@ export function useCreateConditionalRule() {
   });
 }
 
-export function useUpdateConditionalRule() {
+export const CONDITIONAL_RULES_KEY = ['practice', 'conditional-rules'] as const;
+
+/**
+ * `skipInvalidate` is for callers that fan out one mutation per row (the bulk
+ * action menu): they invalidate once after the whole batch instead of once
+ * per row.
+ */
+export interface ConditionalRuleMutationOptions {
+  skipInvalidate?: boolean;
+}
+
+export function useUpdateConditionalRule(opts: ConditionalRuleMutationOptions = {}) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: { id: string; patch: UpdateConditionalRuleWireInput }) =>
@@ -87,16 +98,18 @@ export function useUpdateConditionalRule() {
         method: 'PUT',
         body: JSON.stringify(input.patch),
       }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['practice', 'conditional-rules'] }),
+    onSuccess: () =>
+      opts.skipInvalidate ? undefined : qc.invalidateQueries({ queryKey: CONDITIONAL_RULES_KEY }),
   });
 }
 
-export function useDeleteConditionalRule() {
+export function useDeleteConditionalRule(opts: ConditionalRuleMutationOptions = {}) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) =>
       apiClient<{ deleted: boolean }>(`/practice/conditional-rules/${id}`, { method: 'DELETE' }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['practice', 'conditional-rules'] }),
+    onSuccess: () =>
+      opts.skipInvalidate ? undefined : qc.invalidateQueries({ queryKey: CONDITIONAL_RULES_KEY }),
   });
 }
 

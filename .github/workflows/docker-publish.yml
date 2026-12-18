@@ -51,6 +51,7 @@ jobs:
     uses: ./.github/workflows/license-check.yml
     permissions:
       contents: read
+      packages: read
       issues: write
 
   ci:
@@ -59,6 +60,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
+      packages: read
 
   build:
     needs: [license-check, ci]
@@ -107,14 +109,27 @@ jobs:
         with:
           images: ${{ steps.image.outputs.name }}
 
+      # The engine is a submodule: its commit is not in this repo's revision
+      # label, so record it in the image (docker/api/Dockerfile).
+      - name: Engine commit
+        id: engine
+        run: echo "commit=$(git -C engine rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
       - name: Build and push by digest
         id: build
         uses: docker/build-push-action@v7
         with:
           context: .
           file: ./${{ matrix.target.dockerfile }}
+          # The API image installs @kisaesdevlab/vibe-auth from GitHub Packages
+          # (docker/api/Dockerfile reads this BuildKit secret; no layer keeps it).
+          secrets: |
+            NODE_AUTH_TOKEN=${{ secrets.GITHUB_TOKEN }}
           platforms: ${{ matrix.platform.name }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ steps.meta.outputs.version }}
+            ENGINE_COMMIT=${{ steps.engine.outputs.commit }}
           outputs: type=image,name=${{ steps.image.outputs.name }},push-by-digest=true,name-canonical=true,push=true
           # Cache scope is keyed on (image, arch) so the api and web
           # builds don't poison each other's cache.
@@ -125,6 +140,8 @@ jobs:
       # build and the tests and exited at boot. Start what was just built
       # (on this job's own architecture) before its digest goes to the
       # merge job. A failure here stops the tag and `latest` from moving.
+      # The worker runs from the same image with another command; the check
+      # starts it too.
       - name: Boot check
         if: matrix.target.image == 'vibe-mybooks-api'
         run: bash scripts/boot-check.sh "${{ steps.image.outputs.name }}@${{ steps.build.outputs.digest }}"

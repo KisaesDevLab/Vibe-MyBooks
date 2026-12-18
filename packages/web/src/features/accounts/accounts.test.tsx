@@ -97,6 +97,7 @@ describe('accounts pages', () => {
         data: [
           { id: 'a1', accountNumber: '1000', name: 'Main Checking', accountType: 'asset', detailType: 'checking', balance: '1234.56', isActive: true, isSystem: false },
           { id: 'a2', accountNumber: '4000', name: 'Sales', accountType: 'revenue', detailType: null, balance: '0.00', isActive: true, isSystem: false },
+          { id: 'a3', accountNumber: '1300', name: 'Prepaid', accountType: 'asset', detailType: 'other_current_asset', balance: '0.00', isActive: true, isSystem: false },
         ],
       },
       isLoading: false, isError: false, refetch: vi.fn(),
@@ -104,6 +105,9 @@ describe('accounts pages', () => {
     renderRoute(<AccountsListPage />);
     expect(screen.getByText('Main Checking')).toBeInTheDocument();
     expect(screen.getByText('Sales')).toBeInTheDocument();
+    // Detail types read as in the account form, not as raw lowercase codes.
+    expect(screen.getByText('Other Current Asset')).toBeInTheDocument();
+    expect(screen.queryByText('other current asset')).toBeNull();
   });
 
   it('RegistersPage renders the accounts list for register navigation', () => {

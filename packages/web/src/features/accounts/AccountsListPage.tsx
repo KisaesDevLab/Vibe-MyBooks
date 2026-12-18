@@ -5,7 +5,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { AccountType, AccountSortKey } from '@kis-books/shared';
-import { ACCOUNT_TYPES, formatAccountTypeLabel } from '@kis-books/shared';
+import { ACCOUNT_TYPES, formatAccountTypeLabel, formatDetailTypeLabel } from '@kis-books/shared';
+import { useDetailTypes } from '../../api/hooks/useDetailTypes';
 import { SortableTh } from '../../components/ui/SortableTh';
 import { useColumnView } from '../../hooks/useColumnView';
 import { booleanSetToParam } from '../../utils/columnView';
@@ -31,6 +32,7 @@ const TYPE_OPTIONS = ACCOUNT_TYPES.map((t) => ({ value: t, label: formatAccountT
 
 export function AccountsListPage() {
   const navigate = useNavigate();
+  const { optionsFor } = useDetailTypes();
   // Sort + the Type / Status value filters in one persisted view. The two
   // selects and the header popovers share the same entries: a select shows
   // its single value when exactly one is picked, "All" otherwise.
@@ -164,7 +166,9 @@ export function AccountsListPage() {
                     {account.isSystem && <Shield className="h-3.5 w-3.5 text-amber-500" />}
                   </td>
                   <td className="px-6 py-3 text-sm text-gray-500">{formatAccountTypeLabel(account.accountType)}</td>
-                  <td className="px-6 py-3 text-sm text-gray-500">{account.detailType?.replace(/_/g, ' ') || '—'}</td>
+                  <td className="px-6 py-3 text-sm text-gray-500">{account.detailType
+                    ? optionsFor(account.accountType).find((o) => o.value === account.detailType)?.label ?? formatDetailTypeLabel(account.detailType)
+                    : '—'}</td>
                   <td className="px-6 py-3 text-sm text-gray-900 text-right font-mono">
                     {parseFloat(account.balance).toLocaleString('en-US', { style: 'currency', currency: 'USD' })}
                   </td>

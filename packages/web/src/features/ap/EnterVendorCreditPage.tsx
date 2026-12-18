@@ -20,6 +20,7 @@ import { ShortcutTooltip } from '../../components/ui/ShortcutTooltip';
 import { useFormShortcuts } from '../../hooks/useFormShortcuts';
 import { Plus, Trash2 } from 'lucide-react';
 
+import { formatMoney } from '../../utils/money';
 interface CreditLine {
   accountId: string;
   description: string;
@@ -174,7 +175,7 @@ export function EnterVendorCreditPage() {
             <div className="w-64 space-y-1 text-sm">
               <div className="flex justify-between font-bold text-lg">
                 <span>Total Credit</span>
-                <span className="font-mono">${total.toFixed(2)}</span>
+                <span className="font-mono">{formatMoney(total)}</span>
               </div>
             </div>
           </div>
