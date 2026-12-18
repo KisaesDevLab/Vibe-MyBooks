@@ -2140,7 +2140,7 @@ export function FirstRunSetupWizard() {
                     firm believe all their data returned when it did not. */}
                 {restoreResult['partial'] === true && (() => {
                   const tables = restoreResult['tables'] as
-                    { failures?: Record<string, { failed: number; sampleErrors?: string[] }> } | undefined;
+                    { failures?: Record<string, { failed: number; conflicts?: number; sampleErrors?: string[] }> } | undefined;
                   const rowFailures = Object.entries(tables?.failures ?? {});
                   const files = restoreResult['files'] as { perTable?: Record<string, { failed: number }> } | null | undefined;
                   const fileFailures = Object.entries(files?.perTable ?? {}).filter(([, v]) => (v?.failed ?? 0) > 0);
@@ -2161,7 +2161,11 @@ export function FirstRunSetupWizard() {
                           <ul className="list-disc pl-5 space-y-1 mt-1">
                             {rowFailures.map(([t, s]) => (
                               <li key={t}>
-                                <span className="font-mono">{t}</span>: {s.failed} row(s)
+                                <span className="font-mono">{t}</span>:{' '}
+                                {[
+                                  s.failed > 0 ? `${s.failed} row(s) failed` : null,
+                                  (s.conflicts ?? 0) > 0 ? `${s.conflicts} row(s) left out because the same key was already there` : null,
+                                ].filter(Boolean).join(', ') || `${s.failed} row(s)`}
                                 {s.sampleErrors?.[0] ? ` — ${s.sampleErrors[0]}` : ''}
                               </li>
                             ))}

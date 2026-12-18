@@ -114,7 +114,7 @@ services:
       <<: *app-env
       # Opt-in (see .env.example): a Node heap cap, and leaving the shared
       # schedulers (backups, recurring...) to the worker. Off by default:
-      # backups still build in memory, and the worker has the smaller limit.
+      # the api has the larger memory limit for big backups and restores.
       NODE_OPTIONS: ${VIBE_MYBOOKS_API_NODE_OPTIONS:-}
       SCHEDULERS_IN_WORKER: ${VIBE_MYBOOKS_SCHEDULERS_IN_WORKER:-0}
     volumes:
