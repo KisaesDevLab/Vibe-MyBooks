@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ChevronRight, X } from 'lucide-react';
+import type { PortalUnpostedBankFeed } from '@kis-books/shared';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { usePortal } from './PortalLayout';
 
@@ -36,6 +37,22 @@ interface PLData {
   grossProfit: number | null;
   operatingIncome: number | null;
   netIncome: number;
+  unpostedBankFeed?: UnpostedBankFeed;
+}
+
+// Bank feed items dated in range that the bookkeeper has not posted yet,
+// sent to every contact who can open the P&L. moneyIn / moneyOut are
+// optional here so a response without the split still renders (the count
+// only: one gross figure would read like money missing from the P&L).
+type UnpostedBankFeed = Pick<PortalUnpostedBankFeed, 'count' | 'amount'>
+  & Partial<Pick<PortalUnpostedBankFeed, 'moneyIn' | 'moneyOut'>>;
+
+// A finished request: its key (see PortalProfitLossPage) and either the
+// statement or the error message.
+interface PLResult {
+  key: string;
+  data?: PLData;
+  error?: string;
 }
 
 interface TxnLine {
@@ -113,30 +130,39 @@ export function PortalProfitLossPage() {
   const [start, setStart] = useState(initial.start);
   const [end, setEnd] = useState(initial.end);
   const [preset, setPreset] = useState<PresetKey | null>('this-month');
-  const [data, setData] = useState<PLData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<PLResult | null>(null);
   const [drill, setDrill] = useState<PLEntry | null>(null);
 
   const rangeValid = !!start && !!end && start <= end;
 
+  // Every result remembers the request it answers (company, range, retry
+  // count). Loading, the statement and the error are all read from whether
+  // that request is the one on screen now, so none of them can outlive the
+  // dates they belong to: an old statement never flashes under new dates,
+  // an old error never sits under an invalid range, and a request dropped
+  // half-way never leaves the skeleton up.
+  const wanted = activeCompanyId && rangeValid
+    ? `${activeCompanyId}|${start}|${end}|${attempt}`
+    : null;
+  const current = wanted !== null && result?.key === wanted ? result : null;
+  const loading = wanted !== null && current === null;
+  const error = current?.error ?? null;
+  const data = current?.data ?? null;
+
   useEffect(() => {
-    if (!activeCompanyId || !rangeValid) return;
+    if (!activeCompanyId || wanted === null) return;
     let cancelled = false;
-    setLoading(true);
-    setError(null);
     const qs = new URLSearchParams({ companyId: activeCompanyId, start_date: start, end_date: end });
     fetch(`${import.meta.env.BASE_URL}api/portal/profit-loss?${qs}`, { credentials: 'include' })
       .then(async (r) => {
         if (!r.ok) throw new Error(await errorMessage(r));
         return r.json() as Promise<PLData>;
       })
-      .then((body) => { if (!cancelled) setData(body); })
-      .catch((e: Error) => { if (!cancelled) setError(e.message); })
-      .finally(() => { if (!cancelled) setLoading(false); });
+      .then((body) => { if (!cancelled) setResult({ key: wanted, data: body }); })
+      .catch((e: Error) => { if (!cancelled) setResult({ key: wanted, error: e.message }); });
     return () => { cancelled = true; };
-  }, [activeCompanyId, start, end, rangeValid, attempt]);
+  }, [activeCompanyId, start, end, wanted]);
 
   const applyPreset = (key: PresetKey) => {
     const r = presetRange(key);
@@ -201,6 +227,14 @@ export function PortalProfitLossPage() {
 
   const netLoss = !!data && data.netIncome < 0;
 
+  // `data` is only ever the statement for the dates on screen (see above).
+  const shown = data;
+  // Only when there is something waiting: a company with no bank feed, or
+  // none in this period, gets no line at all.
+  const unposted = shown?.unpostedBankFeed && shown.unpostedBankFeed.count > 0
+    ? shown.unpostedBankFeed
+    : null;
+
   return (
     <div className="max-w-3xl mx-auto px-4 py-6 space-y-5">
       <div>
@@ -209,10 +243,10 @@ export function PortalProfitLossPage() {
         </Link>
         <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
           <h1 className="text-2xl font-semibold text-gray-900">Profit &amp; Loss</h1>
-          {data && (
+          {shown && (
             <p className="text-sm text-gray-500">
-              {formatDay(data.startDate)} – {formatDay(data.endDate)}
-              <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600 capitalize">{data.basis} basis</span>
+              {formatDay(shown.startDate)} – {formatDay(shown.endDate)}
+              <span className="ml-2 rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-600 capitalize">{shown.basis} basis</span>
             </p>
           )}
         </div>
@@ -259,6 +293,12 @@ export function PortalProfitLossPage() {
       </div>
       {!rangeValid && <p className="text-xs text-red-600">Choose a start date on or before the end date.</p>}
 
+      {!activeCompanyId && (
+        <div className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">
+          No company is selected, so there is no Profit &amp; Loss to show. If you expected to see one, ask your bookkeeper.
+        </div>
+      )}
+
       {loading && (
         <div className="space-y-3" aria-busy="true" aria-label="Loading profit and loss">
           <div className="grid grid-cols-3 gap-3">
@@ -283,13 +323,16 @@ export function PortalProfitLossPage() {
         </div>
       )}
 
-      {!loading && !error && data && !hasRows && (
-        <div className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">
-          No income or expenses were recorded between {formatDay(data.startDate)} and {formatDay(data.endDate)}.
-        </div>
+      {!loading && !error && shown && !hasRows && (
+        <>
+          <div className="rounded-xl border border-gray-200 bg-white p-8 text-center text-sm text-gray-500">
+            No income or expenses were recorded between {formatDay(shown.startDate)} and {formatDay(shown.endDate)}.
+          </div>
+          {unposted && <UnpostedBankFeedLine {...unposted} />}
+        </>
       )}
 
-      {!loading && !error && data && hasRows && (
+      {!loading && !error && shown && data && hasRows && (
         <>
           <div className="grid grid-cols-3 gap-3">
             <SummaryTile label={data.labels.revenue} value={data.totalRevenue + data.totalOtherRevenue} />
@@ -318,6 +361,7 @@ export function PortalProfitLossPage() {
             </table>
           </div>
           <p className="text-xs text-gray-400">Percentages are shares of total revenue.</p>
+          {unposted && <UnpostedBankFeedLine {...unposted} />}
         </>
       )}
 
@@ -330,6 +374,41 @@ export function PortalProfitLossPage() {
           canAsk={canAsk}
           onClose={() => setDrill(null)}
         />
+      )}
+    </div>
+  );
+}
+
+// Memo line, not part of the statement: bank transactions in the period
+// that the bookkeeper has not reviewed and posted yet. It is bank activity,
+// not profit or loss — a transfer, a card payment or a payment of a bill
+// already on the books is in here too — so the wording never says the
+// amount belongs in the figures above, and money in and money out are
+// shown apart rather than as one number that reads like a missing total.
+// Plain text on purpose: there is nothing in the ledger to drill into.
+function UnpostedBankFeedLine({ count, moneyIn, moneyOut }: UnpostedBankFeed) {
+  return (
+    <div
+      className="bg-white border border-gray-200 rounded-xl flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5 pl-4 pr-4 sm:pl-6 sm:pr-6 text-sm"
+      data-testid="unposted-bank-feed"
+    >
+      <div className="min-w-0">
+        <p className="text-gray-800">Bank transactions not yet reviewed</p>
+        <p className="text-xs text-gray-500">
+          {count} {count === 1 ? 'transaction' : 'transactions'} in this period. Not in the figures above, and some may not change profit.
+        </p>
+      </div>
+      {moneyIn !== undefined && moneyOut !== undefined && (
+        <dl className="flex gap-4 shrink-0 text-right">
+          <div>
+            <dt className="text-xs text-gray-500">Money in</dt>
+            <dd className="tabular-nums text-gray-900">{money.format(moneyIn)}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-gray-500">Money out</dt>
+            <dd className="tabular-nums text-gray-900">{money.format(moneyOut)}</dd>
+          </div>
+        </dl>
       )}
     </div>
   );

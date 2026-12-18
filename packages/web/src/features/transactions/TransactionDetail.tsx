@@ -2,6 +2,8 @@
 // Licensed under the PolyForm Small Business License 1.0.0.
 // Free for small businesses; see LICENSE for terms.
 
+import { useSimpleMode } from '../../hooks/useSimpleMode';
+import { SIMPLE_MODE_ENTRY_TYPES } from '../../simple-mode';
 import { useState } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useTransaction, useVoidTransaction, useDuplicateTransaction } from '../../api/hooks/useTransactions';
@@ -17,7 +19,9 @@ import { RelatedTransactionsCard } from './RelatedTransactionsCard';
 import { TransactionActivityCard } from './TransactionActivityCard';
 import { TransactionReportButton } from './TransactionReportButton';
 import { NonRecurringFlagCard } from '../tax-estimator/register/NonRecurringFlagCard';
+import { reconcileErrorMessage } from '../banking/reconcileErrors';
 
+import { formatMoney } from '../../utils/money';
 const billStatusColors: Record<string, string> = {
   unpaid: 'bg-yellow-100 text-yellow-700',
   partial: 'bg-blue-100 text-blue-700',
@@ -28,7 +32,7 @@ const billStatusColors: Record<string, string> = {
 function fieldValue(f: TransactionHeaderField) {
   switch (f.kind) {
     case 'money':
-      return <span className="font-mono">${parseFloat(f.value).toFixed(2)}</span>;
+      return <span className="font-mono">{formatMoney(parseFloat(f.value))}</span>;
     case 'datetime':
       return new Date(f.value).toLocaleString();
     case 'multiline':
@@ -39,6 +43,7 @@ function fieldValue(f: TransactionHeaderField) {
 }
 
 export function TransactionDetail() {
+  const { restricted: simpleRestricted } = useSimpleMode();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const location = useLocation();
@@ -114,7 +119,10 @@ export function TransactionDetail() {
     journal_entry: `/transactions/${txn.id}/edit/journal-entry`,
     cash_sale: `/transactions/${txn.id}/edit/cash-sale`,
   };
-  const canEdit = txn.status !== 'void';
+  // Simple Mode (D9): a restricted user may open any record but changes only
+  // the kept types (expense, deposit, transfer, check); the rest are read-only.
+  const simpleReadOnly = simpleRestricted && !SIMPLE_MODE_ENTRY_TYPES.includes(txn.txnType);
+  const canEdit = txn.status !== 'void' && !simpleReadOnly;
 
   return (
     <div>
@@ -169,10 +177,12 @@ export function TransactionDetail() {
             </Button>
           )}
           <TransactionReportButton transactionId={txn.id} />
-          <Button variant="secondary" size="sm" onClick={handleDuplicate} loading={duplicateTxn.isPending}>
-            <Copy className="h-4 w-4 mr-1" /> Duplicate
-          </Button>
-          {txn.status === 'posted' && (
+          {!simpleReadOnly && (
+            <Button variant="secondary" size="sm" onClick={handleDuplicate} loading={duplicateTxn.isPending}>
+              <Copy className="h-4 w-4 mr-1" /> Duplicate
+            </Button>
+          )}
+          {txn.status === 'posted' && !simpleRestricted && (
             <Button variant="secondary" size="sm" onClick={() => setShowRecurring(true)}>
               <Repeat className="h-4 w-4 mr-1" /> Make recurring
             </Button>
@@ -193,7 +203,7 @@ export function TransactionDetail() {
               }
             />
           )}
-          {txn.status !== 'void' && (
+          {txn.status !== 'void' && !simpleReadOnly && (
             <Button variant="danger" size="sm" onClick={() => setShowVoidDialog(true)}>
               <Ban className="h-4 w-4 mr-1" /> Void
             </Button>
@@ -234,16 +244,16 @@ export function TransactionDetail() {
                   <td className="py-2 text-gray-600">{line.description || '—'}</td>
                   {showLineName && <td className="py-2 text-gray-600">{line.contactName || ''}</td>}
                   {showLineTag && <td className="py-2 text-gray-600">{line.tagName || ''}</td>}
-                  <td className="py-2 text-right font-mono">{parseFloat(line.debit) > 0 ? `$${parseFloat(line.debit).toFixed(2)}` : ''}</td>
-                  <td className="py-2 text-right font-mono">{parseFloat(line.credit) > 0 ? `$${parseFloat(line.credit).toFixed(2)}` : ''}</td>
+                  <td className="py-2 text-right font-mono">{parseFloat(line.debit) > 0 ? formatMoney(parseFloat(line.debit)) : ''}</td>
+                  <td className="py-2 text-right font-mono">{parseFloat(line.credit) > 0 ? formatMoney(parseFloat(line.credit)) : ''}</td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
               <tr className="font-medium">
                 <td colSpan={2 + (showLineName ? 1 : 0) + (showLineTag ? 1 : 0)} className="py-2">Totals</td>
-                <td className="py-2 text-right font-mono">${lines.reduce((s, l) => s + parseFloat(l.debit), 0).toFixed(2)}</td>
-                <td className="py-2 text-right font-mono">${lines.reduce((s, l) => s + parseFloat(l.credit), 0).toFixed(2)}</td>
+                <td className="py-2 text-right font-mono">{formatMoney(lines.reduce((s, l) => s + parseFloat(l.debit), 0))}</td>
+                <td className="py-2 text-right font-mono">{formatMoney(lines.reduce((s, l) => s + parseFloat(l.credit), 0))}</td>
               </tr>
             </tfoot>
           </table>
@@ -278,8 +288,14 @@ export function TransactionDetail() {
               rows={3}
               required
             />
+            {/* A refused void (409 RECONCILED_TRANSACTION, 423 TB_PERIOD_LOCKED, ...) used to fail silently. */}
+            {voidTxn.isError && (
+              <p role="alert" className="text-sm text-red-600">
+                {reconcileErrorMessage(voidTxn.error, 'Could not void the transaction.')}
+              </p>
+            )}
             <div className="flex justify-end gap-3">
-              <Button variant="secondary" onClick={() => setShowVoidDialog(false)}>Cancel</Button>
+              <Button variant="secondary" onClick={() => { setShowVoidDialog(false); voidTxn.reset(); }}>Cancel</Button>
               <Button variant="danger" onClick={handleVoid} disabled={!voidReason.trim()} loading={voidTxn.isPending}>Void</Button>
             </div>
           </div>

@@ -18,7 +18,12 @@ export function useContacts(filters?: ContactFilters) {
 
   const qs = params.toString();
   return useQuery({
-    queryKey: ['contacts', filters],
+    // Keyed on the query string actually sent, not the filters object, so
+    // equivalent calls (no filters vs {}, '' vs undefined search, an
+    // accountType array vs the same comma list…) share one cache entry.
+    // 'list' keeps this clear of ['contacts', id] and of the bare ['contacts']
+    // key; prefix invalidation on ['contacts'] still covers it.
+    queryKey: ['contacts', 'list', qs],
     queryFn: () => apiClient<{ data: Contact[]; total: number }>(`/contacts${qs ? `?${qs}` : ''}`),
   });
 }

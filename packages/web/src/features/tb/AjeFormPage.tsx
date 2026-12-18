@@ -27,6 +27,7 @@ import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { Plus, Trash2 } from 'lucide-react';
 
+import { formatMoney } from '../../utils/money';
 type Basis = 'cash' | 'accrual' | 'both';
 
 interface Line {
@@ -189,10 +190,10 @@ export function AjeFormPage() {
               </p>
             </div>
             <div className="space-y-1 text-right">
-              <p>Total Debits: <span className="font-mono font-medium">${totalDebits.toFixed(2)}</span></p>
-              <p>Total Credits: <span className="font-mono font-medium">${totalCredits.toFixed(2)}</span></p>
+              <p>Total Debits: <span className="font-mono font-medium">{formatMoney(totalDebits)}</span></p>
+              <p>Total Credits: <span className="font-mono font-medium">{formatMoney(totalCredits)}</span></p>
               <p className={difference === 0 && totalDebits > 0 ? 'text-green-600' : 'text-red-600'}>
-                Difference: <span className="font-mono font-medium">${Math.abs(difference).toFixed(2)}</span>
+                Difference: <span className="font-mono font-medium">{formatMoney(Math.abs(difference))}</span>
               </p>
             </div>
           </div>

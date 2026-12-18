@@ -2,6 +2,8 @@
 // Licensed under the PolyForm Small Business License 1.0.0.
 // Free for small businesses; see LICENSE for terms.
 
+import { useSimpleMode } from '../../hooks/useSimpleMode';
+import { isSimpleModeHiddenPath } from '../../simple-mode';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useCompanyContext } from '../../providers/CompanyProvider';
@@ -22,11 +24,17 @@ import { CommitInput } from '../../components/forms/CommitInput';
 import { TransactionExportButtons } from './TransactionExportButtons';
 import { STICKY_TABLE_CARD, STICKY_THEAD } from '../../components/ui/stickyTable';
 
-// Rows-per-page choices. 'all' fetches up to the API cap (10000) in one
-// request — effectively the whole filtered set for typical volumes.
-const PAGE_SIZE_OPTIONS = ['50', '100', '250', '500', 'all'];
+// Rows-per-page choices. The table is not virtualized, so the largest page
+// is capped at 500 rows. 'all' (up to 10,000 rows in one request and one
+// render) used to be offered; a remembered or bookmarked 'all' now opens at
+// the largest size instead of falling back to the default.
+const PAGE_SIZE_OPTIONS = ['50', '100', '250', '500'];
 const DEFAULT_PAGE_SIZE = '50';
-const ALL_LIMIT = 10000;
+const MAX_PAGE_SIZE = '500';
+const normalizePageSize = (raw: string | null | undefined): string => {
+  if (raw === 'all') return MAX_PAGE_SIZE;
+  return raw && PAGE_SIZE_OPTIONS.includes(raw) ? raw : DEFAULT_PAGE_SIZE;
+};
 
 // Filter + sort criteria persisted per company so the operator's last-used
 // view is restored when they return to a bare /transactions (sidebar nav) or
@@ -66,6 +74,7 @@ const fmtDC = (v: string | null | undefined) => {
 };
 
 export function TransactionListPage() {
+  const { restricted: simpleRestricted } = useSimpleMode();
   const navigate = useNavigate();
   const location = useLocation();
   // Filters are URL-synced so (a) they survive refresh, (b) the URL is
@@ -98,14 +107,13 @@ export function TransactionListPage() {
   const sortDir = searchParams.get('sortDir') === 'asc' ? 'asc' : 'desc';
   // Rows per page — URL-synced + persisted like the filters. Unknown values
   // (hand-edited URLs) fall back to the default.
-  const rawPageSize = searchParams.get('pageSize') || DEFAULT_PAGE_SIZE;
-  const pageSize = PAGE_SIZE_OPTIONS.includes(rawPageSize) ? rawPageSize : DEFAULT_PAGE_SIZE;
-  const effectiveLimit = pageSize === 'all' ? ALL_LIMIT : parseInt(pageSize, 10);
+  const pageSize = normalizePageSize(searchParams.get('pageSize'));
+  const effectiveLimit = parseInt(pageSize, 10);
   // Pagination is URL-synced so the Back button from a detail page drops
   // the operator back on the exact page + filter combo. offset clamped to
-  // a non-negative multiple of the page size ('all' is always page 1).
+  // a non-negative multiple of the page size.
   const parsedOffset = Math.max(0, parseInt(searchParams.get('offset') || '0', 10) || 0);
-  const offset = pageSize === 'all' ? 0 : Math.floor(parsedOffset / effectiveLimit) * effectiveLimit;
+  const offset = Math.floor(parsedOffset / effectiveLimit) * effectiveLimit;
 
   // The search input is kept in local state for snappy typing; the debounced
   // value is what drives both the query and the URL update.
@@ -272,6 +280,8 @@ export function TransactionListPage() {
           const raw = window.localStorage.getItem(storageKey);
           if (raw) {
             const saved = JSON.parse(raw) as Record<string, string>;
+            // Migrate a remembered 'All' (no longer offered) to the largest size.
+            if (saved['pageSize'] === 'all') saved['pageSize'] = MAX_PAGE_SIZE;
             const entries = Object.entries(saved).filter(([, v]) => v);
             if (entries.length > 0) {
               setSearchParams(new URLSearchParams(entries), { replace: true });
@@ -288,7 +298,7 @@ export function TransactionListPage() {
     const snapshot: Record<string, string> = {};
     for (const k of PERSISTED_FILTER_KEYS) {
       const v = searchParams.get(k);
-      if (v) snapshot[k] = v;
+      if (v) snapshot[k] = k === 'pageSize' ? normalizePageSize(v) : v;
     }
     try {
       window.localStorage.setItem(storageKey, JSON.stringify(snapshot));
@@ -382,13 +392,15 @@ export function TransactionListPage() {
         ['revenue', 'other_revenue', 'cogs', 'expense', 'other_expense'].includes(a.accountType),
       );
 
-  const newTxnOptions = [
+  const allNewTxnOptions = [
     { label: 'Journal Entry', path: '/transactions/new/journal-entry' },
     { label: 'Expense', path: '/transactions/new/expense' },
     { label: 'Transfer', path: '/transactions/new/transfer' },
     { label: 'Deposit', path: '/transactions/new/deposit' },
     { label: 'Cash Sale', path: '/transactions/new/cash-sale' },
   ];
+  // Simple Mode (D13): a restricted user gets only the kept forms.
+  const newTxnOptions = simpleRestricted ? allNewTxnOptions.filter((o) => !isSimpleModeHiddenPath(o.path)) : allNewTxnOptions;
 
   const hasFilters = typeFilter || statusFilter || accountFilter || contactFilter || basisFilter || startDate || endDate || tagFilter || search;
 

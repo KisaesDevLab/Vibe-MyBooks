@@ -19,6 +19,9 @@ import {
   type StatementMatchesView,
 } from '../../api/hooks/useBanking';
 import { apiClient } from '../../api/client';
+import { useAccount } from '../../api/hooks/useAccounts';
+import { useClosedPeriodPrompt, type ClosedPeriodAnswer } from '../../components/ui/ClosedPeriodDialog';
+import { printedStatementBalance } from './statementSign';
 import { openAttachmentInTab } from '../attachments/openAttachmentInTab';
 import { useSessionState } from '../../hooks/useSessionState';
 import { useColumnView } from '../../hooks/useColumnView';
@@ -44,9 +47,11 @@ import { ReconProofPanel } from './ReconProofPanel';
 import { ReconSignoffPanel } from './ReconSignoffPanel';
 import { ReconFlagBadge } from '../reports/reconciliation/ReconProofSections';
 import { STICKY_TABLE_CARD, STICKY_THEAD } from '../../components/ui/stickyTable';
+import { formatExactMoney, exactAbs, isExactZero, formatMoney } from '../../utils/money';
+import { reconcileErrorMessage } from './reconcileErrors';
 
 const money = (v: string | number | null | undefined) =>
-  v == null || v === '' ? '—' : `$${parseFloat(String(v)).toFixed(2)}`;
+  v == null || v === '' ? '—' : formatMoney(parseFloat(String(v)));
 
 function StatementStatusChip({ status }: { status: BankStatementRow['status'] }) {
   const styles: Record<BankStatementRow['status'], string> = {
@@ -226,7 +231,7 @@ function StatementsTable({ onStarted }: { onStarted: (reconId: string) => void }
     setStartingId(stmt.id);
     startRecon.mutate({ statementId: stmt.id }, {
       onSuccess: (res) => onStarted(res.reconciliation.id),
-      onError: (err) => toast.error(err instanceof Error ? err.message : 'Could not start reconciliation.'),
+      onError: (err) => toast.error(reconcileErrorMessage(err, 'Could not start reconciliation.')),
       onSettled: () => setStartingId(''),
     });
   };
@@ -327,7 +332,7 @@ function StatementsTable({ onStarted }: { onStarted: (reconId: string) => void }
                       {s.goldenRuleStatus === 'discrepancy' && (
                         <span
                           className="inline-flex ml-2 text-amber-600 align-middle"
-                          title={`Statement didn't reconcile at import (opening + transactions ≠ closing)${s.goldenRuleDelta ? ` — off by $${Math.abs(parseFloat(s.goldenRuleDelta)).toFixed(2)}` : ''}`}
+                          title={`Statement didn't reconcile at import (opening + transactions ≠ closing)${s.goldenRuleDelta ? ` — off by ${formatMoney(Math.abs(parseFloat(s.goldenRuleDelta)))}` : ''}`}
                         >
                           <AlertTriangle className="h-4 w-4" />
                         </span>
@@ -404,7 +409,7 @@ function StatementsTable({ onStarted }: { onStarted: (reconId: string) => void }
                 {ofxPending.summary.maskedAccountNumber ? `account ··${ofxPending.summary.maskedAccountNumber}, ` : ''}
                 {ofxPending.summary.transactionCount} transaction{ofxPending.summary.transactionCount === 1 ? '' : 's'}
                 {ofxPending.summary.periodEnd ? `, period ending ${ofxPending.summary.periodEnd}` : ''}
-                {ofxPending.summary.closingBalance ? `, ending balance $${parseFloat(ofxPending.summary.closingBalance).toFixed(2)}` : ''}.
+                {ofxPending.summary.closingBalance ? `, ending balance ${formatMoney(parseFloat(ofxPending.summary.closingBalance))}` : ''}.
               </p>
               <p className="text-xs text-gray-400">Your choice is remembered — future files for this account number import without asking.</p>
             </div>
@@ -424,7 +429,7 @@ function StatementsTable({ onStarted }: { onStarted: (reconId: string) => void }
 
 const fmtMoney = (v: string | number) => {
   const n = typeof v === 'number' ? v : parseFloat(v);
-  return `${n < 0 ? '-' : ''}$${Math.abs(n).toFixed(2)}`;
+  return `${n < 0 ? '-' : ''}${formatMoney(Math.abs(n))}`;
 };
 
 // Human evidence chips for one candidate: why the engine thinks this is it.
@@ -432,7 +437,7 @@ function evidenceChips(c: StatementMatchCandidate): string[] {
   const chips: string[] = [];
   if (c.idLinked) chips.push('Matched via bank feed');
   if (c.pool === 'A') chips.push('Exact amount');
-  else chips.push(`Amount differs by $${Math.abs(c.amountDelta).toFixed(2)}`);
+  else chips.push(`Amount differs by ${formatMoney(Math.abs(c.amountDelta))}`);
   const d = Math.abs(c.dateDiffDays);
   chips.push(d === 0 ? 'Same day' : `${d} day${d === 1 ? '' : 's'} apart`);
   if (c.checkExact && c.checkNumber != null) chips.push(`Check #${c.checkNumber}`);
@@ -1224,7 +1229,7 @@ export function ReconciliationPage() {
           setEditingBalance(false);
           toast.success('Ending balance updated.');
         },
-        onError: (err) => toast.error(err instanceof Error ? err.message : 'Could not update balance.'),
+        onError: (err) => toast.error(reconcileErrorMessage(err, 'Could not update balance.')),
       },
     );
   };
@@ -1242,7 +1247,20 @@ export function ReconciliationPage() {
           toast.info('Worksheet is up to date. (Anything dated after the statement date won’t appear here.)');
         }
       },
-      onError: (err) => toast.error(err instanceof Error ? err.message : 'Could not refresh transactions.'),
+      onError: (err) => toast.error(reconcileErrorMessage(err, 'Could not refresh transactions.')),
+    });
+  };
+
+  // A charge or interest dated in the closed period asks for the closing
+  // date password (or a staff confirmation); the finish is sent again with it.
+  const closedPeriod = useClosedPeriodPrompt('Complete reconciliation');
+  const handleComplete = (answer: ClosedPeriodAnswer = {}) => {
+    completeRecon.mutate(Object.keys(answer).length > 0 ? { id: reconId, ...answer } : reconId, {
+      onSuccess: () => toast.success('Reconciliation complete.'),
+      onError: (err) => {
+        if (closedPeriod.handle(err, handleComplete)) return;
+        toast.error(reconcileErrorMessage(err, 'Could not finish the reconciliation.'));
+      },
     });
   };
 
@@ -1253,7 +1271,7 @@ export function ReconciliationPage() {
         setShowCancelConfirm(false);
         toast.success('Reconciliation canceled.');
       },
-      onError: (err) => toast.error(err instanceof Error ? err.message : 'Could not cancel reconciliation.'),
+      onError: (err) => toast.error(reconcileErrorMessage(err, 'Could not cancel reconciliation.')),
     });
   };
 
@@ -1278,6 +1296,15 @@ export function ReconciliationPage() {
   };
 
   const recon = reconData?.reconciliation;
+  // The statement balance is shown and edited as printed (statementSign.ts),
+  // and so are the Beginning and Cleared figures beside it (owner 2026-12-05:
+  // a card's balances as printed everywhere; the engine sends them in books sign):
+  // the account type says whether the stored figure is flipped. The editor
+  // stays closed until the type is known.
+  const { data: reconAccount } = useAccount(recon?.accountId ?? '');
+  const accountType = reconAccount?.account?.accountType;
+  const isLiability = accountType === 'liability';
+  const printedBalance = printedStatementBalance(recon?.statementEndingBalance ?? '0', accountType);
   const lines = recon?.lines || [];
 
   // Void-duplicates-during-reconciliation: void an uncleared worksheet row
@@ -1292,7 +1319,7 @@ export function ReconciliationPage() {
     const amt = parseFloat(line.debit) > 0 ? line.debit : line.credit;
     setVoidTarget({
       transactionId: line.transaction_id,
-      label: `${line.txn_date} · ${line.txn_type} · $${parseFloat(amt).toFixed(2)} — ${line.description || line.memo || 'no description'}`,
+      label: `${line.txn_date} · ${line.txn_type} · ${formatMoney(parseFloat(amt))} — ${line.description || line.memo || 'no description'}`,
     });
     setVoidReason(`Duplicate entry — voided during reconciliation of ${recon?.statementDate ?? ''}`.trim());
   };
@@ -1307,7 +1334,7 @@ export function ReconciliationPage() {
           onError: () => toast.success('Transaction voided — click Refresh transactions to update the worksheet.'),
         });
       },
-      onError: (err) => toast.error(err instanceof Error ? err.message : 'Could not void the transaction.'),
+      onError: (err) => toast.error(reconcileErrorMessage(err, 'Could not void the transaction.')),
     });
   };
 
@@ -1384,7 +1411,7 @@ export function ReconciliationPage() {
           </Button>
           {startRecon.isError && (
             <p className="text-sm text-red-600">
-              {startRecon.error instanceof Error ? startRecon.error.message : 'Could not start reconciliation.'}
+              {reconcileErrorMessage(startRecon.error, 'Could not start reconciliation.')}
             </p>
           )}
         </div>
@@ -1401,9 +1428,11 @@ export function ReconciliationPage() {
   if (isError) return <ErrorMessage message="Couldn't load this reconciliation." onRetry={() => refetch()} />;
   if (!recon) return <ErrorMessage message="Reconciliation not found." onRetry={() => refetch()} />;
 
-  const diff = recon.difference ?? 0;
-  const isBalanced = Math.abs(diff) < 0.01;
-  const m = (n: number) => `$${n.toFixed(2)}`;
+  // Finish only at exactly zero (kisaes-gl-engine reconcile-exact-v1): the
+  // exact string decides, never the rounded legacy number ("0.0040" is not
+  // zero although it shows as $0.00).
+  const isBalanced = isExactZero(recon.differenceExact);
+  const m = (n: number) => formatMoney(n);
   const isComplete = recon.status === 'complete';
   // Select-all state is derived from the currently-visible (filtered) rows.
   const allVisibleCleared = view.length > 0 && view.every((l) => l.is_cleared);
@@ -1475,11 +1504,11 @@ export function ReconciliationPage() {
             </div>
           ) : (
             <div className="flex items-center justify-center gap-1.5">
-              <p className="text-lg font-mono font-bold">${parseFloat(recon.statementEndingBalance).toFixed(2)}</p>
-              {!isComplete && (
+              <p className="text-lg font-mono font-bold" title={isLiability ? 'As printed on the statement (amount owed)' : undefined}>{formatMoney(parseFloat(printedBalance))}</p>
+              {!isComplete && accountType && (
                 <button
                   type="button"
-                  onClick={() => { setBalanceDraft(recon.statementEndingBalance); setEditingBalance(true); }}
+                  onClick={() => { setBalanceDraft(printedBalance); setEditingBalance(true); }}
                   className="text-gray-400 hover:text-gray-700"
                   aria-label="Edit statement ending balance"
                   title="Edit ending balance"
@@ -1492,15 +1521,15 @@ export function ReconciliationPage() {
         </div>
         <div className="bg-white rounded-lg border p-4 text-center">
           <p className="text-xs text-gray-500 uppercase">Beginning</p>
-          <p className="text-lg font-mono">${parseFloat(recon.beginningBalance).toFixed(2)}</p>
+          <p className="text-lg font-mono" title={isLiability ? 'As printed on the statement (amount owed)' : undefined}>{formatMoney(parseFloat(printedStatementBalance(recon.beginningBalance, accountType)))}</p>
         </div>
         <div className="bg-white rounded-lg border p-4 text-center">
           <p className="text-xs text-gray-500 uppercase">Cleared</p>
-          <p className="text-lg font-mono">${recon.clearedBalance.toFixed(2)}</p>
+          <p className="text-lg font-mono" title={isLiability ? 'As printed on the statement (amount owed)' : undefined}>{formatExactMoney(printedStatementBalance(recon.clearedBalanceExact, accountType))}</p>
         </div>
         <div className={`rounded-lg border p-4 text-center ${isBalanced ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
           <p className="text-xs text-gray-500 uppercase">Difference</p>
-          <p className={`text-lg font-mono font-bold ${isBalanced ? 'text-green-600' : 'text-red-600'}`}>${Math.abs(diff).toFixed(2)}</p>
+          <p className={`text-lg font-mono font-bold ${isBalanced ? 'text-green-600' : 'text-red-600'}`}>{formatExactMoney(exactAbs(recon.differenceExact))}</p>
         </div>
       </div>
 
@@ -1634,8 +1663,8 @@ export function ReconciliationPage() {
                     <ReconFlagBadge item={flagByLine.get(line.journal_line_id)!} />
                   )}
                 </td>
-                <td className="px-4 py-2 text-right font-mono">{parseFloat(line.credit) > 0 ? `$${parseFloat(line.credit).toFixed(2)}` : ''}</td>
-                <td className="px-4 py-2 text-right font-mono">{parseFloat(line.debit) > 0 ? `$${parseFloat(line.debit).toFixed(2)}` : ''}</td>
+                <td className="px-4 py-2 text-right font-mono">{parseFloat(line.credit) > 0 ? formatMoney(parseFloat(line.credit)) : ''}</td>
+                <td className="px-4 py-2 text-right font-mono">{parseFloat(line.debit) > 0 ? formatMoney(parseFloat(line.debit)) : ''}</td>
                 {!isComplete && (
                   <td className="px-2 py-2 text-right">
                     {!line.is_cleared && (
@@ -1666,7 +1695,7 @@ export function ReconciliationPage() {
 
       {!isComplete && (
         <div className="flex items-center gap-3 flex-wrap">
-          <Button onClick={() => completeRecon.mutate(reconId)} disabled={!isBalanced} loading={completeRecon.isPending}>
+          <Button onClick={() => handleComplete()} disabled={!isBalanced} loading={completeRecon.isPending}>
             Complete Reconciliation
           </Button>
           <Button variant="secondary" onClick={() => setShowCancelConfirm(true)}>
@@ -1722,6 +1751,7 @@ export function ReconciliationPage() {
         onConfirm={() => handleCancelRecon(reconId, { resetView: true })}
         onCancel={() => setShowCancelConfirm(false)}
       />
+      {closedPeriod.dialog}
     </div>
   );
 }

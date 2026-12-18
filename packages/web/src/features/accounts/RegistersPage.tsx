@@ -8,6 +8,7 @@ import { useAccounts } from '../../api/hooks/useAccounts';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { Landmark, CreditCard, Wallet, ScrollText } from 'lucide-react';
 import type { Account } from '@kis-books/shared';
+import { naturalBalance } from './naturalBalance';
 
 function fmt(n: number) {
   return n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
@@ -29,7 +30,10 @@ function AccountGroup({ title, accounts, icon: Icon }: { title: string; accounts
         <h2 className="font-semibold text-gray-800">{title}</h2>
       </div>
       <div className="divide-y divide-gray-100">
-        {accounts.map((a) => (
+        {accounts.map((a) => {
+          // Natural sign, as in the register and on the Balance Sheet.
+          const bal = naturalBalance(parseFloat(a.balance), a.accountType);
+          return (
           <button
             key={a.id}
             onClick={() => navigate(`/accounts/${a.id}/register`)}
@@ -39,11 +43,12 @@ function AccountGroup({ title, accounts, icon: Icon }: { title: string; accounts
               <p className="text-sm font-medium text-gray-900">{a.name}</p>
               <p className="text-xs text-gray-500">{a.accountNumber ? `#${a.accountNumber}` : a.detailType?.replace(/_/g, ' ')}</p>
             </div>
-            <span className={`text-sm font-mono font-medium ${parseFloat(a.balance) < 0 ? 'text-red-600' : 'text-gray-900'}`}>
-              {fmt(parseFloat(a.balance))}
+            <span className={`text-sm font-mono font-medium ${bal < 0 ? 'text-red-600' : 'text-gray-900'}`}>
+              {fmt(bal)}
             </span>
           </button>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

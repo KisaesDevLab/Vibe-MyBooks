@@ -7,6 +7,7 @@ import { useItems } from '../../api/hooks/useItems';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { SearchableDropdown, type DropdownOption } from './SearchableDropdown';
 
+import { formatMoney } from '../../utils/money';
 export interface ItemSelection {
   id: string;
   name: string;
@@ -38,7 +39,7 @@ export function ItemSelector({ value, onChange, onSelect, label, required, compa
   const options: DropdownOption[] = items.map((item) => ({
     id: item.id,
     label: item.name,
-    sublabel: item.unitPrice ? `$${parseFloat(item.unitPrice).toFixed(2)}` : undefined,
+    sublabel: item.unitPrice ? formatMoney(parseFloat(item.unitPrice)) : undefined,
   }));
 
   const handleChange = (id: string) => {

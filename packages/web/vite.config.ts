@@ -6,6 +6,28 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+// Vendor packages that get their own long-cached chunk, by package name.
+const VENDOR_CHUNKS: Record<string, string> = {
+  react: 'react',
+  'react-dom': 'react',
+  'react-router-dom': 'react',
+  'react-router': 'react',
+  scheduler: 'react',
+  '@tanstack/react-query': 'query',
+  '@tanstack/query-core': 'query',
+  recharts: 'charts',
+  'lucide-react': 'icons',
+  jspdf: 'pdf',
+  'jspdf-autotable': 'pdf',
+  '@simplewebauthn/browser': 'webauthn',
+  '@stripe/react-stripe-js': 'stripe',
+  '@stripe/stripe-js': 'stripe',
+  'react-plaid-link': 'plaid',
+  qrcode: 'qr',
+  // Tiny helpers shared by the app and a heavy chunk (see manualChunks).
+  clsx: 'react',
+};
+
 export default defineConfig(({ command }) => ({
   // Subpath deployment: ONE image serves any prefix.
   //
@@ -66,16 +88,20 @@ export default defineConfig(({ command }) => ({
     chunkSizeWarningLimit: 700,
     rollupOptions: {
       output: {
-        manualChunks: {
-          react: ['react', 'react-dom', 'react-router-dom'],
-          query: ['@tanstack/react-query'],
-          charts: ['recharts'],
-          icons: ['lucide-react'],
-          pdf: ['jspdf', 'jspdf-autotable'],
-          webauthn: ['@simplewebauthn/browser'],
-          stripe: ['@stripe/react-stripe-js', '@stripe/stripe-js'],
-          plaid: ['react-plaid-link'],
-          qr: ['qrcode'],
+        // Function form, matched on the package's own folder. Rollup puts
+        // a manual chunk's unassigned dependencies into that chunk too, so
+        // with the old object form small helpers the app itself uses landed
+        // in the heavy chunks: clsx (a recharts dependency) in `charts` and
+        // Vite's dynamic-import preload helper (jspdf has dynamic imports)
+        // in `pdf`. The entry chunk imported those helpers from there, so
+        // index.html preloaded ~780 KB of chart and PDF code on the login
+        // page. Shared helpers are pinned to the always-loaded `react`
+        // chunk below, so charts/PDF load only on pages that use them.
+        manualChunks(id: string): string | undefined {
+          const m = /.*[\\/]node_modules[\\/]((?:@[^\\/]+[\\/])?[^\\/]+)[\\/]/.exec(id);
+          if (!m) return id.includes('vite/preload-helper') ? 'react' : undefined;
+          const pkg = m[1]!.replace(/\\/g, '/');
+          return VENDOR_CHUNKS[pkg];
         },
       },
     },
@@ -100,6 +126,22 @@ export default defineConfig(({ command }) => ({
         target: process.env.VITE_API_URL || `http://localhost:${process.env.PORT || '3001'}`,
         ws: true,
         changeOrigin: true,
+      },
+      // MCP endpoint, the OAuth discovery documents and the OAuth endpoints
+      // (dev parity with the nginx locations in packages/web/Dockerfile).
+      // /oauth/consent is a page of the app, so it is not proxied.
+      '/mcp': {
+        target: process.env.VITE_API_URL || `http://localhost:${process.env.PORT || '3001'}`,
+        changeOrigin: true,
+      },
+      '/.well-known': {
+        target: process.env.VITE_API_URL || `http://localhost:${process.env.PORT || '3001'}`,
+        changeOrigin: true,
+      },
+      '/oauth': {
+        target: process.env.VITE_API_URL || `http://localhost:${process.env.PORT || '3001'}`,
+        changeOrigin: true,
+        bypass: (req) => (req.url?.split('?')[0] === '/oauth/consent' ? req.url : undefined),
       },
     },
   },

@@ -44,6 +44,7 @@ import { Plus, Trash2, Repeat } from 'lucide-react';
 import { RecurringScheduleModal } from './RecurringScheduleModal';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 
+import { formatMoney } from '../../utils/money';
 // `tagId` + `userHasTouchedTag` land with ADR 0XY/0XZ. The stickiness flag
 // is false on newly-created lines so default-tag recomputation is free to
 // fill them in; it flips true the first time the user interacts with the
@@ -370,10 +371,10 @@ export function JournalEntryForm() {
               </p>
             </div>
             <div className="space-y-1 text-right">
-              <p>Total Debits: <span className="font-mono font-medium">${totalDebits.toFixed(2)}</span></p>
-              <p>Total Credits: <span className="font-mono font-medium">${totalCredits.toFixed(2)}</span></p>
+              <p>Total Debits: <span className="font-mono font-medium">{formatMoney(totalDebits)}</span></p>
+              <p>Total Credits: <span className="font-mono font-medium">{formatMoney(totalCredits)}</span></p>
               <p className={difference === 0 && totalDebits > 0 ? 'text-green-600' : 'text-red-600'}>
-                Difference: <span className="font-mono font-medium">${Math.abs(difference).toFixed(2)}</span>
+                Difference: <span className="font-mono font-medium">{formatMoney(Math.abs(difference))}</span>
               </p>
             </div>
           </div>

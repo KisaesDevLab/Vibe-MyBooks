@@ -44,7 +44,8 @@ interface BackupRun {
   finishedAt: string | null;
   sizeBytes: number | null;
   artifactName: string | null;
-  destinations: { local?: DestinationResult; remote?: DestinationResult; mirror?: DestinationResult };
+  // files: the documents a full backup holds; ok false when some had to be left out.
+  destinations: { local?: DestinationResult; remote?: DestinationResult; mirror?: DestinationResult; files?: DestinationResult };
   verify: { ok: boolean; depth?: string; error?: string; warning?: string; at: string } | null;
   error: string | null;
 }
@@ -253,6 +254,7 @@ export function BackupHistorySection() {
                   describeDest('Local', run.destinations?.local),
                   describeDest('Remote', run.destinations?.remote),
                   describeDest('Mirror', run.destinations?.mirror),
+                  describeDest('Documents', run.destinations?.files),
                 ].filter(Boolean);
                 return (
                   <Fragment key={run.id}>
@@ -276,6 +278,7 @@ export function BackupHistorySection() {
                             <DestBadge label="Local" dest={run.destinations?.local} />
                             <DestBadge label="Remote" dest={run.destinations?.remote} />
                             <DestBadge label="Mirror" dest={run.destinations?.mirror} />
+                            {run.destinations?.files && <DestBadge label="Documents" dest={run.destinations.files} />}
                           </span>
                         )}
                       </td>

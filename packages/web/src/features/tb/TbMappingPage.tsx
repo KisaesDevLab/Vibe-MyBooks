@@ -34,6 +34,7 @@ import { useTbYearOverride,
   TB_ACCOUNT_MODE, type TbAssignment, type TbResolveContext, type TbWorkpaperRow,
 } from './workpaperShared';
 import { TbCopyMappingsDialog } from './TbCopyMappingsDialog';
+import { TbCodesUnavailableNotice } from './TbCodesUnavailableNotice';
 import clsx from 'clsx';
 import { CommitInput } from '../../components/forms/CommitInput';
 import { NumericInput } from '../../components/forms/NumericInput';
@@ -370,9 +371,7 @@ export function TbMappingPage() {
       </div>
 
       {codesError != null && (
-        <div className="mb-4 p-3 rounded-lg border border-amber-300 bg-amber-50 text-sm text-amber-800">
-          {isApiError(codesError) ? codesError.message : 'Tax codes unavailable'} — set the return form in <button className="underline" onClick={() => navigate('/tb/settings')}>TB Settings</button>.
-        </div>
+        <TbCodesUnavailableNotice error={codesError} onOpenSettings={() => navigate('/tb/settings')} />
       )}
       {unitMode && !defaultUnit && (
         <div className="mb-4 p-3 rounded-lg border border-amber-300 bg-amber-50 text-sm text-amber-800">

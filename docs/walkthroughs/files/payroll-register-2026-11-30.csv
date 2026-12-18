@@ -1,0 +1,4 @@
+Employee Name,Employee ID,Pay Period Start,Pay Period End,Check Date,Gross Pay,Federal Income Tax,State Income Tax,Social Security (Employee),Medicare (Employee),Health Insurance (Employee),401(k) (Employee),Net Pay,Social Security (Employer),Medicare (Employer),FUTA (Employer),SUTA (Employer)
+Maya Ortiz,E-101,2026-11-16,2026-11-30,2026-11-30,3200.00,320.00,128.00,198.40,46.40,150.00,160.00,2197.20,198.40,46.40,19.20,86.40
+Jordan Pike,E-102,2026-11-16,2026-11-30,2026-11-30,2800.00,252.00,112.00,173.60,40.60,150.00,0.00,2071.80,173.60,40.60,16.80,75.60
+Priya Shah,E-103,2026-11-16,2026-11-30,2026-11-30,2400.00,192.00,96.00,148.80,34.80,0.00,120.00,1808.40,148.80,34.80,14.40,64.80
