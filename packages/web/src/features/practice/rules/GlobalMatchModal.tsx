@@ -12,14 +12,17 @@ import type { ConditionalRule } from '@kis-books/shared';
 import { Button } from '../../../components/ui/Button';
 import { useSaveGlobalMatches } from '../../../api/hooks/useGlobalRuleMatch';
 import { GlobalMatchPanel, useGlobalMatch } from './GlobalMatchPanel';
+import type { MatchPreselect } from './suggestionDraft';
 
 interface Props {
   rule: Pick<ConditionalRule, 'id' | 'name'>;
+  /** From a suggested Global rule: each client's account for it, pre-selected. */
+  preselect?: MatchPreselect;
   onClose: () => void;
 }
 
-export function GlobalMatchModal({ rule, onClose }: Props) {
-  const match = useGlobalMatch(rule.id, true);
+export function GlobalMatchModal({ rule, preselect, onClose }: Props) {
+  const match = useGlobalMatch(rule.id, true, preselect);
   const save = useSaveGlobalMatches();
   const [error, setError] = useState<string | null>(null);
   const n = match.choices.length;

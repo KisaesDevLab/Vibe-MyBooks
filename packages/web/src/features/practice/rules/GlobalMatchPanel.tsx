@@ -6,12 +6,15 @@
 // rule sets, each other client's accounts / vendors ranked by how closely
 // their name matches some text (the source's name unless edited), with a %.
 // An existing mapping is kept and an exact (100%) match is pre-selected;
-// anything else waits for an explicit pick. Only rows that change what the
-// client uses today are saved.
+// anything else waits for an explicit pick. A rule made from a suggested
+// Global rule pre-selects, for its account, the account each client already
+// codes the payee to (not over an existing mapping). Only rows that change
+// what the client uses today are saved.
 
 import { useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { CommitInput } from '../../../components/forms/CommitInput';
+import type { MatchPreselect } from './suggestionDraft';
 import { Button } from '../../../components/ui/Button';
 import {
   isMatchUnavailable,
@@ -27,9 +30,23 @@ import {
 const sourceKey = (s: { kind: string; sourceId: string }) => `${s.kind}:${s.sourceId}`;
 const rowKey = (tenantId: string, t: { kind: string; sourceId: string }) => `${tenantId}|${sourceKey(t)}`;
 
-/** '' keeps what the client uses today; otherwise the pre-selected candidate id. */
-export function defaultChoice(t: MatchClientTarget): string {
+/** The suggestion's account for this client and target, when the target is the account it was built on. */
+export function preselectFor(preselect: MatchPreselect | undefined, tenantId: string, t: MatchClientTarget) {
+  if (!preselect || t.kind !== 'account' || t.sourceId !== preselect.sourceId) return undefined;
+  return preselect.accounts[tenantId];
+}
+
+/**
+ * '' keeps what the client uses today; otherwise the pre-selected id: the
+ * suggestion's account (`pre`) where the client has nothing yet, else an
+ * exact match. A mapping, tag or name the client already resolves by is
+ * kept: a mapping is per account, so it would redirect the client's other
+ * Global rules that set the same account (the suggested account is still
+ * offered in the list).
+ */
+export function defaultChoice(t: MatchClientTarget, pre?: { id: string }): string {
   if (t.current.via === 'mapping') return '';
+  if (pre) return t.current.via === 'create' || t.current.via === 'none' ? pre.id : '';
   const top = t.candidates[0];
   if (!top || top.percent < 100) return '';
   if ('id' in t.current && t.current.id === top.id) return '';
@@ -37,12 +54,12 @@ export function defaultChoice(t: MatchClientTarget): string {
 }
 
 /** The rows to save: a pick that differs from today, at a client the caller may change. */
-export function changedChoices(clients: MatchClient[], explicit: Record<string, string>): MatchChoice[] {
+export function changedChoices(clients: MatchClient[], explicit: Record<string, string>, preselect?: MatchPreselect): MatchChoice[] {
   const out: MatchChoice[] = [];
   for (const c of clients) {
     if (!c.canSave) continue;
     for (const t of c.targets) {
-      const v = explicit[rowKey(c.tenantId, t)] ?? defaultChoice(t);
+      const v = explicit[rowKey(c.tenantId, t)] ?? defaultChoice(t, preselectFor(preselect, c.tenantId, t));
       if (!v) continue;
       if ('id' in t.current && t.current.id === v) continue;
       out.push({ tenantId: c.tenantId, kind: t.kind, sourceId: t.sourceId, targetId: v });
@@ -61,7 +78,7 @@ export function describeCurrent(current: MatchCurrent, source: MatchSource): str
   }
 }
 
-export function useGlobalMatch(ruleId: string, enabled: boolean) {
+export function useGlobalMatch(ruleId: string, enabled: boolean, preselect?: MatchPreselect) {
   const [pages, setPages] = useState(1);
   const [texts, setTexts] = useState<Record<string, string>>({});
   const [explicit, setExplicit] = useState<Record<string, string>>({});
@@ -98,10 +115,11 @@ export function useGlobalMatch(ruleId: string, enabled: boolean) {
       // Re-ranked: earlier picks for this source may no longer be listed.
       setExplicit((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => !key.endsWith(`|${k}`))));
     },
-    valueFor: (tenantId: string, t: MatchClientTarget) => explicit[rowKey(tenantId, t)] ?? defaultChoice(t),
+    preselect,
+    valueFor: (tenantId: string, t: MatchClientTarget) => explicit[rowKey(tenantId, t)] ?? defaultChoice(t, preselectFor(preselect, tenantId, t)),
     setValue: (tenantId: string, t: MatchClientTarget, v: string) =>
       setExplicit((prev) => ({ ...prev, [rowKey(tenantId, t)]: v })),
-    choices: changedChoices(clients, explicit),
+    choices: changedChoices(clients, explicit, preselect),
   };
 }
 
@@ -150,6 +168,13 @@ export function GlobalMatchPanel({ state, saveVerb = 'promote' }: { state: Globa
           (100% is exact). Exact matches are pre-selected; anything else is kept as it is today until you
           pick one. Nothing is saved until you {saveVerb}.
         </p>
+        {state.preselect && (
+          <p data-testid="global-match-suggested">
+            From the suggestion: the account each client already codes this payee to is pre-selected where
+            the client has none yet; a client that already uses an account (mapping, tag or name) keeps it, with
+            the suggested one offered in the list.
+          </p>
+        )}
         <p>A pick applies at that client to every Firm or Global rule that sets the same account or vendor.</p>
       </div>
       <div className="max-h-[45vh] overflow-auto flex flex-col gap-4 pr-1">
@@ -183,6 +208,9 @@ export function GlobalMatchPanel({ state, saveVerb = 'promote' }: { state: Globa
                   const t = c.targets.find((x) => x.kind === s.kind && x.sourceId === s.sourceId);
                   if (!t) return null;
                   const today = describeCurrent(t.current, s);
+                  // The suggestion's account may rank below the list's floor: offer it anyway.
+                  const pre = preselectFor(state.preselect, c.tenantId, t);
+                  const extra = pre && !t.candidates.some((cand) => cand.id === pre.id) ? pre : null;
                   return (
                     <tr key={c.tenantId} className="border-b border-gray-100 align-top">
                       <td className="py-1.5 pr-2 text-gray-900">{c.tenantName}</td>
@@ -196,8 +224,11 @@ export function GlobalMatchPanel({ state, saveVerb = 'promote' }: { state: Globa
                           className="w-full rounded-md border border-gray-300 px-1.5 py-1 text-xs disabled:bg-gray-50"
                         >
                           <option value="">Keep: {today}</option>
+                          {extra && <option value={extra.id}>Suggested: {extra.name}</option>}
                           {t.candidates.map((cand) => (
-                            <option key={cand.id} value={cand.id}>{candidateLabel(cand)}</option>
+                            <option key={cand.id} value={cand.id}>
+                              {candidateLabel(cand)}{pre?.id === cand.id ? ' (suggested)' : ''}
+                            </option>
                           ))}
                         </select>
                         {!c.canSave && <p className="mt-0.5 text-gray-500">You do not have banking permission at this client.</p>}

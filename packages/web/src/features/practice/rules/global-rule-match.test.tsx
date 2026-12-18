@@ -170,3 +170,26 @@ describe('GlobalMatchModal (a rule that is already Global)', () => {
     expect(screen.getByTestId('global-match-unavailable')).toHaveTextContent('Practice → Client Rules Overview');
   });
 });
+
+describe('GlobalMatchModal from a suggested Global rule', () => {
+  it('pre-selects the suggestion where the client has nothing, labels it, and offers an unranked one', () => {
+    preview = { data: data([clientB, clientC]) };
+    render(
+      <GlobalMatchModal
+        rule={{ id: 'r1', name: 'City Power & Light' }}
+        preselect={{ sourceId: 'src-util', accounts: { tB: { id: 'b-elec', name: 'Utilities - Electric' }, tC: { id: 'c-elec', name: 'Electric' } } }}
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.getByTestId('global-match-suggested')).toBeInTheDocument();
+    const birch = screen.getByLabelText('Birch Studio: Utilities') as HTMLSelectElement;
+    expect(birch.value).toBe('b-elec'); // ranked at 74%, pre-selected over nothing
+    expect(within(birch).getByRole('option', { name: /Utilities - Electric · 96610 — 74% \(suggested\)/ })).toBeInTheDocument();
+    // Cedar resolves by tag today: kept, and the unranked suggestion is offered.
+    const cedar = screen.getByLabelText('Cedar Dental: Utilities') as HTMLSelectElement;
+    expect(cedar.value).toBe('');
+    expect(within(cedar).getByRole('option', { name: 'Suggested: Electric' })).toBeInTheDocument();
+    // The vendor is untouched.
+    expect((screen.getByLabelText('Birch Studio: City Power & Light') as HTMLSelectElement).value).toBe('');
+  });
+});
