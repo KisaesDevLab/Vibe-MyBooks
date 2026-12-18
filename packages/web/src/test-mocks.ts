@@ -256,6 +256,9 @@ export const companyMocks = () => ({
   }),
   useUpdateCompanySettings: passthroughMutation,
   useMarkSetupComplete: passthroughMutation,
+  useSimpleModeImpact: passthroughQuery({
+    impact: { openInvoices: 0, unpaidBills: 0, activeItems: 0, inventoryItemsOnHand: 0 },
+  }),
 });
 
 export const contactsMocks = () => ({

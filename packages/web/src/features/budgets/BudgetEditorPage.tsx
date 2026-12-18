@@ -39,6 +39,15 @@ function labelsFor(fiscalYearStart: string | null | undefined): string[] {
 }
 const MONTH_KEYS: MonthKey[] = Array.from({ length: 12 }, (_, i) => `month${i + 1}` as MonthKey);
 
+/** Twelve monthly amounts that add up to `annual` to the cent; the last month takes the rounding. */
+export function spreadAnnual(annual: number): string[] {
+  const total = Math.round(annual * 100);
+  const each = Math.trunc(total / 12);
+  const months = Array.from({ length: 12 }, () => each);
+  months[11] = total - each * 11;
+  return months.map((c) => (c / 100).toFixed(2));
+}
+
 function parseAmount(val: string): number {
   const n = parseFloat(val);
   return isNaN(n) ? 0 : n;
@@ -194,9 +203,9 @@ export function BudgetEditorPage() {
   }, [lines]);
 
   const setAnnualAmount = useCallback((accountId: string, annual: number) => {
-    const monthly = (annual / 12).toFixed(2);
+    const months = spreadAnnual(annual);
     const row: Record<MonthKey, string> = {} as Record<MonthKey, string>;
-    for (const mk of MONTH_KEYS) row[mk] = monthly;
+    MONTH_KEYS.forEach((mk, i) => { row[mk] = months[i]!; });
     setLines((prev) => ({ ...prev, [accountId]: row }));
   }, []);
 
@@ -608,10 +617,10 @@ function AnnualView({ budgetAccounts, lines, hideZero, getAnnualTotal, setAnnual
   const hasOtherExp = otherExpAccounts.length > 0;
   const netIncome = totalRevenue + totalOtherRev - totalCogs - totalExpenses - totalOtherExp;
 
-  function AccountRow({ acct }: { acct: { id: string; name: string; accountNumber: string | null } }) {
+  function accountRow(acct: { id: string; name: string; accountNumber: string | null }) {
     const annual = getAnnualTotal(acct.id);
     return (
-      <tr className="hover:bg-gray-50">
+      <tr key={acct.id} className="hover:bg-gray-50">
         <td className="px-4 py-2 text-sm text-gray-900">
           {acct.accountNumber ? `${acct.accountNumber} — ` : ''}{acct.name}
         </td>
@@ -642,7 +651,7 @@ function AnnualView({ budgetAccounts, lines, hideZero, getAnnualTotal, setAnnual
           <tr className="bg-blue-50">
             <td colSpan={2} className="px-4 py-2 text-xs font-semibold text-gray-600 uppercase">Revenue</td>
           </tr>
-          {revenueAccounts.map((acct) => <AccountRow key={acct.id} acct={acct} />)}
+          {revenueAccounts.map((acct) => accountRow(acct))}
           <tr className="bg-gray-50 font-semibold">
             <td className="px-4 py-2 text-sm">Total Revenue</td>
             <td className="px-4 py-2 text-right font-mono text-sm">${fmt(totalRevenue)}</td>
@@ -653,7 +662,7 @@ function AnnualView({ budgetAccounts, lines, hideZero, getAnnualTotal, setAnnual
               <tr className="bg-amber-50">
                 <td colSpan={2} className="px-4 py-2 text-xs font-semibold text-gray-600 uppercase">Cost of Goods Sold</td>
               </tr>
-              {cogsAccounts.map((acct) => <AccountRow key={acct.id} acct={acct} />)}
+              {cogsAccounts.map((acct) => accountRow(acct))}
               <tr className="bg-gray-50 font-semibold">
                 <td className="px-4 py-2 text-sm">Total Cost of Goods Sold</td>
                 <td className="px-4 py-2 text-right font-mono text-sm">${fmt(totalCogs)}</td>
@@ -664,7 +673,7 @@ function AnnualView({ budgetAccounts, lines, hideZero, getAnnualTotal, setAnnual
           <tr className="bg-red-50">
             <td colSpan={2} className="px-4 py-2 text-xs font-semibold text-gray-600 uppercase">{hasCogs ? 'Operating Expenses' : 'Expenses'}</td>
           </tr>
-          {expenseAccounts.map((acct) => <AccountRow key={acct.id} acct={acct} />)}
+          {expenseAccounts.map((acct) => accountRow(acct))}
           <tr className="bg-gray-50 font-semibold">
             <td className="px-4 py-2 text-sm">Total {hasCogs ? 'Operating Expenses' : 'Expenses'}</td>
             <td className="px-4 py-2 text-right font-mono text-sm">${fmt(totalExpenses)}</td>
@@ -675,7 +684,7 @@ function AnnualView({ budgetAccounts, lines, hideZero, getAnnualTotal, setAnnual
               <tr className="bg-blue-50">
                 <td colSpan={2} className="px-4 py-2 text-xs font-semibold text-gray-600 uppercase">Other Revenue</td>
               </tr>
-              {otherRevAccounts.map((acct) => <AccountRow key={acct.id} acct={acct} />)}
+              {otherRevAccounts.map((acct) => accountRow(acct))}
               <tr className="bg-gray-50 font-semibold">
                 <td className="px-4 py-2 text-sm">Total Other Revenue</td>
                 <td className="px-4 py-2 text-right font-mono text-sm">${fmt(totalOtherRev)}</td>
@@ -688,7 +697,7 @@ function AnnualView({ budgetAccounts, lines, hideZero, getAnnualTotal, setAnnual
               <tr className="bg-red-50">
                 <td colSpan={2} className="px-4 py-2 text-xs font-semibold text-gray-600 uppercase">Other Expenses</td>
               </tr>
-              {otherExpAccounts.map((acct) => <AccountRow key={acct.id} acct={acct} />)}
+              {otherExpAccounts.map((acct) => accountRow(acct))}
               <tr className="bg-gray-50 font-semibold">
                 <td className="px-4 py-2 text-sm">Total Other Expenses</td>
                 <td className="px-4 py-2 text-right font-mono text-sm">${fmt(totalOtherExp)}</td>
@@ -722,10 +731,10 @@ function MonthlyView({ budgetAccounts, lines, hideZero, getAnnualTotal, setAnnua
   handleApplyToAll: (id: string, month: MonthKey) => void;
   hasNonZero: (id: string) => boolean;
 }) {
-  function AccountRow({ acct }: { acct: { id: string; name: string; accountNumber: string | null } }) {
+  function accountRow(acct: { id: string; name: string; accountNumber: string | null }) {
     const annual = getAnnualTotal(acct.id);
     return (
-      <tr className="hover:bg-gray-50 group">
+      <tr key={acct.id} className="hover:bg-gray-50 group">
         <td className="px-4 py-1 text-sm text-gray-900 sticky left-0 bg-white z-10">
           <div className="flex items-center gap-1">
             <span className="flex-1">{acct.accountNumber ? `${acct.accountNumber} — ` : ''}{acct.name}</span>
@@ -786,15 +795,15 @@ function MonthlyView({ budgetAccounts, lines, hideZero, getAnnualTotal, setAnnua
             return (
               <>
                 {sectionHeader('Revenue', 'bg-blue-50')}
-                {rev.map((acct) => <AccountRow key={acct.id} acct={acct} />)}
+                {rev.map((acct) => accountRow(acct))}
                 {cogsA.length > 0 && sectionHeader('Cost of Goods Sold', 'bg-amber-50')}
-                {cogsA.map((acct) => <AccountRow key={acct.id} acct={acct} />)}
+                {cogsA.map((acct) => accountRow(acct))}
                 {sectionHeader(cogsA.length > 0 ? 'Operating Expenses' : 'Expenses', 'bg-red-50')}
-                {exp.map((acct) => <AccountRow key={acct.id} acct={acct} />)}
+                {exp.map((acct) => accountRow(acct))}
                 {oRev.length > 0 && sectionHeader('Other Revenue', 'bg-blue-50')}
-                {oRev.map((acct) => <AccountRow key={acct.id} acct={acct} />)}
+                {oRev.map((acct) => accountRow(acct))}
                 {oExp.length > 0 && sectionHeader('Other Expenses', 'bg-red-50')}
-                {oExp.map((acct) => <AccountRow key={acct.id} acct={acct} />)}
+                {oExp.map((acct) => accountRow(acct))}
               </>
             );
           })()}

@@ -68,13 +68,16 @@ export interface MappableAccount {
   name: string;
   accountNumber: string | null;
   accountType: string;
+  /** 0–100 when the list was ranked by `matchText`; an engine without ranking leaves it out. */
+  percent?: number;
 }
 
-export function useClientMappingOptions(tenantId: string | null) {
+/** With `matchText`, the engine ranks the accounts best first and gives each a percent. */
+export function useClientMappingOptions(tenantId: string | null, matchText?: string) {
   return useQuery({
-    queryKey: ['client-rules-overview', 'mapping-options', tenantId],
+    queryKey: ['client-rules-overview', 'mapping-options', tenantId, matchText ?? null],
     queryFn: () => apiClient<{ accounts: MappableAccount[]; mappings: ClientAccountMapping[] }>(
-      `${BASE}/tenants/${tenantId}/mapping-options`,
+      `${BASE}/tenants/${tenantId}/mapping-options${matchText ? `?matchText=${encodeURIComponent(matchText)}` : ''}`,
     ),
     enabled: !!tenantId,
   });

@@ -8,6 +8,7 @@ import { apiClient, getAccessToken } from '../../api/client';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
+import { RecoveryReadinessPanel, printRecoverySheet, useRecoveryReadiness } from './RecoveryReadinessPanel';
 import { ShieldCheck, AlertTriangle, CheckCircle, KeyRound, RefreshCw, Trash2, Download } from 'lucide-react';
 
 interface SecurityStatus {
@@ -52,6 +53,8 @@ export function InstallationSecurityPage() {
     queryKey: ['admin', 'security-status'],
     queryFn: () => apiClient<SecurityStatus>('/admin/security/status'),
   });
+
+  const readiness = useRecoveryReadiness();
 
   // Shared state for each action's password prompt. Only one modal active
   // at a time, so we can reuse one piece of state across all four flows.
@@ -146,6 +149,7 @@ export function InstallationSecurityPage() {
       setCredKey('');
       setCredPassword('');
       queryClient.invalidateQueries({ queryKey: ['admin', 'security-status'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'recovery-readiness'] });
     } catch (err) {
       // 400s carry a user-actionable message (wrong key, no source file,
       // v1 file without a credential key) — show it verbatim.
@@ -157,7 +161,7 @@ export function InstallationSecurityPage() {
 
   // Test recovery key state
   const [testKey, setTestKey] = useState('');
-  const [testResult, setTestResult] = useState<null | { valid: true; createdAt?: string } | { valid: false; message: string }>(null);
+  const [testResult, setTestResult] = useState<null | { valid: true; createdAt?: string; corrected?: boolean } | { valid: false; message: string }>(null);
 
   const reset = () => {
     setActionInFlight(null);
@@ -179,6 +183,7 @@ export function InstallationSecurityPage() {
       setRefreshSuccess(res.message);
       reset();
       queryClient.invalidateQueries({ queryKey: ['admin', 'security-status'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'recovery-readiness'] });
     } catch (err) {
       setActionError((err as Error).message);
     }
@@ -194,6 +199,7 @@ export function InstallationSecurityPage() {
       setNewRecoveryKey(res.recoveryKey);
       reset();
       queryClient.invalidateQueries({ queryKey: ['admin', 'security-status'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'recovery-readiness'] });
     } catch (err) {
       setActionError((err as Error).message);
     }
@@ -209,6 +215,7 @@ export function InstallationSecurityPage() {
       setNewRecoveryKey(res.recoveryKey);
       reset();
       queryClient.invalidateQueries({ queryKey: ['admin', 'security-status'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'recovery-readiness'] });
     } catch (err) {
       setActionError((err as Error).message);
     }
@@ -223,6 +230,7 @@ export function InstallationSecurityPage() {
       });
       reset();
       queryClient.invalidateQueries({ queryKey: ['admin', 'security-status'] });
+      queryClient.invalidateQueries({ queryKey: ['admin', 'recovery-readiness'] });
     } catch (err) {
       setActionError((err as Error).message);
     }
@@ -231,7 +239,7 @@ export function InstallationSecurityPage() {
   async function runTest() {
     setTestResult(null);
     try {
-      const res = await apiClient<{ valid: boolean; createdAt?: string }>(
+      const res = await apiClient<{ valid: boolean; createdAt?: string; corrected?: boolean }>(
         '/admin/security/recovery-key/test',
         {
           method: 'POST',
@@ -239,7 +247,8 @@ export function InstallationSecurityPage() {
         },
       );
       if (res.valid) {
-        setTestResult({ valid: true, createdAt: res.createdAt });
+        setTestResult({ valid: true, createdAt: res.createdAt, corrected: res.corrected });
+        void queryClient.invalidateQueries({ queryKey: ['admin', 'recovery-readiness'] });
       } else {
         setTestResult({ valid: false, message: 'Key rejected' });
       }
@@ -269,6 +278,8 @@ export function InstallationSecurityPage() {
           Inspect and rotate the sentinel and recovery key for this installation.
         </p>
       </div>
+
+      <RecoveryReadinessPanel />
 
       {/* Status panel */}
       <section className="rounded-lg border border-gray-200 bg-white p-5 space-y-3">
@@ -365,6 +376,11 @@ export function InstallationSecurityPage() {
             <Button variant="secondary" onClick={() => navigator.clipboard.writeText(newRecoveryKey)}>
               Copy to clipboard
             </Button>
+            {readiness.data?.sheet && (
+              <Button variant="secondary" onClick={() => printRecoverySheet(readiness.data.sheet, newRecoveryKey)}>
+                Print recovery sheet with this key
+              </Button>
+            )}
             <Button variant="secondary" onClick={() => setNewRecoveryKey(null)}>
               I have saved it
             </Button>
@@ -432,6 +448,7 @@ export function InstallationSecurityPage() {
           <p className="text-sm text-green-700 flex items-center gap-1">
             <CheckCircle className="h-4 w-4" /> Key is valid
             {testResult.createdAt && ` — file created ${new Date(testResult.createdAt).toLocaleString()}`}
+            {testResult.corrected && '. The recovery file held outdated or wrong values and has been corrected. Your recovery key stays the same. Make a new full backup now: older backups still contain the wrong file.'}
           </p>
         ) : testResult ? (
           <p className="text-sm text-red-700 flex items-center gap-1">
@@ -552,7 +569,7 @@ export function InstallationSecurityPage() {
       <section className="rounded-lg border border-gray-200 bg-white p-5 space-y-3">
         <h2 className="text-lg font-semibold flex items-center gap-1"><Download className="h-4 w-4" /> Disaster-recovery bundle</h2>
         <p className="text-sm text-gray-600">
-          Download one encrypted <code>.vmb</code> file with everything needed to rebuild this
+          Download one encrypted <code>.vmx</code> file (several when it is large) with everything needed to rebuild this
           installation on a new server: all tenants, users, and config <strong>plus the sentinel and
           recovery files shown above</strong>. Keep a copy off this machine. You&apos;ll need this
           passphrase to restore it, so store it separately.

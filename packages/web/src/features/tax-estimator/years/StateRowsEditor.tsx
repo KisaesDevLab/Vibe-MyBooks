@@ -175,6 +175,9 @@ export function StateRowsEditor({ rows, canWrite, saving, error, defaultResident
   return (
     <div className="space-y-3" aria-label="State rows">
       {drafts.length === 0 && <p className="text-sm text-gray-500">No states yet.</p>}
+      {rows.length === 0 && drafts.length > 0 && (
+        <p className="text-sm text-amber-700" role="note">Not saved yet: click Save states so the estimate uses these state settings.</p>
+      )}
       {ordered.map((d) => (
         <RowCard key={d.key} d={d} canWrite={canWrite} onChange={(p) => patch(d.key, p)}
           onRemove={() => setDrafts((cur) => cur.filter((x) => x.key !== d.key))} />

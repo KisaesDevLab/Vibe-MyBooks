@@ -34,6 +34,7 @@ import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { Plus, Trash2 } from 'lucide-react';
 
+import { formatMoney } from '../../utils/money';
 // ADR 0XX/0XY — per-line tag + stickiness flag.
 interface DepositLine {
   accountId: string;
@@ -198,7 +199,7 @@ export function DepositForm() {
           ))}
           <button type="button" onClick={() => setLines((p) => [...p, emptyLine()])}
             className="mt-2 flex items-center gap-1 text-sm text-primary-600"><Plus className="h-4 w-4" /> Add line</button>
-          <p className="text-right text-sm font-medium mt-3">Total: ${total.toFixed(2)}</p>
+          <p className="text-right text-sm font-medium mt-3">Total: {formatMoney(total)}</p>
         </div>
 
         {mutation.error && <p className="text-sm text-red-600">{mutation.error.message}</p>}

@@ -17,6 +17,7 @@ import type {
   EnterBillCaptureInput,
 } from '@kis-books/shared';
 import { apiClient, API_BASE, getAccessToken } from '../client';
+import { InFlightTracker, JOB_POLL_GIVE_UP_MS, jobPollInterval } from '../pollBackoff';
 
 export const BILL_CAPTURES_KEY = ['bill-captures'] as const;
 
@@ -41,14 +42,17 @@ export function useBillCaptures(filters: BillCaptureListFilters = {}) {
   if (filters.limit) params.set('limit', String(filters.limit));
   if (filters.offset) params.set('offset', String(filters.offset));
   const qs = params.toString();
+  const [tracker] = useState(() => new InFlightTracker());
   return useQuery({
     queryKey: [...BILL_CAPTURES_KEY, 'list', filters.status ?? '', filters.limit ?? 50, filters.offset ?? 0],
     queryFn: () => apiClient<BillCaptureListResponse>(`/bill-captures${qs ? `?${qs}` : ''}`),
     // Poll while anything is still being read so rows flip to Ready
-    // without a manual refresh.
+    // without a manual refresh. Backs off as the capture ages and gives up
+    // after 10 minutes so one stuck in the worker does not poll forever.
     refetchInterval: (query) => {
       const rows = query.state.data?.captures ?? [];
-      return rows.some((c) => c.status === 'received' || c.status === 'processing') ? 4000 : false;
+      const inFlight = rows.filter((c) => c.status === 'received' || c.status === 'processing').map((c) => c.id);
+      return jobPollInterval(tracker, inFlight, { baseMs: 4000, maxMs: 30_000, giveUpAfterMs: JOB_POLL_GIVE_UP_MS });
     },
   });
 }
@@ -59,13 +63,19 @@ export interface BillCaptureDetailResponse {
 }
 
 export function useBillCapture(id: string | undefined) {
+  const [tracker] = useState(() => new InFlightTracker());
   return useQuery({
     queryKey: [...BILL_CAPTURES_KEY, 'detail', id],
     queryFn: () => apiClient<BillCaptureDetailResponse>(`/bill-captures/${id}`),
     enabled: !!id,
     refetchInterval: (query) => {
-      const s = query.state.data?.capture.status;
-      return s === 'received' || s === 'processing' ? 3000 : false;
+      const capture = query.state.data?.capture;
+      const reading = capture && (capture.status === 'received' || capture.status === 'processing');
+      return jobPollInterval(tracker, reading ? [capture.id] : [], {
+        baseMs: 3000,
+        maxMs: 30_000,
+        giveUpAfterMs: JOB_POLL_GIVE_UP_MS,
+      });
     },
   });
 }

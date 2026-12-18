@@ -7,6 +7,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient, getAccessToken, API_BASE } from '../../api/client';
 import { Paperclip, Download, Trash2, Eye, X } from 'lucide-react';
 
+import { formatMoney } from '../../utils/money';
 interface AttachmentListProps {
   attachableType: string;
   attachableId: string;
@@ -113,7 +114,7 @@ export function AttachmentList({ attachableType, attachableId }: AttachmentListP
               <span className="text-sm text-gray-700 truncate">{a.fileName}</span>
               {a.fileSize && <span className="text-xs text-gray-400 flex-shrink-0">{(a.fileSize / 1024).toFixed(0)}KB</span>}
               {a.ocrStatus === 'complete' && a.ocrTotal && (
-                <span className="text-xs text-green-600 flex-shrink-0">OCR: ${parseFloat(a.ocrTotal).toFixed(2)}</span>
+                <span className="text-xs text-green-600 flex-shrink-0">OCR: {formatMoney(parseFloat(a.ocrTotal))}</span>
               )}
             </div>
             <div className="flex gap-1 flex-shrink-0">

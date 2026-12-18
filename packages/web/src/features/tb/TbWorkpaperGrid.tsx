@@ -71,9 +71,9 @@ function MarkChips({ marks }: { marks?: TbCellMark[] }) {
 }
 
 const TYPE_ABBREV: Record<string, { label: string; tone: string }> = {
-  asset: { label: 'Ass', tone: 'text-blue-600' },
-  liability: { label: 'Lia', tone: 'text-orange-600' },
-  equity: { label: 'Equ', tone: 'text-purple-600' },
+  asset: { label: 'Asset', tone: 'text-blue-600' },
+  liability: { label: 'Liab', tone: 'text-orange-600' },
+  equity: { label: 'Equity', tone: 'text-purple-600' },
   revenue: { label: 'Rev', tone: 'text-green-700' },
   cogs: { label: 'COGS', tone: 'text-amber-700' },
   expense: { label: 'Exp', tone: 'text-red-600' },
@@ -308,7 +308,7 @@ export function TbWorkpaperGrid({
           <tr className="text-xs text-gray-500">
             <td className="px-3 py-1.5" colSpan={3}>Net income/(loss) — adjusted</td>
             {prefs.showPy && (prefs.drCrMode ? <><td /><td /></> : <td />)}
-            <td colSpan={groups.length * colSpanPerGroup} className="px-2 py-1.5 text-right font-mono tabular-nums text-green-700">
+            <td colSpan={groups.length * colSpanPerGroup} className={clsx('px-2 py-1.5 text-right font-mono tabular-nums', netIncome < 0 ? 'text-red-600' : 'text-green-700')}>
               {netIncome < 0 ? `(${usd(-netIncome)})` : usd(netIncome)}
             </td>
             {renderRowExtra ? <td colSpan={99} /> : null}

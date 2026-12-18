@@ -2,8 +2,9 @@
 // Licensed under the PolyForm Small Business License 1.0.0.
 // Free for small businesses; see LICENSE for terms.
 
+import { SimpleModeOutlet } from '../../simple-mode/SimpleModeOutlet';
 import { useEffect, useState } from 'react';
-import { Link, Outlet } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { SharePanel } from '../../features/share/SharePanel';
 import { TbFocusBridge } from '../../features/tb/TbFocusBridge';
@@ -173,7 +174,7 @@ export function AppShell() {
           </Link>
         </div>
         <div className="p-4 lg:p-6">
-          <Outlet />
+          <SimpleModeOutlet />
         </div>
       </main>
 

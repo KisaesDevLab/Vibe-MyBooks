@@ -1,5 +1,66 @@
 # Vibe MyBooks — Backup & Restore
 
+## Rebuilding everything on a new server
+
+You need three things that are **not** on the old server. Print them once under
+**Admin → Installation Security → Print recovery sheet** and keep the sheet
+outside the office:
+
+1. the **backup passphrase**,
+2. the **recovery key** (`RKVMB-…`),
+3. the **off-site storage**: endpoint, bucket, key ID and application key.
+
+Then, on the new server:
+
+1. Install the same version of Vibe MyBooks or a newer one, and open its address.
+2. In the setup wizard choose **Restore from backup → From Backblaze B2**.
+3. Enter the bucket details and list the backups.
+4. Pick the newest one marked **Full system**. *Database only* has no documents;
+   *One company* has neither the other companies nor the users. A backup with a
+   missing file is listed but cannot be chosen.
+5. Enter the passphrase and the recovery key and start. Leave the page open; a
+   large backup can take hours.
+6. Read the report. Anything that did not come back is named there.
+7. Put back the `.env` settings it lists, save the **new** recovery key, and
+   sign in with your usual password.
+
+| What | Comes back |
+|---|---|
+| All companies, users, passwords, books, settings | yes, read back and compared with the backup |
+| Receipts, statements, logos, signatures, issued reports | yes, from a **Full system** backup |
+| Stored bank, e-mail, SMS, AI and storage credentials, authenticator sign-in | yes, with the recovery key |
+| Settings typed into `.env` | shown in the report, for you to put back |
+| Database password, server encryption keys | the new server keeps its own |
+| Signed-in sessions, one-time codes | no; everyone signs in again |
+
+Work done after the last full backup is not in it. Choose the schedule with that in mind.
+
+## Knowing that it works
+
+**Admin → Installation Security → Could you rebuild this server today?** lists
+what is missing: no off-site storage, backups that are too old or cannot run, a
+recovery key nobody has checked, documents still waiting for their storage. The
+admin start page shows the same problems until they are solved.
+
+**Practice restore**, in the same place, downloads the newest full backup from
+the off-site storage, restores it into a temporary database, reads every record
+and document back, tries the recovery key, and removes the database again. The
+live books are not touched. Run it after setting up the storage and every few
+months. It needs free disk space for a second copy of the database and the
+backup, and a database user that may create databases (the standard install's can).
+
+## How backups are kept safe
+
+- Each file is sent off-site with its checksum, looked up there afterwards, and
+  only then recorded. A failed upload is tried again at once, and then every hour.
+- The newest complete full backup is never deleted, on this server or
+  off-site, whatever the retention settings say. This includes the last
+  backup of a company you have deleted; remove it by hand if it must go.
+- A backup that had to leave out a document, or did not reach the off-site
+  storage, is shown as **partial** in the backup history, with the reason.
+- Documents are limited only by the free disk space (1 GB is kept free).
+  `BACKUP_MAX_ATTACHMENT_BYTES` sets a lower limit.
+
 ## Backup Formats
 
 Vibe MyBooks supports two backup formats:
@@ -30,11 +91,15 @@ exported nor consciously excluded.
   long as it has the original `PLAID_ENCRYPTION_KEY` (recovered via
   `/data/.env.recovery` + your recovery key). The bundle itself is
   passphrase-encrypted (PBKDF2 + AES-256-GCM), so possession of the file
-  alone reveals nothing. The post-restore checklist probe-decrypts one
-  restored credential and warns if the encryption key doesn't match.
+  alone reveals nothing. The post-restore checklist tries every stored
+  credential and warns if the encryption key doesn't match.
 - **Files beyond receipts** — the bundle packages every upload category:
   receipt/document attachments, bank-statement extraction sources, portal
-  receipt and Q&A uploads, payroll import files, and generated report PDFs.
+  receipt and Q&A uploads, payroll import files, generated and issued report
+  PDFs, and every other file in the upload folder (logos, for example).
+- **Settings from `.env`**: the optional ones (e-mail, Plaid, tunnel, limits…),
+  to be shown after a restore. Server encryption keys are only in the recovery
+  file, which needs the recovery key.
 - **Excluded (deliberately):** short-TTL security tokens only — active login
   sessions, one-time OTP codes, magic links, portal session tokens, password
   reset tokens, OAuth authorization codes. Users simply sign in again after a
@@ -87,13 +152,18 @@ The default budget keeps every part under common proxy upload limits (e.g. Cloud
 bash scripts/backup.sh
 ```
 
-This creates a `.kbk` backup encrypted with `BACKUP_ENCRYPTION_KEY` from your
-`.env`. The script is bash-only (it hands gpg the passphrase over a private
+This creates a compressed PostgreSQL custom-format dump
+(`kis-books-backup-<timestamp>.dump`), encrypted with gpg to `.dump.gpg` when
+`BACKUP_ENCRYPTION_KEY` is set in your `.env`. Restore it with
+`pg_restore --no-owner --no-privileges -d "$DATABASE_URL" <file>.dump` (decrypt
+with `gpg --decrypt` first). Old dumps in the backup folder itself are deleted
+after `RETENTION_DAYS` (30); the app's own backups in its subfolders are left
+alone. The script is bash-only (it hands gpg the passphrase over a private
 file descriptor rather than the command line), so `sh scripts/backup.sh` will
 not work.
 
 ### Automated Schedule
-Set the backup schedule in **Settings > Backup** (None / Daily / Weekly / Monthly). Scheduled backups use the legacy format.
+Set the backup schedule in **Settings > Backup** (None / Daily / Weekly / Monthly). Scheduled backups are encrypted with the backup passphrase set there; without one they do not run, and the backup history says so.
 
 ## Cloud / Remote Backups
 
@@ -107,24 +177,20 @@ Configure under **Settings > File Storage** or via the admin panel. Remote backu
 
 ## Restoring
 
-### From the UI
-1. Go to **Settings > Backup & Restore**
-2. Click **Restore from Backup**
-3. Upload the backup file (`.vmb` or `.kbk`)
-4. For `.vmb` files: enter the backup passphrase
-5. Type `RESTORE` to confirm
-6. Wait for restore to complete
+A backup is restored into a **new, empty** installation by the setup wizard.
+The live books are never overwritten.
 
-### Important Notes
-- Restoring **replaces ALL current data** for the affected tenants
-- A safety backup is created automatically before restore
-- You will be logged out after restore completes
-- For `.kbk` files: the `BACKUP_ENCRYPTION_KEY` must match the one used when the backup was created
-- For `.vmb` files: only the passphrase is needed (no server key required)
+**Settings → Backup & Restore → Check a Backup File** only *checks* a file: it
+decrypts and reads all of it with the passphrase you enter, and changes nothing.
+
+For `.kbk` files the server's `BACKUP_ENCRYPTION_KEY` must be the one the backup
+was made with. `.vmx` and `.vmb` files need only the passphrase.
 
 ### Restoring on a Fresh Server (Disaster Recovery)
 
 On a brand-new install, open the first-run wizard (`/first-run-setup`) and choose **Restore from backup**:
+
+For a backup in Backblaze B2, see the top of this page. To upload the files instead:
 
 1. Select **all** of the bundle's files at once (one `.vmx`/`.vmb`, or every `.partNNofMM.vmx` file)
 2. Enter the backup passphrase
@@ -146,19 +212,17 @@ The **Settings > Backup & Restore** page shows all previous backups with:
 
 ## Retention
 - Default: keep last 30 daily backups (local)
+- The newest complete backup is always kept, however old it is
 - Remote/cloud backups follow GFS retention policy
 - Configurable via environment variables and admin settings
 - Old backups are automatically cleaned up
 
 ## Disaster Recovery
 
-### Full Recovery (Fresh Server)
-1. Deploy fresh: `docker compose -f docker-compose.prod.yml up -d`
-2. Wait for services to start
-3. Complete the setup wizard (creates a temporary admin account)
-4. Go to **Settings > Backup & Restore**
-5. Upload your `.vmb` backup file and enter the passphrase
-6. Log in with your original credentials
+### Full recovery on a new server
+
+See [the top of this page](#rebuilding-everything-on-a-new-server). Do not create an admin account first: once setup is
+finished, the wizard no longer offers a restore.
 
 ### Environment Recovery (Lost .env)
 If your `.env` file is lost but your data volume (`./data`) survives:
@@ -189,3 +253,17 @@ companies.
 # Full installation integrity check
 docker compose exec api npx tsx scripts/verify-installation.ts
 ```
+
+## Servers first set up with v0.9.218 to v0.9.246
+
+On these versions, setup wrote a wrong key into the recovery file. The recovery
+key looks valid, but after a loss it could not bring back stored bank, e-mail,
+SMS, AI and storage credentials or authenticator sign-in. Books and documents
+are not affected. To correct it:
+
+1. Admin → Installation Security → type your recovery key and test it. The page
+   says so when it corrects the file; your recovery key stays the same. (On the
+   old versions themselves: create a new recovery key there and save it.)
+2. Make a new full backup. Older backups still contain the wrong file.
+3. Keep a copy of the server's `.env` file somewhere safe until then: its
+   `PLAID_ENCRYPTION_KEY` opens the credentials in the older backups.

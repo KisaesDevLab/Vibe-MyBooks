@@ -14,7 +14,10 @@ BACKUP_ENCRYPTION_KEY="${BACKUP_ENCRYPTION_KEY:-}"
 RETENTION_DAYS="${RETENTION_DAYS:-30}"
 
 TIMESTAMP=$(date -u +"%Y-%m-%dT%H%M%SZ")
-FILENAME="kis-books-backup-${TIMESTAMP}.sql"
+# Custom format (-Fc), compressed: a fraction of the plain SQL size, and
+# pg_restore can restore single tables. Restore with:
+#   pg_restore --no-owner --no-privileges -d "$DATABASE_URL" <file>.dump
+FILENAME="kis-books-backup-${TIMESTAMP}.dump"
 ENCRYPTED_FILENAME="${FILENAME}.gpg"
 
 mkdir -p "${BACKUP_DIR}"
@@ -25,7 +28,7 @@ echo "Backup dir: ${BACKUP_DIR}"
 
 # Dump database
 echo "Running pg_dump..."
-pg_dump "${DATABASE_URL}" --no-owner --no-privileges > "${BACKUP_DIR}/${FILENAME}"
+pg_dump "${DATABASE_URL}" --no-owner --no-privileges -Fc -Z6 -f "${BACKUP_DIR}/${FILENAME}"
 echo "Dump complete: $(du -h "${BACKUP_DIR}/${FILENAME}" | cut -f1)"
 
 # Encrypt if key is provided
@@ -46,8 +49,13 @@ fi
 
 # Retention cleanup
 echo "Cleaning up backups older than ${RETENTION_DAYS} days..."
-find "${BACKUP_DIR}" -name "kis-books-backup-*" -mtime +${RETENTION_DAYS} -delete 2>/dev/null || true
-REMAINING=$(ls -1 "${BACKUP_DIR}"/kis-books-backup-* 2>/dev/null | wc -l)
+# Only this script's own files, only at the top level: the app writes its
+# tenant backups (kis-books-backup-*.vmb/.vmx) into subfolders of the same
+# directory with their own retention, which this must not touch.
+find "${BACKUP_DIR}" -maxdepth 1 -type f \( -name "kis-books-backup-*.sql" -o -name "kis-books-backup-*.sql.gpg" \
+  -o -name "kis-books-backup-*.dump" -o -name "kis-books-backup-*.dump.gpg" \) \
+  -mtime +"${RETENTION_DAYS}" -delete 2>/dev/null || true
+REMAINING=$(find "${BACKUP_DIR}" -maxdepth 1 -type f \( -name "kis-books-backup-*.sql*" -o -name "kis-books-backup-*.dump*" \) | wc -l)
 echo "Backups retained: ${REMAINING}"
 
 echo "=== Backup Complete ==="

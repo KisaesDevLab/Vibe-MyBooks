@@ -6,6 +6,7 @@
 
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient, ApiError } from '../../api/client';
+import { backoffInterval } from '../../api/pollBackoff';
 
 export interface ShareCapabilities {
   canShare: boolean;
@@ -95,12 +96,43 @@ export function useCreateShareSession() {
   });
 }
 
+/** Keep polling this long past expiresAt in case the clocks disagree. */
+const SESSION_EXPIRY_GRACE_MS = 2 * 60_000;
+
+/**
+ * Poll interval for a live share session (the fallback for approval prompts
+ * when the WebSocket nudge is missed). A session is not a job that should
+ * finish in minutes — it lives until ended or expired — so there is no fixed
+ * give-up time; instead the poll stops once the session is over or past its
+ * expiry, and slows from 2 s to at most 8 s as the session ages (the
+ * WebSocket remains the fast path).
+ */
+export function shareSessionPollInterval(
+  view: ShareSessionView | undefined,
+  now: number = Date.now(),
+): number | false {
+  if (!view) return 2000;
+  const { status, createdAt, expiresAt } = view.session;
+  if (status !== 'pending' && status !== 'active') return false;
+  const expires = Date.parse(expiresAt);
+  if (Number.isFinite(expires) && now > expires + SESSION_EXPIRY_GRACE_MS) return false;
+  const created = Date.parse(createdAt);
+  const age = Number.isFinite(created) ? now - created : 0;
+  return backoffInterval(age, { baseMs: 2000, maxMs: 8000, doubleEveryMs: 2 * 60_000 });
+}
+
 export function useShareSession(sessionId: string | null, opts: { poll?: boolean } = {}) {
   return useQuery({
     queryKey: ['share', 'session', sessionId],
     queryFn: () => apiClient<ShareSessionView>(`/share/sessions/${sessionId}`),
     enabled: !!sessionId,
-    refetchInterval: opts.poll ? 2000 : false,
+    refetchInterval: (query) => {
+      if (!opts.poll) return false;
+      // Never loaded and the last attempt failed (session gone, no access):
+      // stop rather than retry every 2 s. The WebSocket nudge still refetches.
+      if (query.state.data === undefined && query.state.status === 'error') return false;
+      return shareSessionPollInterval(query.state.data);
+    },
   });
 }
 

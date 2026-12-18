@@ -16,6 +16,7 @@ import { DatePicker } from '../../components/forms/DatePicker';
 import { AccountSelector } from '../../components/forms/AccountSelector';
 import type { PendingDepositItem } from '@kis-books/shared';
 
+import { formatMoney } from '../../utils/money';
 export function BankDepositPage() {
   const navigate = useNavigate();
   const today = todayLocalISO();
@@ -94,7 +95,7 @@ export function BankDepositPage() {
   if (isLoading) return <LoadingSpinner className="py-12" />;
   if (isError) return <ErrorMessage onRetry={() => refetch()} />;
 
-  const formatAmount = (amount: number) => `$${amount.toFixed(2)}`;
+  const formatAmount = (amount: number) => formatMoney(amount);
 
   return (
     <div>

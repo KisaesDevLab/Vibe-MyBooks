@@ -16,6 +16,7 @@ import { Input } from '../../components/ui/Input';
 import { X } from 'lucide-react';
 import { roundCents, splitPayment } from './paymentAmount';
 
+import { formatExactMoney } from '../../utils/money';
 interface RecordPaymentModalProps {
   invoice: Transaction;
   onClose: () => void;
@@ -62,9 +63,9 @@ export function RecordPaymentModal({ invoice, onClose }: RecordPaymentModalProps
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <div className="bg-gray-50 rounded-lg px-4 py-3 text-sm">
-            <div className="flex justify-between"><span>Invoice Total</span><span className="font-mono">${roundCents(invoice.total || '0') ?? '0.00'}</span></div>
-            <div className="flex justify-between"><span>Amount Paid</span><span className="font-mono">${roundCents(invoice.amountPaid || '0') ?? '0.00'}</span></div>
-            <div className="flex justify-between font-medium border-t pt-1 mt-1"><span>Balance Due</span><span className="font-mono">${balanceDue}</span></div>
+            <div className="flex justify-between"><span>Invoice Total</span><span className="font-mono">{formatExactMoney(invoice.total || '0')}</span></div>
+            <div className="flex justify-between"><span>Amount Paid</span><span className="font-mono">{formatExactMoney(invoice.amountPaid || '0')}</span></div>
+            <div className="flex justify-between font-medium border-t pt-1 mt-1"><span>Balance Due</span><span className="font-mono">{formatExactMoney(balanceDue)}</span></div>
           </div>
 
           <MoneyInput label="Payment Amount" value={amount} onChange={setAmount} required />
