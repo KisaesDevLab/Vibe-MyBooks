@@ -2,7 +2,7 @@
 // Licensed under the PolyForm Small Business License 1.0.0.
 // Free for small businesses; see LICENSE for terms.
 
-// Phase 0.7 spike, kept as a regression test: rrweb 1.1.3 event volume on a
+// Phase 0.7 spike, kept as a regression test: rrweb event volume on a
 // register-like DOM (500 rows) under a scripted burst of typical mutations —
 // scrolling state, search typing, live recategorization edits. The abort
 // criterion from the addendum was sustained >100 KB/s per viewer; the
@@ -14,7 +14,7 @@
 // @vitest-environment jsdom
 
 import { describe, it, expect } from 'vitest';
-import * as rrweb from 'rrweb';
+import { record } from '@rrweb/record';
 
 function buildRegister(rows: number): void {
   const body = document.body;
@@ -34,7 +34,7 @@ describe('rrweb bandwidth spike (Phase 0.7)', () => {
     let snapshotBytes = 0;
     let eventCount = 0;
 
-    const stop = rrweb.record({
+    const stop = record({
       emit(ev) {
         const size = JSON.stringify(ev).length;
         totalBytes += size;
@@ -85,16 +85,15 @@ describe('rrweb bandwidth spike (Phase 0.7)', () => {
 
   it('never serializes typed input values — incl. TYPELESS inputs (8.10 fixture)', async () => {
     // The input deliberately has NO type attribute: rrweb 1.1.3's
-    // maskAllInputs flag matches on the type attribute and lets typeless
-    // inputs leak; tag-keyed maskInputOptions (what recorder.ts ships) is
-    // the fix.
+    // maskAllInputs flag matched on the type attribute and let typeless
+    // inputs leak. rrweb 2.x masks them; this guards against a regression.
     document.body.innerHTML = '<input id="ssn" /><div id="out"></div>';
     const frames: unknown[] = [];
-    const stop = rrweb.record({
+    const stop = record({
       emit(ev) {
         frames.push(ev);
       },
-      maskInputOptions: { input: true, textarea: true, select: true, text: true, password: true } as never,
+      maskAllInputs: true,
     });
     const input = document.getElementById('ssn') as HTMLInputElement;
     input.value = '123-45-6789';

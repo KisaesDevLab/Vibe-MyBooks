@@ -7,9 +7,37 @@ MyBooks users — each individually approved by name. The DOM is mirrored
 sharer's browser **before any byte leaves it**, bandwidth is ~three orders of
 magnitude below video, and multi-viewer fan-out is server-side pub/sub.
 
-Feature is **off by default** (`SHARE_ENABLED=false`). When off, no share
-route exists (404, not 403), no WS endpoint is mounted, and no rrweb code is
-ever downloaded by clients.
+## Live Help (2026-12)
+
+The code-and-approve flow above is now reached only through **Live Help**
+(`docs/build-plans/live-help-plan.md`): a user of a client company clicks
+**Get help** during its firm's help hours, and any firm admin or staff member
+joins from **Firm → Help**. Asking is the consent, so the staff member is
+added as an approved participant with `approved_via = 'help_request'` and no
+Approve prompt runs; the user's banner names everyone viewing and has Stop.
+The joined staff member may add one colleague. A request nobody joins expires
+after 10 minutes (re-alert at 3) and the user may leave a callback note.
+`help_requests` is the queue and the firm's Help log, kept 365 days; the share
+audit keeps its own retention. The join-code page, the Share screen button and
+the per-company and per-user share settings were removed from the web app.
+
+Server switch: `SHARE_ENABLED` unset means **on when `REDIS_URL` is set**.
+An install with `SHARE_ENABLED=false` keeps Live Help off for every firm, and
+`SHARE_SCOPE=tenant` also keeps it off. Each firm then opts in under Firm →
+Help → Settings (off by default). The kill switch (Settings → Screen Sharing,
+super admins) ends every session at once.
+
+Masking fix (Phase 0 of the Live Help plan): rrweb applied `maskTextFn` only
+to text inside elements already marked for masking, so SSN, EIN, card and
+routing numbers in plain page text, bare account numbers in marked cells, and
+native `<select>` option text reached viewers. The recorder now sets
+`maskTextSelector: '*'`, bulleting text in marked elements and selects and
+pattern-redacting everything else (`maskText` in `masking.ts`, covered by
+`leak.test.ts`). Attribute text (title, aria-label, placeholder) is not yet
+masked.
+
+When the server switch is off, no share or help route exists (404, not 403),
+no WS endpoint is mounted, and no rrweb code is ever downloaded by clients.
 
 ## Phase 0 findings (recorded per addendum §Phase 0)
 
@@ -75,7 +103,8 @@ Runtime layers on top of the env master switch:
 
 1. **Kill switch** — `system_settings.share_kill_switch = '1'` terminates all
    live sessions on the next control-channel delivery and 404s the feature
-   (`shareService.setKillSwitch(true)`).
+   (`PUT /api/v1/share/admin/kill-switch`, super admins; Settings → Screen
+   Sharing).
 2. **Tenant** — `tenants.share_settings` JSONB: `{ enabled: null|bool,
    allowInboundCrossFirm: bool }`. Settings → Screen Sharing (firm owners).
 3. **User** — `users.share_allowed` tri-state (D9). Revoking ends the user's

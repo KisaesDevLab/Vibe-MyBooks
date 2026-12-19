@@ -6,7 +6,7 @@ import { SimpleModeOutlet } from '../../simple-mode/SimpleModeOutlet';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
-import { SharePanel } from '../../features/share/SharePanel';
+import { GetHelpPanel } from '../../features/live-help/GetHelpPanel';
 import { TbFocusBridge } from '../../features/tb/TbFocusBridge';
 import { ImpersonationBanner } from './ImpersonationBanner';
 import { RefreshButton } from './RefreshButton';
@@ -154,9 +154,10 @@ export function AppShell() {
             </span>
           )}
           <span className="flex-1" />
-          {/* Peer screen share — renders nothing unless the feature is
-              enabled for this tenant + user (capabilities probe 404s). */}
-          <SharePanel />
+          {/* Live Help: Get help, shown only while the company's firm has
+              Help on and open; the banner and capture live here so a
+              session survives navigation. */}
+          <GetHelpPanel />
           {/* Manual refresh — refetches the data behind the current screen
               without a browser reload. See RefreshButton for why the
               ledger freshness watcher alone is not enough. */}

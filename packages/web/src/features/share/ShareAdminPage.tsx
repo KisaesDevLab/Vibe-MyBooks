@@ -2,9 +2,10 @@
 // Licensed under the PolyForm Small Business License 1.0.0.
 // Free for small businesses; see LICENSE for terms.
 
-// Firm-admin surface for peer screen share (2.7, 12.4–12.6, 13.8):
-// tenant settings (enable/inherit, inbound cross-firm refusal), per-user
-// overrides, and the session log with cross-firm filtering + CSV export.
+// Settings -> Screen Sharing. Live Help replaced the code-and-approve share
+// (docs/build-plans/live-help-plan.md), so this page keeps the company's
+// session log (who from the firm viewed whose screen, when, for how long)
+// and, for super admins, the installation kill switch.
 
 import { useState } from 'react';
 import { MonitorUp, Download, ShieldAlert, Ban } from 'lucide-react';
@@ -15,11 +16,12 @@ import { useToast } from '../../components/ui/Toaster';
 import { apiClient } from '../../api/client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  useAdminShareSessions,
   useTenantShareSettings,
   useUpdateTenantShareSettings,
-  useAdminShareSessions,
   type AdminShareSessionRow,
 } from './useShare';
+import { useMe } from '../../api/hooks/useAuth';
 
 interface TeamUserRow {
   id: string;
@@ -44,7 +46,7 @@ function UserOverridesSection({ disabled }: { disabled: boolean }) {
         body: JSON.stringify({ shareAllowed: input.shareAllowed }),
       }),
     onSuccess: (_r, input) => {
-      if (input.shareAllowed === false) toast.info('Screen sharing revoked — any live sessions were ended.');
+      if (input.shareAllowed === false) toast.info('Get help is now blocked for this user; any open session was ended.');
       void qc.invalidateQueries({ queryKey: ['share', 'team-users'] });
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : 'Could not update the user.'),
@@ -53,17 +55,17 @@ function UserOverridesSection({ disabled }: { disabled: boolean }) {
   if (!data?.users?.length) return null;
   return (
     <div className="bg-white rounded-lg border p-5 mb-6 max-w-2xl">
-      <h2 className="font-semibold text-gray-900 mb-1">Per-user access</h2>
+      <h2 className="font-semibold text-gray-900 mb-1">Who may use Get help</h2>
       <p className="text-xs text-gray-500 mb-3">
-        "Inherit" follows the firm setting above. Blocking a user ends their live sessions immediately,
-        both sharing and viewing.
+        "Inherit" follows the company setting above. Blocking a user hides Get help for them and ends
+        any session they have open.
       </p>
       <ul className="divide-y divide-gray-100">
         {data.users.map((u) => (
           <li key={u.id} className="py-2 flex items-center gap-3">
             <span className="flex-1 text-sm text-gray-900 truncate">{u.displayName ?? u.email}</span>
             <select
-              aria-label={`Screen sharing for ${u.displayName ?? u.email}`}
+              aria-label={`Get help for ${u.displayName ?? u.email}`}
               className="text-sm border border-gray-300 rounded-md px-2 py-1 bg-white"
               value={u.shareAllowed === false ? 'blocked' : u.shareAllowed === true ? 'allowed' : 'inherit'}
               disabled={disabled || setOverride.isPending}
@@ -140,15 +142,14 @@ function ShareAdminPageInner() {
       <div className="bg-white rounded-lg border p-8 max-w-xl">
         <h1 className="text-xl font-bold text-gray-900 mb-2">Screen Sharing</h1>
         <p className="text-sm text-gray-600">
-          Screen sharing is not enabled on this appliance. The operator can enable it by setting
-          <code className="mx-1 text-xs bg-gray-100 rounded px-1 py-0.5">SHARE_ENABLED=true</code>
-          in the appliance environment.
+          Screen sharing is off on this server. It is on whenever Redis is configured, unless the
+          operator set <code className="mx-1 text-xs bg-gray-100 rounded px-1 py-0.5">SHARE_ENABLED=false</code>
+          or turned on the kill switch.
         </p>
+        <KillSwitchCard />
       </div>
     );
   }
-
-  const effectiveEnabled = settings.enabled !== false;
 
   return (
     <div>
@@ -157,58 +158,34 @@ function ShareAdminPageInner() {
         <h1 className="text-2xl font-bold text-gray-900">Screen Sharing</h1>
       </div>
       <p className="text-sm text-gray-500 mb-6 max-w-2xl">
-        Users share their MyBooks screen — never their desktop — with other MyBooks users. Every viewer
-        is approved by the sharer by name, all typed input and tax IDs are masked before anything leaves
-        the sharer's browser, and every session is logged here for 3 years. Nothing that is shown on a
-        shared screen is ever recorded or stored.
+        When someone in this company clicks Get help, staff of your accounting firm can view their MyBooks
+        screen (never their desktop), view-only. Typed values, tax IDs and account numbers are hidden before
+        anything leaves the browser. Every session is listed here for 3 years; nothing shown on screen is
+        ever recorded or stored.
       </p>
 
-      {/* Tenant settings (2.4, 2.5) */}
-      <div className="bg-white rounded-lg border p-5 mb-6 max-w-2xl space-y-4">
-        <h2 className="font-semibold text-gray-900">Firm settings</h2>
+      <KillSwitchCard />
+
+      <div className="bg-white rounded-lg border p-5 mb-6 max-w-2xl">
         <label className="flex items-start gap-3 cursor-pointer">
           <input
             type="checkbox"
             className="mt-1"
-            checked={effectiveEnabled}
+            checked={settings.enabled !== false}
             onChange={(e) => update.mutate({ enabled: e.target.checked ? null : false })}
             disabled={update.isPending}
           />
           <span className="text-sm">
-            <span className="font-medium text-gray-900">Allow screen sharing for this firm</span>
+            <span className="font-medium text-gray-900">Allow Get help for this company</span>
             <span className="block text-gray-500">
-              Turning this off ends any live sessions immediately and hides the feature from everyone in the firm.
+              Off hides Get help from everyone in this company and ends any open session. Your firm still
+              decides its help hours.
             </span>
           </span>
         </label>
-        <label className="flex items-start gap-3 cursor-pointer">
-          <input
-            type="checkbox"
-            className="mt-1"
-            checked={settings.allowInboundCrossFirm !== false}
-            onChange={(e) => update.mutate({ allowInboundCrossFirm: e.target.checked })}
-            disabled={update.isPending || !effectiveEnabled}
-          />
-          <span className="text-sm">
-            <span className="font-medium text-gray-900">Allow people outside this firm to view our screens</span>
-            <span className="block text-gray-500">
-              When off, join requests from users who don't belong to this firm are rejected — your users can
-              still view screens elsewhere if the other firm permits it. Cross-firm viewers always require a
-              second confirmation from the sharer either way.
-            </span>
-          </span>
-        </label>
-        <div className="bg-amber-50 border border-amber-200 rounded-md p-3 text-xs text-amber-800 flex gap-2">
-          <ShieldAlert className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-          <span>
-            Remind your team: only approve a share request from someone you were already talking to. Support
-            scams start with an unexpected "can you share your screen?".
-          </span>
-        </div>
       </div>
 
-      {/* Per-user overrides (2.6, D9) */}
-      <UserOverridesSection disabled={!effectiveEnabled} />
+      <UserOverridesSection disabled={settings.enabled === false} />
 
       {/* Session log (12.4–12.6) */}
       <div className="flex items-center justify-between mb-3">
@@ -304,6 +281,53 @@ function ShareAdminPageInner() {
           </table>
         </div>
       )}
+    </div>
+  );
+}
+
+/** The installation kill switch: super admins only. On, it ends every Live
+ *  Help session at once and refuses new requests until turned off. */
+function KillSwitchCard() {
+  const { data: me } = useMe();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const isSuper = !!me?.user.isSuperAdmin;
+  const { data } = useQuery({
+    queryKey: ['share', 'kill-switch'],
+    queryFn: () => apiClient<{ shareEnabled: boolean; on: boolean }>('/share/admin/kill-switch'),
+    enabled: isSuper,
+    retry: false,
+  });
+  const set = useMutation({
+    mutationFn: (on: boolean) => apiClient('/share/admin/kill-switch', { method: 'PUT', body: JSON.stringify({ on }) }),
+    onSuccess: (_r, on) => {
+      toast.info(on ? 'Screen sharing is stopped for everyone.' : 'Screen sharing is back on.');
+      void qc.invalidateQueries({ queryKey: ['share'] });
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : 'Could not change the kill switch.'),
+  });
+  if (!isSuper || !data?.shareEnabled) return null;
+  return (
+    <div className={`rounded-lg border p-5 mb-6 max-w-2xl ${data.on ? 'border-red-300 bg-red-50' : 'bg-white'}`}>
+      <h2 className="font-semibold text-gray-900 flex items-center gap-2">
+        <ShieldAlert className="h-4 w-4 text-red-600" aria-hidden="true" />Kill switch (this server)
+      </h2>
+      <p className="text-sm text-gray-600 mt-1 mb-3">
+        {data.on
+          ? 'Screen sharing is stopped for every firm and company on this server. Get help is hidden.'
+          : 'Stops every Live Help session on this server at once and hides Get help until you turn it back off.'}
+      </p>
+      <Button
+        size="sm"
+        variant={data.on ? 'secondary' : 'danger'}
+        loading={set.isPending}
+        onClick={() => {
+          if (!data.on && !window.confirm('Stop all screen sharing on this server now?')) return;
+          set.mutate(!data.on);
+        }}
+      >
+        {data.on ? 'Turn screen sharing back on' : 'Stop all screen sharing'}
+      </Button>
     </div>
   );
 }

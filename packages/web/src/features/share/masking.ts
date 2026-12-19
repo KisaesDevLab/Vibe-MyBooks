@@ -6,10 +6,12 @@
 // sharer's browser, in rrweb's serialization hooks — redaction happens before
 // any byte leaves the machine.
 //
-// rrweb v1 constraint (D1, verified against the pinned 1.1.3):
-// maskTextFn/maskInputFn receive ONLY the text — no element. Element-scoped
-// decisions live in maskTextClass/maskTextSelector/blockSelector; these
-// functions do pure pattern redaction.
+// rrweb only calls maskTextFn for text inside an element that matches
+// maskTextClass/maskTextSelector, so recorder.ts matches EVERY element
+// (ALL_TEXT_SELECTOR) and maskText() decides: text in a masked element
+// becomes bullets, all other text gets the pattern redaction. (Before rrweb
+// 2.x the function got no element, and the redaction ran only inside masked
+// elements, which left plain text unredacted; the leak test catches it.)
 
 /** Luhn checksum — payment card validation. */
 export function luhnValid(digits: string): boolean {
@@ -95,6 +97,17 @@ export const MASK_TEXT_SELECTOR = [
   '[data-share-mask]',
   'code[data-secret]',
 ].join(', ');
+
+/** Matches every element, so every text node passes through maskText(). */
+export const ALL_TEXT_SELECTOR = '*';
+
+/** rrweb's maskTextFn: bullets inside a masked element or a dropdown's
+ *  options (the chosen value is masked as an input, so its label must be
+ *  too), else pattern redaction. */
+export function maskText(text: string, element: HTMLElement | null): string {
+  if (element?.closest?.(`${MASK_TEXT_SELECTOR}, select`)) return text.replace(/\S/g, '•');
+  return redactSensitiveText(text);
+}
 
 export const SHARE_MASKING_SUMMARY =
   'All typed input is masked. Social Security, EIN, routing and card numbers are redacted before anything leaves your browser. Password, security and API-key screens are blocked entirely.';
