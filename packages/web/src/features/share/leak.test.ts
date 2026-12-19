@@ -99,4 +99,26 @@ describe('screen share leak test', () => {
     await settle();
     expectNoLeak(r.stream());
   });
+
+  it('leaks nothing from attribute text (title, aria-label, placeholder, alt, data-*)', async () => {
+    document.body.innerHTML = `
+      <main>
+        <span title="SSN ${SSN}">Owner</span>
+        <span data-share-mask class="font-mono"><button aria-label="Copy account ${ACCOUNT}" title="${ACCOUNT}">Copy</button></span>
+        <input placeholder="e.g. ${EIN}">
+        <img alt="Card ${CARD}" src="">
+        <div data-routing="${ROUTING}">Bank</div>
+        <a href="/contacts?ssn=${SSN}">Contact</a>
+        <div id="later"></div>
+      </main>`;
+    const r = await record();
+    document.getElementById('later')!.setAttribute('title', `Card ${CARD}`);
+    const late = document.createElement('span');
+    late.setAttribute('aria-label', `EIN ${EIN}`);
+    document.getElementById('later')!.appendChild(late);
+    await settle();
+    expectNoLeak(r.stream());
+    // A masked element keeps its class, so the viewer's layout holds.
+    expect(r.stream()).toContain('font-mono');
+  });
 });

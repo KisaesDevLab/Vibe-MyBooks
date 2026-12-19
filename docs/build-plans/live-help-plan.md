@@ -98,8 +98,15 @@ their own company. The database kill switch still ends everything.
   cells kept bare account numbers, and native select options were sent in clear. Text
   masking now runs on every text node: bullets inside marked elements and selects, pattern
   redaction everywhere else. Only installs that turned `SHARE_ENABLED` on were exposed.
-- Not yet covered: attribute text (title, aria-label, placeholder). Phase 5 adds a
-  Playwright leak test on the real pages, which must also check attributes.
+- **Attributes (Phase 5).** rrweb 2.4 sends attribute values as they are and has no hook
+  for them, so title, aria-label, placeholder, alt, data-* and links leaked too. The
+  recorder now cleans every event before it is sent (`maskEventAttributes`): readable
+  attributes follow the text rule (bullets inside masked elements, pattern redaction
+  elsewhere), other attributes are pattern-redacted, and a masked element keeps its class.
+- Tests: the jsdom leak test (`leak.test.ts`) and the browser test
+  `e2e/tests-share/live-help.spec.ts`, which checks every frame staff receive and the
+  rendered replay for the seeded SSN, EIN, card, routing and account numbers, typed text,
+  select options and attributes.
 
 ## Phases
 
@@ -126,3 +133,27 @@ their own company. The database kill switch still ends everything.
 | Companies with no firm lose screen sharing. | Accepted by decision; release notes say so. |
 | The page path could reveal what the client was looking at. | Only the route pattern is stored; a query string or record id is refused. |
 | ClientLedger and older archives | New tables are server-feature tables outside tenant export. |
+
+## Changes made during the build (2026-12-18)
+
+From the code review and the browser test:
+
+- **Opt-outs kept.** A company's "Allow Get help" switch and the per-user switch in
+  Settings → Screen Sharing still apply; Admin → Screen share keeps the kill switch,
+  which now ends live sessions before it turns sharing off.
+- **Old code flow closed.** Starting a session by code, and joining by code, answer only
+  where `SHARE_ENABLED=true` is set explicitly (`SHARE_CODE_FLOW`). Help sessions never
+  accept a code.
+- **Joining** runs in one transaction with a row lock, checks real firm_admin or
+  firm_staff membership (a super admin who is not in the firm cannot join), and refuses a
+  session that has already ended. Two staff joining at once: one gets in, the other is told.
+- **The client's browser** opens its connection only after someone joins, and only in one
+  tab (the others follow it); a dropped connection has 20 seconds to come back before the
+  session ends. It sends only after the server has accepted its ticket, and sends the
+  whole page each time it connects; the staff viewer asks again until the page arrives.
+- **Hours** may close at 24:00; impossible closed dates are refused; the log's date filter
+  uses the firm's time zone.
+- **The client sees staff names only**, never their email.
+- **Re-alert** raises the badge and a browser notification for staff.
+- **The log purge** runs even where screen sharing is off.
+

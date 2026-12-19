@@ -9,6 +9,7 @@
 
 import {
   maskText,
+  maskEventAttributes,
   maskInputFixed,
   BLOCK_SELECTOR,
   ALL_TEXT_SELECTOR,
@@ -71,6 +72,7 @@ export async function startRecorder(cb: RecorderCallbacks): Promise<RecorderHand
         droppedWhileBackpressured = true;
         return;
       }
+      maskEventAttributes(event, (id) => record.mirror.getNode(id));
       buffer.push(event);
       // Cheap byte estimate; exact size is measured at send time.
       bufferBytes += JSON.stringify(event).length;

@@ -153,7 +153,10 @@ test.describe.serial('Live Help — full flow', () => {
       box.id = 'lh-e2e-seed';
       box.innerHTML = `<p>${marker}</p><p>SSN ${ssn} EIN ${ein}</p><p>Card ${card} routing ${routing}</p>
         <table><tr><td data-share-mask>${account}</td></tr></table>
-        <input id="lh-e2e-input" type="text"><select><option>${account}</option></select>`;
+        <input id="lh-e2e-input" type="text"><select><option>${account}</option></select>
+        <span title="SSN ${ssn}" aria-label="EIN ${ein}">Owner</span>
+        <input placeholder="Card ${card}"><a href="/contacts?routing=${routing}">Bank</a>
+        <span data-share-mask><button aria-label="Copy ${account}" title="${account}">Copy</button></span>`;
       document.querySelector('main')?.prepend(box);
     }, { marker: MARKER, ssn: SSN, ein: EIN, card: CARD, routing: ROUTING, account: ACCOUNT });
 
