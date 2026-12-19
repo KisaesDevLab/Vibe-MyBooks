@@ -6,10 +6,12 @@
 // sharer's browser, in rrweb's serialization hooks — redaction happens before
 // any byte leaves the machine.
 //
-// rrweb v1 constraint (D1, verified against the pinned 1.1.3):
-// maskTextFn/maskInputFn receive ONLY the text — no element. Element-scoped
-// decisions live in maskTextClass/maskTextSelector/blockSelector; these
-// functions do pure pattern redaction.
+// rrweb only calls maskTextFn for text inside an element that matches
+// maskTextClass/maskTextSelector, so recorder.ts matches EVERY element
+// (ALL_TEXT_SELECTOR) and maskText() decides: text in a masked element
+// becomes bullets, all other text gets the pattern redaction. (Before rrweb
+// 2.x the function got no element, and the redaction ran only inside masked
+// elements, which left plain text unredacted; the leak test catches it.)
 
 /** Luhn checksum — payment card validation. */
 export function luhnValid(digits: string): boolean {
@@ -95,6 +97,70 @@ export const MASK_TEXT_SELECTOR = [
   '[data-share-mask]',
   'code[data-secret]',
 ].join(', ');
+
+/** Matches every element, so every text node passes through maskText(). */
+export const ALL_TEXT_SELECTOR = '*';
+
+/** rrweb's maskTextFn: bullets inside a masked element or a dropdown's
+ *  options (the chosen value is masked as an input, so its label must be
+ *  too), else pattern redaction. */
+export function maskText(text: string, element: HTMLElement | null): string {
+  if (element?.closest?.(`${MASK_TEXT_SELECTOR}, select`)) return text.replace(/\S/g, '•');
+  return redactSensitiveText(text);
+}
+
+/** Attributes that carry words a person reads: inside a masked element they
+ *  get bullets like its text. Others (class, style, ids) are only
+ *  pattern-redacted, so a masked element keeps its layout. */
+const READABLE_ATTRIBUTE = /^(title|alt|placeholder|label|value|content|summary|aria-.+|data-.+)$/;
+
+function maskAttributeValues(attrs: unknown, element: HTMLElement | null): void {
+  if (!attrs || typeof attrs !== 'object') return;
+  const rec = attrs as Record<string, unknown>;
+  for (const [name, value] of Object.entries(rec)) {
+    // rrweb's own keys (_cssText: an inlined stylesheet) are not page text.
+    if (typeof value !== 'string' || name.startsWith('_')) continue;
+    rec[name] = READABLE_ATTRIBUTE.test(name) ? maskText(value, element) : redactSensitiveText(value);
+  }
+}
+
+interface SerializedNode {
+  id?: number;
+  attributes?: unknown;
+  childNodes?: SerializedNode[];
+}
+
+function maskTree(node: SerializedNode | undefined, nodeOf: (id: number) => Node | null): void {
+  if (!node) return;
+  if (node.attributes && typeof node.id === 'number') {
+    const el = nodeOf(node.id);
+    maskAttributeValues(node.attributes, el instanceof HTMLElement ? el : null);
+  }
+  for (const child of node.childNodes ?? []) maskTree(child, nodeOf);
+}
+
+/**
+ * rrweb 2.4 sends attribute values as they are (title, aria-label,
+ * placeholder, alt, data-*, links), with no masking hook. This runs on each
+ * event before it is buffered, in place: the full snapshot, nodes added
+ * later and attribute changes get the same rule as text (maskText), and the
+ * page address is pattern-redacted. nodeOf is rrweb's mirror lookup.
+ */
+export function maskEventAttributes(event: unknown, nodeOf: (id: number) => Node | null): void {
+  const ev = event as { type?: number; data?: Record<string, unknown> };
+  const data = ev?.data;
+  if (!data) return;
+  if (ev.type === 4 && typeof data['href'] === 'string') data['href'] = redactSensitiveText(data['href']);
+  if (ev.type === 2) maskTree(data['node'] as SerializedNode, nodeOf);
+  // 3 = incremental snapshot, source 0 = DOM mutation.
+  if (ev.type === 3 && data['source'] === 0) {
+    for (const add of (data['adds'] as Array<{ node?: SerializedNode }> | undefined) ?? []) maskTree(add.node, nodeOf);
+    for (const change of (data['attributes'] as Array<{ id: number; attributes: unknown }> | undefined) ?? []) {
+      const el = nodeOf(change.id);
+      maskAttributeValues(change.attributes, el instanceof HTMLElement ? el : null);
+    }
+  }
+}
 
 export const SHARE_MASKING_SUMMARY =
   'All typed input is masked. Social Security, EIN, routing and card numbers are redacted before anything leaves your browser. Password, security and API-key screens are blocked entirely.';

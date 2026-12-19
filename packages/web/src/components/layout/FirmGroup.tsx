@@ -6,6 +6,7 @@ import { NavLink } from 'react-router-dom';
 import { Building2, UserPlus } from 'lucide-react';
 import clsx from 'clsx';
 import { useFirms } from '../../api/hooks/useFirms';
+import { HelpSidebarLinks } from '../../features/live-help/HelpSidebarLinks';
 
 const FIRM_LINKS = [
   { to: '/firm', label: 'Firms', icon: Building2, end: true },
@@ -68,6 +69,8 @@ export function FirmGroup({ onNavigate }: { onNavigate?: () => void }) {
           {label}
         </NavLink>
       ))}
+      {/* Live Help: shown once a firm admin turns Help on. */}
+      <HelpSidebarLinks firms={firms} onNavigate={onNavigate} />
     </div>
   );
 }

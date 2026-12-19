@@ -2176,34 +2176,31 @@ Revoked keys immediately stop working. Any integration using that key will recei
   // ─── Security ────────────────────────────────────────────────
   {
     id: 'screen-sharing',
-    title: 'Screen Sharing (Peer Support)',
+    title: 'Get Help (Screen Sharing)',
     category: 'Security',
-    summary: 'Share your MyBooks screen with another user, safely and read-only.',
+    summary: 'Ask your accounting firm to look at your MyBooks screen, safely and view-only.',
     body: `
-## Screen Sharing
+## Get Help
 
-Share your MyBooks screen live with another MyBooks user — for tech support, a reviewer question, or walking a client through a report. Viewers can look and point, never click.
+If your company works with an accounting firm in MyBooks, and the firm has turned on Help, a **Get help** button shows at the top of every page during the firm's help hours. Click it, and the first person free at the firm sees your MyBooks screen live, so they can walk you through what you are doing. They can look and point, never click or type.
 
-### What viewers can and cannot see
+### What the firm can and cannot see
 - **Only this MyBooks browser tab.** Never your desktop, other tabs, or other programs.
-- Everything you **type is masked** before it leaves your computer, and Social Security, EIN, bank routing, and card numbers are automatically redacted.
-- Password, security, API-key, and user-administration screens are **blocked entirely** — viewers see a placeholder.
-- Nothing is ever recorded. When the session ends, the viewer's screen goes blank.
+- Everything you **type is masked** before it leaves your computer, and Social Security, EIN, bank routing, card and account numbers on the page are hidden.
+- Password, security, API-key, and user-administration screens are **blocked entirely**; the viewer sees a placeholder.
+- Nothing is ever recorded. When the session ends, nothing of your screen is kept.
 
-### Sharing your screen
-1. Go to **Help > Knowledge Base** and click **Share my screen** in the Live screen share panel, then read the summary of what is shared.
-2. Read the 8-character code aloud to the person who should watch (it is grouped like \`4F7K-9RB2\` to be easy to say).
-3. When they enter it, you'll see **their name, email, and firm** — click **Allow** or **Deny**. Nothing is transmitted until you click Allow.
-4. If the viewer is from **another firm**, or doesn't have access to the company you have open, you'll confirm an extra warning first.
-5. A red banner shows everyone watching, with a ✕ to remove any viewer, the time remaining, and **Stop sharing**.
+### Asking for help
+1. Click **Get help** and read what will be shared, then click **Ask for help**.
+2. A card at the bottom right shows how long you have waited. Your screen is not sent to anyone until a staff member joins. You can **Cancel** at any time.
+3. When someone joins, a banner at the top shows their name (and a colleague's, if they invite one). When they click on your screen you see where they are pointing.
+4. Click **Stop** in the banner to end the session. It also ends after 90 seconds without activity, or when you close the tab.
 
-Sessions end automatically after 60 minutes, after 90 seconds of inactivity, or when you close the tab. The same code works for additional viewers while the session lasts — each one still needs your approval.
+### When no one is free
+If no one joins within 10 minutes, MyBooks shows the firm's phone and email, and you can leave a short note asking for a callback. Don't put account numbers or tax IDs in the note.
 
-### Watching someone's screen
-Go to **Help > Knowledge Base** and click **Join a screen share**, enter the code they read to you, and wait for their approval. Click anywhere on their screen to show them a pointer. Use **Leave** when you're done.
-
-### Staying safe
-**Only approve a share request from someone you were already talking to.** Support scams begin with an unexpected "can you share your screen?" — if a request surprises you, deny it. Every session is logged (who watched, when, for how long) under **Settings > Screen Sharing** for firm admins.
+### For firm staff
+Requests appear in **Firm > Help**, with a count in the sidebar and a browser notification if you allow them. Firm admins and staff can join; read-only members see the queue and the log. A firm admin sets the help hours, closed dates and contact details under **Firm > Help > Settings**. Every request is kept in the Help log for one year.
 `,
   },
   {

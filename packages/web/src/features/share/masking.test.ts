@@ -6,7 +6,7 @@
 // numbers, card numbers — positives must redact, near-misses must survive.
 
 import { describe, it, expect, vi } from 'vitest';
-import { redactSensitiveText, maskInputFixed, luhnValid, abaValid, BLOCK_SELECTOR } from './masking';
+import { redactSensitiveText, maskInputFixed, luhnValid, abaValid, BLOCK_SELECTOR, maskText } from './masking';
 
 describe('luhnValid', () => {
   it('accepts real test PANs and rejects near-misses', () => {
@@ -75,30 +75,48 @@ describe('block selector', () => {
   });
 });
 
+describe('maskText', () => {
+  const el = (html: string, sel: string): HTMLElement => {
+    document.body.innerHTML = html;
+    return document.querySelector(sel) as HTMLElement;
+  };
+  it('turns all of a masked element\'s text into bullets', () => {
+    expect(maskText('Acct 987654321012', el('<table><tbody><tr><td data-share-mask>x</td></tr></tbody></table>', 'td'))).toBe('•••• ••••••••••••');
+    expect(maskText('987654321012', el('<div class="rr-mask"><span>x</span></div>', 'span'))).toBe('••••••••••••');
+  });
+  it('masks the options of a dropdown', () => {
+    expect(maskText('Checking 987654321012', el('<select><option>x</option></select>', 'option'))).not.toContain('987654321012');
+  });
+  it('redacts patterns in any other text and keeps the rest readable', () => {
+    expect(maskText('SSN 123-45-6789', el('<p>x</p>', 'p'))).toBe('SSN •••-••-••••');
+    expect(maskText('Net income $21,017.60', el('<p>x</p>', 'p'))).toBe('Net income $21,017.60');
+    expect(maskText('SSN 123-45-6789', null)).toBe('SSN •••-••-••••');
+  });
+});
+
 describe('recorder configuration (Phase 7.5 / 8.1 guard)', () => {
-  it('passes tag-keyed maskInputOptions + pattern fns + selectors to rrweb.record', async () => {
+  it('passes maskAllInputs + pattern fns + selectors to record', async () => {
     const recordMock = vi.fn(() => () => undefined) as unknown as {
       (...args: unknown[]): unknown;
       takeFullSnapshot?: unknown;
     };
     (recordMock as { takeFullSnapshot?: unknown }).takeFullSnapshot = vi.fn();
-    vi.doMock('rrweb', () => ({ record: recordMock }));
+    vi.doMock('@rrweb/record', () => ({ record: recordMock }));
     const { startRecorder } = await import('./recorder');
     const handle = await startRecorder({ onBatch: () => undefined, bufferedAmount: () => 0 });
     const cfg = (recordMock as unknown as { mock: { calls: unknown[][] } }).mock.calls[0]![0] as Record<string, unknown>;
-    // The rrweb 1.1.3 typeless-input gap (caught by the 14.12 E2E): masking
-    // must be keyed by TAG (`input: true`), not only by type attribute.
+    expect(cfg['maskAllInputs']).toBe(true);
     const maskOpts = cfg['maskInputOptions'] as Record<string, boolean>;
-    expect(maskOpts['input']).toBe(true);
     expect(maskOpts['textarea']).toBe(true);
     expect(maskOpts['password']).toBe(true);
     expect(typeof cfg['maskTextFn']).toBe('function');
+    expect(cfg['maskTextSelector']).toBe('*');
     expect(typeof cfg['maskInputFn']).toBe('function');
     expect(cfg['blockSelector']).toContain('input[type="password"]');
     expect(cfg['inlineImages']).toBe(false); // 8.12 — images stay URLs
     expect(cfg['recordCanvas']).toBe(false);
     expect(cfg['slimDOMOptions']).toBe('all');
     handle.stop();
-    vi.doUnmock('rrweb');
+    vi.doUnmock('@rrweb/record');
   });
 });

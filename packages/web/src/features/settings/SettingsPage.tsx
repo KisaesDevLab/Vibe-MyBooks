@@ -110,7 +110,7 @@ const settingsCards = [
     to: '/settings/screen-share',
     icon: MonitorUp,
     title: 'Screen Sharing',
-    description: 'Peer screen-share settings, per-viewer approvals, and the session log',
+    description: 'Who from your firm viewed screens through Get help, and when',
   },
   {
     to: '/settings/audit-log',
