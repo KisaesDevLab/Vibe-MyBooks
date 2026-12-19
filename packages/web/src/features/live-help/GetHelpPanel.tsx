@@ -137,6 +137,9 @@ export function GetHelpPanel() {
           if (typeof p?.x === 'number' && typeof p?.y === 'number') setRing({ x: p.x, y: p.y, at: Date.now() });
         }
       },
+      // The staff viewer is already waiting: send the whole page each time
+      // the socket (re)opens, since events sent while it was closed are lost.
+      onOpen: () => recorderRef.current?.takeFullSnapshot(),
       onClosed: ({ final }) => {
         if (final) {
           stopCapture();
@@ -167,12 +170,18 @@ export function GetHelpPanel() {
       bufferedAmount: () => socketRef.current?.bufferedAmount() ?? 0,
     }).then((h) => {
       if (cancelled) h.stop();
-      else recorderRef.current = h;
+      else {
+        recorderRef.current = h;
+        // The first snapshot may have gone out before the socket opened.
+        if (socketRef.current?.isOpen()) h.takeFullSnapshot();
+      }
     });
     return () => {
       cancelled = true;
     };
-  }, [active, leader, stopCapture]);
+    // Each state poll returns a new object: restart only for another request.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active?.id, leader, stopCapture]);
 
   // Say when the session ends, once.
   useEffect(() => {

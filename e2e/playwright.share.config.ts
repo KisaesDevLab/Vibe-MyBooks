@@ -2,8 +2,8 @@
 // Licensed under the PolyForm Small Business License 1.0.0.
 // Free for small businesses; see LICENSE for terms.
 
-// Peer screen share E2E (addendum Phase 14.11/14.12). Runs against a
-// SHARE_ENABLED dev stack; ports are overridable so the suite can coexist
+// Live Help E2E (tests-share/live-help.spec.ts). Runs against a dev stack
+// with Redis (and LH_E2E_DB, its database URL); ports are overridable so the suite can coexist
 // with a production appliance that pins 3001/5173 on localhost:
 //   SHARE_E2E_WEB (default http://localhost:5273)
 //   SHARE_E2E_API (default http://localhost:3111)

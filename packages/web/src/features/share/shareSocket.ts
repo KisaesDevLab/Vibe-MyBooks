@@ -17,6 +17,7 @@ export interface ShareSocketCallbacks {
   /** Fresh single-use ticket for each (re)connect attempt. */
   getTicket: () => Promise<string>;
   onMessage: (msg: ShareEnvelope) => void;
+  /** Called each time the gateway accepts the ticket ('ready'); only then does send() deliver. */
   onOpen?: () => void;
   /** Called when the socket closes and will NOT be retried (final). */
   onClosed: (info: { code: number; reason: string; final: boolean }) => void;
@@ -43,26 +44,38 @@ export function connectShareSocket(cb: ShareSocketCallbacks): ShareSocket {
   let attempts = 0;
   let closedByUs = false;
   let seq = 0;
+  // The gateway checks the ticket after 'hello' and answers 'ready'. Anything
+  // sent before that is read as a missing hello and the socket is closed.
+  let ready = false;
 
   const open = async () => {
     let ticket: string;
     try {
       ticket = await cb.getTicket();
     } catch (err) {
-      cb.onClosed({ code: 0, reason: err instanceof Error ? err.message : 'ticket failed', final: true });
+      if (!closedByUs) cb.onClosed({ code: 0, reason: err instanceof Error ? err.message : 'ticket failed', final: true });
       return;
     }
+    // Closed while the ticket was on its way (e.g. the page unmounted): a
+    // socket opened now would connect as the same participant and the
+    // gateway would close the live one as "replaced".
+    if (closedByUs) return;
     const sock = new WebSocket(shareWsUrl());
     ws = sock;
+    ready = false;
     sock.onopen = () => {
       sock.send(JSON.stringify({ v: 1, type: 'hello', payload: { ticket } } satisfies ShareEnvelope));
-      attempts = 0;
-      cb.onOpen?.();
     };
     sock.onmessage = (ev) => {
       try {
         const msg = JSON.parse(String(ev.data)) as ShareEnvelope;
-        if (msg && msg.v === 1) cb.onMessage(msg);
+        if (!msg || msg.v !== 1) return;
+        if (msg.type === 'ready' && ws === sock && !ready) {
+          ready = true;
+          attempts = 0;
+          cb.onOpen?.();
+        }
+        cb.onMessage(msg);
       } catch {
         /* ignore malformed */
       }
@@ -70,6 +83,7 @@ export function connectShareSocket(cb: ShareSocketCallbacks): ShareSocket {
     sock.onclose = (ev) => {
       if (ws !== sock) return; // superseded
       ws = null;
+      ready = false;
       if (closedByUs || NO_RETRY_CODES.has(ev.code) || attempts >= MAX_RECONNECT_ATTEMPTS) {
         cb.onClosed({ code: ev.code, reason: ev.reason, final: true });
         return;
@@ -86,7 +100,7 @@ export function connectShareSocket(cb: ShareSocketCallbacks): ShareSocket {
 
   return {
     send: (msg) => {
-      if (ws && ws.readyState === WebSocket.OPEN) {
+      if (ws && ready && ws.readyState === WebSocket.OPEN) {
         seq += 1;
         ws.send(JSON.stringify({ ...msg, seq }));
       }
@@ -102,6 +116,6 @@ export function connectShareSocket(cb: ShareSocketCallbacks): ShareSocket {
       ws?.close(1000, 'bye');
       ws = null;
     },
-    isOpen: () => ws?.readyState === WebSocket.OPEN,
+    isOpen: () => ready && ws?.readyState === WebSocket.OPEN,
   };
 }

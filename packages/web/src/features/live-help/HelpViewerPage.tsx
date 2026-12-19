@@ -132,8 +132,14 @@ export function HelpViewerPage() {
       },
     });
     socket.current = sock;
+    // The client's browser starts sending only once it sees the join, so ask
+    // again for the whole page until the first one arrives.
+    const ask = window.setInterval(() => {
+      if (!started) sock.send({ v: 1, type: 'snapshot-request' });
+    }, 3000);
     return () => {
       cancelled = true;
+      window.clearInterval(ask);
       sock.close();
       socket.current = null;
       try {
