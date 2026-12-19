@@ -71,7 +71,9 @@ Vibe MyBooks supports two backup formats:
 | **Portable (DB-only)** | `.vmb` | AES-256-GCM with user passphrase (PBKDF2) | Restorable on any Vibe MyBooks instance; database rows only |
 | **Legacy** | `.kbk` | AES-256-GCM with server `BACKUP_ENCRYPTION_KEY` | Requires the same server encryption key |
 
-The disaster-recovery bundle (**Admin → Installation Security → Download DR bundle**) is a `.vmx` system package: all tenants, users, configuration, attachment files, and the installation recovery files.
+The disaster-recovery bundle (**Admin → Installation Security → Build DR bundle**) is a `.vmx` system package: all tenants, users, configuration, attachment files, and the installation recovery files.
+
+The bundle builds in the background: building every company and attachment takes minutes, longer than a proxy holds one request open (nginx 60 s by default, Cloudflare 100 s). The page shows the build in progress, then a download button for each file; a large bundle comes as several `.partNNofMM.vmx` files and a restore needs all of them. You can leave the page while it builds, and one bundle builds at a time. API: `POST /api/v1/backup/system/bundle-jobs` starts it, `GET /api/v1/backup/system/bundle-jobs/:jobId` reports it (the job is its `dr_bundle` row in the backup run log), and each file downloads from `GET /api/v1/backup/system/parts/:fileName`. The web image's nginx also gives the backup build and download routes a one-hour timeout.
 
 ### What a system bundle contains (format `kis-books-system-v2`)
 
