@@ -141,9 +141,9 @@ From the code review and the browser test:
 - **Opt-outs kept.** A company's "Allow Get help" switch and the per-user switch in
   Settings → Screen Sharing still apply; Admin → Screen share keeps the kill switch,
   which now ends live sessions before it turns sharing off.
-- **Old code flow closed.** Starting a session by code, and joining by code, answer only
-  where `SHARE_ENABLED=true` is set explicitly (`SHARE_CODE_FLOW`). Help sessions never
-  accept a code.
+- **Old code flow removed (owner, 2026-12-19).** Join codes, approve/deny, eject, extend,
+  the capabilities probe and their routes are gone from the engine and the web app; Live
+  Help creates and joins every session.
 - **Joining** runs in one transaction with a row lock, checks real firm_admin or
   firm_staff membership (a super admin who is not in the firm cannot join), and refuses a
   session that has already ended. Two staff joining at once: one gets in, the other is told.

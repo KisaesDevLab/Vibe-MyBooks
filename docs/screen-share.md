@@ -9,8 +9,11 @@ magnitude below video, and multi-viewer fan-out is server-side pub/sub.
 
 ## Live Help (2026-12)
 
-The code-and-approve flow above is now reached only through **Live Help**
-(`docs/build-plans/live-help-plan.md`): a user of a client company clicks
+Live Help replaced the code-and-approve flow described below, which was
+removed on 2026-12-19 (join codes, approve/deny, eject, extend, and their
+`/api/v1/share/sessions…` routes); the sections below stay for the masking,
+gateway and audit design that Live Help still uses. See
+`docs/build-plans/live-help-plan.md`: a user of a client company clicks
 **Get help** during its firm's help hours, and any firm admin or staff member
 joins from **Firm → Help**. Asking is the consent, so the staff member is
 added as an approved participant with `approved_via = 'help_request'` and no
@@ -184,7 +187,7 @@ entity_scope_warning_shown, session_extended, session_ended (with reason),
 limit_breached. Every participant event carries `participant_id`.
 
 Admin views: Settings → Screen Sharing (session log, cross-firm filter, CSV
-export, live-session terminate). Per-user history: `GET /share/sessions/mine`.
+export, live-session terminate). Per-user history was removed with the code flow; the firm's Help log replaces it.
 
 ## Runbook (15.5)
 
