@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient, API_BASE } from '../../api/client';
 import { useSessionState } from '../../hooks/useSessionState';
+import { useReportBasis } from './useReportBasis';
 import { useClearTagOnCompanyChange } from './useClearTagOnCompanyChange';
 import { useCompanyContext } from '../../providers/CompanyProvider';
 import { ReportShell } from './ReportShell';
@@ -72,7 +73,10 @@ export function GenericReport({ title, endpoint, columns, useDateRange = true, u
   const [scope, setScope] = useSessionState<'company' | 'consolidated'>(`vibe:report-${endpoint}:scope`, 'company');
   const [tagId, setTagId] = useSessionState<string>(`vibe:report-${endpoint}:tagId`, '');
   useClearTagOnCompanyChange(setTagId);
-  const [basis, setBasis] = useSessionState<'cash' | 'accrual'>(`vibe:report-${endpoint}:basis`, 'accrual');
+  // Opens on the company's accounting method unless a basis was already picked in this tab.
+  // A report with no Basis control does not wait for the setting.
+  const { basis, setBasis, ready: basisSettled } = useReportBasis(`vibe:report-${endpoint}:basis`);
+  const basisReady = !useBasis || basisSettled;
   const { activeCompanyId } = useCompanyContext();
   const [requiredId, setRequiredId] = useSessionState<string>(`vibe:report-${endpoint}:${requires?.param ?? 'none'}`, '');
   const waiting = !!requires && !requiredId;
@@ -100,7 +104,7 @@ export function GenericReport({ title, endpoint, columns, useDateRange = true, u
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['reports', endpoint, debStartDate, debEndDate, debAsOfDate, extraParams, activeCompanyId, scope, tagId, basis, requiredId],
     queryFn: () => apiClient<any>(`/reports/${endpoint}?${params.toString()}`),
-    enabled: !waiting,
+    enabled: !waiting && basisReady,
   });
 
   const exportBaseUrl = `${API_BASE}/reports/${endpoint}?${params.toString()}`;
@@ -162,7 +166,7 @@ export function GenericReport({ title, endpoint, columns, useDateRange = true, u
           Choose a {requires!.kind === 'vendor' ? 'vendor' : 'bank account'} to run this report.
         </div>
       ) :
-       isLoading ? <LoadingSpinner className="py-12" /> :
+       (isLoading || !basisReady) ? <LoadingSpinner className="py-12" /> :
        isError ? <ErrorMessage onRetry={refetch} /> :
        rows && rows.length > 0 ? (
         <ReportTable

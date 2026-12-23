@@ -12,6 +12,7 @@ import { useNavigate } from 'react-router-dom';
 import type { AccountType } from '@kis-books/shared';
 import { apiClient, API_BASE } from '../../api/client';
 import { useSessionState } from '../../hooks/useSessionState';
+import { useReportBasis } from './useReportBasis';
 import { useCompanyContext } from '../../providers/CompanyProvider';
 import { useAccounts } from '../../api/hooks/useAccounts';
 import { ReportShell } from './ReportShell';
@@ -99,7 +100,8 @@ export function AccountDetailReport({ config }: { config: AccountDetailConfig })
   const [tagId, setTagId] = useSessionState(ns('tagId'), '');
   const [view, setView] = useSessionState<'detail' | 'summary'>(ns('view'), 'detail');
   const [accountIds, setAccountIds] = useSessionState<string[]>(ns('accountIds'), []);
-  const [basis, setBasis] = useSessionState<'cash' | 'accrual'>(ns('basis'), 'accrual');
+  // Opens on the company's accounting method unless a basis was already picked in this tab.
+  const { basis, setBasis, ready: basisReady } = useReportBasis(ns('basis'));
   const { activeCompanyId } = useCompanyContext();
 
   const debStartDate = startDate;
@@ -122,6 +124,7 @@ export function AccountDetailReport({ config }: { config: AccountDetailConfig })
   const { data, isLoading, isError, refetch } = useQuery<ReportData>({
     queryKey: ['reports', config.endpoint, debStartDate, debEndDate, activeCompanyId, scope, tagId, accountIds, view, basis],
     queryFn: () => apiClient<ReportData>(`/reports/${config.endpoint}?${queryParams}`),
+    enabled: basisReady,
   });
 
   return (
@@ -148,7 +151,7 @@ export function AccountDetailReport({ config }: { config: AccountDetailConfig })
         </div>
       }
     >
-      {isLoading ? (
+      {(isLoading || !basisReady) ? (
         <LoadingSpinner className="py-12" />
       ) : isError ? (
         <ErrorMessage onRetry={refetch} />

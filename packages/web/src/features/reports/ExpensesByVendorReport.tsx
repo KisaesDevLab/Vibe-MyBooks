@@ -11,6 +11,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { apiClient, API_BASE } from '../../api/client';
 import { useSessionState } from '../../hooks/useSessionState';
+import { useReportBasis } from './useReportBasis';
 import { useClearTagOnCompanyChange } from './useClearTagOnCompanyChange';
 import { useCompanyContext } from '../../providers/CompanyProvider';
 import { ReportShell } from './ReportShell';
@@ -40,7 +41,8 @@ export function ExpensesByVendorReport() {
   const [tagId, setTagId] = useSessionState('vibe:report-expvendor:tagId', '');
   useClearTagOnCompanyChange(setTagId);
   const [view, setView] = useSessionState<'detail' | 'summary'>('vibe:report-expvendor:view', 'detail');
-  const [basis, setBasis] = useSessionState<'cash' | 'accrual'>('vibe:report-expvendor:basis', 'accrual');
+  // Opens on the company's accounting method unless a basis was already picked in this tab.
+  const { basis, setBasis, ready: basisReady } = useReportBasis('vibe:report-expvendor:basis');
   const { activeCompanyId } = useCompanyContext();
 
   const debStartDate = startDate;
@@ -56,6 +58,7 @@ export function ExpensesByVendorReport() {
   const { data, isLoading, isError, refetch } = useQuery<ReportData>({
     queryKey: ['reports', 'expense-by-vendor', debStartDate, debEndDate, activeCompanyId, scope, tagId, view, basis],
     queryFn: () => apiClient<ReportData>(`/reports/expense-by-vendor?${queryParams}`),
+    enabled: basisReady,
   });
 
   return (
@@ -80,7 +83,7 @@ export function ExpensesByVendorReport() {
         </div>
       }
     >
-      {isLoading ? (
+      {(isLoading || !basisReady) ? (
         <LoadingSpinner className="py-12" />
       ) : isError ? (
         <ErrorMessage onRetry={refetch} />

@@ -10,6 +10,7 @@ import { useNavigate } from 'react-router-dom';
 import { DEFAULT_BS_LABELS, type BSSectionLabels } from '@kis-books/shared';
 import { apiClient, API_BASE } from '../../api/client';
 import { useSessionState } from '../../hooks/useSessionState';
+import { useReportBasis } from './useReportBasis';
 import { useClearTagOnCompanyChange } from './useClearTagOnCompanyChange';
 import { useLocalState, SHOW_ACCT_NUMBERS_KEY } from '../../hooks/useLocalState';
 import { useCompanyContext } from '../../providers/CompanyProvider';
@@ -140,7 +141,8 @@ export function BalanceSheetReport() {
   // Selection criteria persist for the tab session (sessionStorage) so a
   // refresh or route round-trip doesn't reset the user's choices.
   const [asOfDate, setAsOfDate] = useSessionState('vibe:report-bs:asOfDate', todayLocalISO());
-  const [basis, setBasis] = useSessionState<'accrual' | 'cash'>('vibe:report-bs:basis', 'accrual');
+  // Opens on the company's accounting method unless a basis was already picked in this tab.
+  const { basis, setBasis, ready: basisReady } = useReportBasis('vibe:report-bs:basis');
   const [compare, setCompare] = useSessionState<CompareMode>('vibe:report-bs:compare', '');
   const [scope, setScope] = useSessionState<'company' | 'consolidated'>('vibe:report-bs:scope', 'company');
   const [tagId, setTagId] = useSessionState('vibe:report-bs:tagId', '');
@@ -169,6 +171,7 @@ export function BalanceSheetReport() {
   const { data, isLoading } = useQuery({
     queryKey: ['reports', 'balance-sheet', debAsOfDate, basis, compare, activeCompanyId, scope, tagId, groupMode],
     queryFn: () => apiClient<BSData>(`/reports/balance-sheet?${queryParams}`),
+    enabled: basisReady,
   });
 
   const isComparative = compare && data && 'columns' in data && data.columns;
@@ -214,7 +217,7 @@ export function BalanceSheetReport() {
           </label>
         </div>
       }>
-      {isLoading ? <LoadingSpinner className="py-12" /> : data && (
+      {(isLoading || !basisReady) ? <LoadingSpinner className="py-12" /> : data && (
         isComparative
           ? <ComparativeView data={data as BSComparativeData} mode={groupMode} showAcctNums={showAcctNums} />
           : <StandardView data={data as BSStandardData} mode={groupMode} showAcctNums={showAcctNums} />
