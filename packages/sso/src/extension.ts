@@ -172,6 +172,8 @@ export function createSsoExtension(env: NodeJS.ProcessEnv = process.env, probe: 
   // Whether single sign-on was ever configured here. Until then no session
   // can have been revoked, so authenticate() skips the revocation lookup.
   let everConfigured = false;
+  // The engine's pool, once start() has loaded it (isExtensionSession).
+  let dbQuery: Query | null = null;
   let sendHttpResponse: ((res: Response, r: HttpResult) => void) | null = null;
   let toHttpRequest: ((req: Request, res: Response) => unknown) | null = null;
 
@@ -327,6 +329,15 @@ export function createSsoExtension(env: NodeJS.ProcessEnv = process.env, probe: 
       return !!session.sid && auth.isRevoked({ sid: session.sid }, 0);
     },
 
+    // Did this session chain come from single sign-on? From the row the
+    // callback wrote (sessions.ts), never from the request. Before start()
+    // has run: no.
+    async isExtensionSession(session) {
+      if (!dbQuery) return false;
+      const { isSsoSession } = await import('./sessions.js');
+      return isSsoSession(dbQuery, session);
+    },
+
     async start() {
       const pkg = await import('@kisaesdevlab/vibe-auth');
       const { pool } = await import('../../../engine/packages/api/src/db/index.js');
@@ -343,6 +354,7 @@ export function createSsoExtension(env: NodeJS.ProcessEnv = process.env, probe: 
         const r = await pool.query(sql, params);
         return { rows: r.rows as Array<Record<string, unknown>> };
       };
+      dbQuery = query;
 
       const publicUrl = env['VIBE_OIDC_PUBLIC_URL']?.trim().replace(/\/+$/, '') || engineEnv.PUBLIC_URL;
       spaPrefix = spaPrefixFrom(publicUrl);

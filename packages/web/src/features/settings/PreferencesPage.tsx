@@ -4,8 +4,12 @@
 
 import { useState, useEffect, type FormEvent } from 'react';
 import { useCompanySettings, useUpdateCompanySettings } from '../../api/hooks/useCompany';
+import { useClosingDateStatus } from '../../api/hooks/useClosingDate';
+import { useCanEditCompanySettings, ViewOnlyNotice } from './ViewOnlyNotice';
+import { CLOSING_DATE_EDITORS_ONLY, mayChangeClosingDate, needsClosingPassword, withClosingPassword } from '../../utils/closingDate';
 import { Input } from '../../components/ui/Input';
 import { SimpleModeSetting } from './SimpleModeSetting';
+import { ClosingPasswordControl } from './ClosingPasswordControl';
 import { Button } from '../../components/ui/Button';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { ErrorMessage } from '../../components/ui/ErrorMessage';
@@ -20,6 +24,11 @@ const months = [
 export function PreferencesPage() {
   const { data, isLoading, isError, refetch } = useCompanySettings();
   const updateSettings = useUpdateCompanySettings();
+  // Who may move the lock date, and whether a closing date password is set:
+  // the server's answer, the same one the Trial Balance settings screen uses.
+  const closing = useClosingDateStatus();
+  const [closingPassword, setClosingPassword] = useState('');
+  const canSave = useCanEditCompanySettings();
 
   const [form, setForm] = useState({
     fiscalYearStartMonth: 1,
@@ -58,18 +67,32 @@ export function PreferencesPage() {
   if (isLoading) return <LoadingSpinner className="py-12" />;
   if (isError) return <ErrorMessage onRetry={() => refetch()} />;
 
+  const canChangeLockDate = canSave && mayChangeClosingDate(closing.data);
+  const lockDateChanged = (form.lockDate || null) !== (data?.settings?.lockDate ?? null);
+  const askClosingPassword = canChangeLockDate && lockDateChanged && needsClosingPassword(closing.data);
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    updateSettings.mutate({
-      ...form,
+    if (!canSave) return;
+    const { lockDate: _lockDate, ...rest } = form;
+    const body = {
+      ...rest,
       accountingMethod: form.accountingMethod as AccountingMethod,
       defaultPaymentTerms: form.defaultPaymentTerms as PaymentTermsType,
       categoryFilterMode: form.categoryFilterMode as CategoryFilterMode,
       defaultLineEntryMode: form.defaultLineEntryMode as 'category' | 'item',
       fiscalYearStartMonth: Number(form.fiscalYearStartMonth),
       invoiceNextNumber: Number(form.invoiceNextNumber),
-      lockDate: form.lockDate || null,
-    });
+      // The lock date goes along only when this user may change it.
+      ...(canChangeLockDate ? { lockDate: form.lockDate || null } : {}),
+    };
+    // The closing date password is sent only with a changed lock date, and
+    // only when the server says one is set (never otherwise: it would be
+    // stored as the first password).
+    updateSettings.mutate(
+      lockDateChanged ? withClosingPassword(body, closing.data, closingPassword) : body,
+      { onSuccess: () => setClosingPassword('') },
+    );
   };
 
   const set = (field: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
@@ -136,13 +159,32 @@ export function PreferencesPage() {
               type="date"
               value={form.lockDate}
               onChange={set('lockDate')}
-              className="block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              disabled={!canChangeLockDate}
+              aria-describedby="lock-date-help"
+              className="block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-50 disabled:text-gray-500"
             />
-            <p className="text-xs text-gray-500 mt-1">
-              Transactions on or before this date cannot be created, edited, or voided. Set this to the last day of your most recently completed fiscal year to protect closed books. Leave blank to allow edits to all dates.
+            {!canChangeLockDate && canSave && (
+              <p className="text-xs text-amber-700 mt-1">{CLOSING_DATE_EDITORS_ONLY}</p>
+            )}
+            <p id="lock-date-help" className="text-xs text-gray-500 mt-1">
+              Transactions dated on or before this date are closed. Client users cannot add, change or void them. Staff are warned first, and adjusting journal entries are still allowed. Set this to the last day of your most recently completed fiscal year to protect closed books. Leave blank to allow edits to all dates. This is the same date as the closing date in Trial Balance settings.
             </p>
           </div>
-          {form.lockDate && (
+          {askClosingPassword && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="closing-password">Closing date password</label>
+              <input
+                id="closing-password"
+                type="password"
+                autoComplete="off"
+                value={closingPassword}
+                onChange={(e) => setClosingPassword(e.target.value)}
+                className="block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+              />
+              <p className="text-xs text-gray-500 mt-1">This company has a closing date password. Enter it to change the lock date.</p>
+            </div>
+          )}
+          {form.lockDate && canChangeLockDate && (
             <button
               type="button"
               onClick={() => setForm((f) => ({ ...f, lockDate: '' }))}
@@ -151,6 +193,8 @@ export function PreferencesPage() {
               Clear lock date
             </button>
           )}
+          {/* Set, change or remove the closing date password (same control as Trial Balance settings). */}
+          <ClosingPasswordControl status={closing.data} idPrefix="prefs-closing-password" />
           <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-3 text-xs text-blue-800">
             Year-end closing is handled automatically. Revenue and expense accounts reset each fiscal year in the Profit & Loss report, and net income flows into Retained Earnings on the Balance Sheet. No manual closing entries are needed.
           </div>
@@ -185,6 +229,11 @@ export function PreferencesPage() {
                 and read your current screen context. Requires a system administrator to also
                 enable AI processing and chat support at the system level.
               </p>
+              <p className="text-xs text-gray-500 mt-1">
+                What you type and the screen you are on are sent to the AI provider. The assistant
+                only works after the owner has accepted AI processing for this company
+                (Settings &gt; AI Processing).
+              </p>
             </div>
           </label>
         </div>
@@ -204,7 +253,8 @@ export function PreferencesPage() {
         {updateSettings.error && <p className="text-sm text-red-600">{updateSettings.error.message}</p>}
         {updateSettings.isSuccess && <p className="text-sm text-green-600">Saved successfully</p>}
 
-        <Button type="submit" loading={updateSettings.isPending}>Save Preferences</Button>
+        {!canSave && <ViewOnlyNotice />}
+        <Button type="submit" loading={updateSettings.isPending} disabled={!canSave}>Save Preferences</Button>
       </form>
     </div>
   );

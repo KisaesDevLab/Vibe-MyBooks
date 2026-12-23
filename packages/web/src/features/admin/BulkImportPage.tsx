@@ -18,18 +18,24 @@
 // aren't in the CoA), so the operator can do the steps in any order
 // without bricking themselves.
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Upload, AlertCircle, CheckCircle, FileText, ArrowLeft, Download } from 'lucide-react';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { Button } from '../../components/ui/Button';
 import { Pagination } from '../../components/ui/Pagination';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { useMe } from '../../api/hooks/useAuth';
 import {
   useUploadImport,
   useImportSession,
   useImportSessions,
   useCommitImport,
   useDeleteImport,
+  useImportBatch,
+  useUndoImportBatch,
+  invalidateImportedData,
   ImportApiError,
   downloadSampleTemplate,
 } from '../../api/hooks/useImports';
@@ -232,6 +238,62 @@ function describeError(err: unknown): string {
 }
 
 // ── Upload form ───────────────────────────────────────────────────
+
+// Why an import cannot be undone, in words (409 IMPORT_UNDO_BLOCKED,
+// details.blockers[].reason).
+const BLOCKER_REASONS: Record<string, string> = {
+  reconciled: 'an imported entry is in a bank reconciliation',
+  deposited: 'an imported payment is in a bank deposit',
+  payment_applied: 'a payment has been applied to an imported invoice, or an imported payment has been applied',
+  bill_paid: 'an imported bill has been paid, or an imported payment pays a bill',
+  credit_applied: 'an imported credit has been applied',
+  bank_match: 'an imported entry is matched to a bank feed line',
+  tax_filed: 'an imported entry is in a filed sales tax return',
+  billed: 'an imported cost has been billed to a customer',
+  used_by_other_transaction: 'something entered later uses an imported record',
+  used_by_void_transaction: 'a voided entry uses an imported record',
+  edited: 'an imported record has been edited since the import',
+  changed_since: 'an imported account has changed since the import',
+  inventory_used: 'imported stock has been used',
+  payroll: 'a payroll import uses an imported entry',
+  attached: 'a file is attached to an imported record',
+  linked: 'something else is linked to an imported record',
+};
+
+/** The undo refusal in plain words; a blocked undo lists each reason once with its count. */
+export function describeUndoError(err: unknown): { message: string; reasons: string[] } {
+  if (!(err instanceof ImportApiError)) return { message: describeError(err), reasons: [] };
+  switch (err.code) {
+    case 'IMPORT_UNDO_BLOCKED': {
+      const blockers = Array.isArray(err.details?.['blockers']) ? (err.details?.['blockers'] as unknown[]) : [];
+      const counts = new Map<string, number>();
+      for (const b of blockers) {
+        const reason = b && typeof b === 'object' && typeof (b as { reason?: unknown }).reason === 'string' ? (b as { reason: string }).reason : 'linked';
+        counts.set(reason, (counts.get(reason) ?? 0) + 1);
+      }
+      return {
+        message: 'This import cannot be undone because records it created have been used since. Nothing was removed. '
+          + 'Reverse the items below first, or restore the backup taken before the import.',
+        reasons: [...counts].map(([reason, n]) => `${BLOCKER_REASONS[reason] ?? reason.replace(/_/g, ' ')}${n > 1 ? ` (${n})` : ''}`),
+      };
+    }
+    case 'IMPORT_BATCH_UNDONE':
+      return { message: 'This import has already been undone.', reasons: [] };
+    case 'IMPORT_BATCH_NOT_COMMITTED':
+      return { message: 'Only a committed import can be undone.', reasons: [] };
+    case 'IMPORT_BUSY':
+    case 'IMPORT_RETRY':
+      return { message: 'Another import is running. Nothing was removed. Wait a minute, then try again.', reasons: [] };
+    case 'TB_PERIOD_LOCKED':
+    case 'CLOSING_PASSWORD_INVALID':
+      return { message: `This import has entries in a closed period, so it was not undone. ${err.message}`, reasons: [] };
+    case 'PERMISSION_DENIED':
+    case 'IMPORT_ADMIN_REQUIRED':
+      return { message: 'You do not have permission to undo an import. Nothing was removed.', reasons: [] };
+    default:
+      return { message: `The import was not undone. ${err.message}`, reasons: [] };
+  }
+}
 
 function UploadForm({ onCreated }: { onCreated: (sessionId: string) => void }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -496,6 +558,23 @@ function SessionView({ id, onClose }: { id: string; onClose: () => void }) {
   const remove = useDeleteImport();
   const [showAllErrors, setShowAllErrors] = useState(false);
 
+  // Undo a committed import. Owners and accountants only (owner decision):
+  // it permanently removes what the import created.
+  const qc = useQueryClient();
+  const { data: me } = useMe();
+  const role = me?.user?.role;
+  const mayUndo = me?.user?.isSuperAdmin === true || role === 'owner' || role === 'accountant';
+  const batchId = data?.session.status === 'committed' ? (data.session.batchId ?? null) : null;
+  const batchQuery = useImportBatch(batchId, { enabled: mayUndo });
+  const undo = useUndoImportBatch();
+  const [confirmUndo, setConfirmUndo] = useState(false);
+  // True from the click until the batch reports the outcome.
+  const [undoStarted, setUndoStarted] = useState(false);
+  const batchStatus = batchQuery.data?.batch.status;
+  useEffect(() => {
+    if (batchStatus === 'undone') invalidateImportedData(qc);
+  }, [batchStatus, qc]);
+
   if (isLoading) return <LoadingSpinner className="py-12" />;
 
   // Recoverable error state — give the operator a way out instead of
@@ -533,6 +612,19 @@ function SessionView({ id, onClose }: { id: string; onClose: () => void }) {
       // surfaced via commit.error
     }
     await refetch();
+  };
+
+  const isUndone = batchStatus === 'undone';
+  const isUndoing = batchStatus === 'undoing' || undo.isPending;
+  // The undo ran in the background and failed: the batch is committed again and carries the reason.
+  const undoFailed = undoStarted && batchStatus === 'committed' && batchQuery.data?.error ? batchQuery.data.error : null;
+  const undoRefusal = undo.error ? describeUndoError(undo.error) : null;
+
+  const handleUndo = () => {
+    setConfirmUndo(false);
+    if (!batchId) return;
+    setUndoStarted(true);
+    undo.mutate({ batchId });
   };
 
   const handleDelete = async () => {
@@ -659,7 +751,7 @@ function SessionView({ id, onClose }: { id: string; onClose: () => void }) {
             <AlertCircle className="h-4 w-4" /> Commit failed
           </div>
           {session.commitResult.created !== undefined && session.commitResult.created > 0 && (
-            <div>{session.commitResult.created} entries had already posted before the failure.</div>
+            <div>Nothing from this import was posted.</div>
           )}
           {session.commitResult.failedAtIndex !== undefined && (
             <div>Failed at entry index {session.commitResult.failedAtIndex}.</div>
@@ -669,6 +761,54 @@ function SessionView({ id, onClose }: { id: string; onClose: () => void }) {
           )}
         </div>
       )}
+
+      {/* Undo a committed import (owners and accountants). Hidden when the
+          import has no batch to undo (imports from older releases). */}
+      {isCommitted && mayUndo && batchId && batchQuery.data && (
+        <div className="space-y-3">
+          {isUndone ? (
+            <div className="flex items-center gap-2 p-3 bg-gray-50 border border-gray-200 rounded-md text-sm text-gray-700">
+              <CheckCircle className="h-4 w-4" />
+              Import undone. Everything this import created has been removed.
+            </div>
+          ) : isUndoing ? (
+            <div className="flex items-center gap-2 p-3 bg-blue-50 border border-blue-200 rounded-md text-sm text-blue-800">
+              <LoadingSpinner size="sm" />
+              Undoing the import
+              {batchQuery.data.progress && batchQuery.data.progress.total > 0
+                ? ` (${batchQuery.data.progress.done} of ${batchQuery.data.progress.total})`
+                : ''}
+              . You can leave this page; the undo keeps running.
+            </div>
+          ) : (
+            <Button variant="danger" onClick={() => setConfirmUndo(true)}>Undo import</Button>
+          )}
+          {undoRefusal && !isUndoing && !isUndone && (
+            <div className="p-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-700" role="alert">
+              <p>{undoRefusal.message}</p>
+              {undoRefusal.reasons.length > 0 && (
+                <ul className="list-disc ml-5 mt-1">
+                  {undoRefusal.reasons.map((r) => <li key={r}>{r}</li>)}
+                </ul>
+              )}
+            </div>
+          )}
+          {undoFailed && !undoRefusal && (
+            <div className="p-3 bg-red-50 border border-red-200 rounded-md text-sm text-red-700" role="alert">
+              The import was not undone and nothing was removed. {undoFailed.message}
+            </div>
+          )}
+        </div>
+      )}
+      <ConfirmDialog
+        open={confirmUndo}
+        title="Undo this import?"
+        message="This permanently removes every entry, contact, item, tag and account this import created. It cannot be reversed. Take a backup first."
+        confirmLabel="Undo import"
+        variant="danger"
+        onConfirm={handleUndo}
+        onCancel={() => setConfirmUndo(false)}
+      />
 
       {/* Actions */}
       {!isCommitted && !isFailed && (

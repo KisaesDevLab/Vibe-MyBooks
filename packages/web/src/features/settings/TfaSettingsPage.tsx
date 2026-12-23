@@ -9,7 +9,7 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
-import { Shield, Mail, Smartphone, Key, Trash2, Copy, CheckCircle, AlertTriangle, Monitor } from 'lucide-react';
+import { Shield, Mail, Smartphone, Key, Copy, CheckCircle, AlertTriangle } from 'lucide-react';
 import { LoginMethodSettings } from './LoginMethodSettings';
 import { ChangePasswordSection } from './ChangePasswordSection';
 import QRCode from 'qrcode';
@@ -133,11 +133,6 @@ export function TfaSettingsPage() {
     enabled: !!status?.userEnabled,
   });
 
-  const revokeDevice = useMutation({
-    mutationFn: (id: string) => apiClient(`/users/me/tfa/devices/${id}`, { method: 'DELETE' }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['tfa', 'devices'] }),
-  });
-
   const revokeAllDevices = useMutation({
     mutationFn: () => apiClient('/users/me/tfa/devices', { method: 'DELETE' }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['tfa', 'devices'] }),
@@ -156,7 +151,7 @@ export function TfaSettingsPage() {
     : pendingConfirm === 'removeSms'
     ? { title: 'Remove SMS verification?', message: 'Your phone number will be removed from 2FA.', onConfirm: () => removeSms.mutate() }
     : pendingConfirm === 'revokeAllDevices'
-    ? { title: 'Revoke all trusted devices?', message: 'Every device will require 2FA on the next login.', onConfirm: () => revokeAllDevices.mutate() }
+    ? { title: 'Remove all remembered devices?', message: 'This clears the list. Every sign-in already asks for your second step.', onConfirm: () => revokeAllDevices.mutate() }
     : null;
 
   return (
@@ -232,7 +227,7 @@ export function TfaSettingsPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
           <div className="bg-white rounded-lg shadow-xl p-6 w-full max-w-sm">
             <h3 className="text-lg font-semibold text-gray-900 mb-3">Disable Two-Factor Authentication</h3>
-            <p className="text-sm text-gray-600 mb-4">This will remove all 2FA methods, recovery codes, and trusted devices.</p>
+            <p className="text-sm text-gray-600 mb-4">This will remove all 2FA methods and recovery codes.</p>
             <Input label="Enter your password to confirm" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
             {disableTfa.error && <p className="text-sm text-red-600 mt-2">{disableTfa.error.message}</p>}
             <div className="flex justify-end gap-3 mt-4">
@@ -396,37 +391,23 @@ export function TfaSettingsPage() {
               </Button>
             </div>
 
-            {/* Trusted Devices */}
-            {status.trustDeviceEnabled && (
+            {/* "Trust this device" was removed: a remembered device no longer
+                skips the second step. Only shown while old entries exist, so
+                they can be cleared. */}
+            {devices.length > 0 && (
               <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-6 space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-semibold text-gray-800">Trusted Devices</h2>
-                  {devices.length > 0 && (
-                    <Button variant="secondary" size="sm" onClick={() => setPendingConfirm('revokeAllDevices')}>
-                      Revoke All
-                    </Button>
-                  )}
-                </div>
-                {devices.length === 0 ? (
-                  <p className="text-sm text-gray-500">No trusted devices.</p>
-                ) : (
-                  <div className="space-y-2">
-                    {devices.map((d: TrustedDevice) => (
-                      <div key={d.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                        <div className="flex items-center gap-3">
-                          <Monitor className="h-4 w-4 text-gray-400" />
-                          <div>
-                            <p className="text-sm text-gray-900">{d.deviceName?.slice(0, 50) || 'Unknown device'}</p>
-                            <p className="text-xs text-gray-500">{d.ipAddress} — trusted {d.trustedAt ? new Date(d.trustedAt).toLocaleDateString() : 'recently'}</p>
-                          </div>
-                        </div>
-                        <button onClick={() => revokeDevice.mutate(d.id)} className="text-red-500 hover:text-red-600">
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    ))}
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <h2 className="text-lg font-semibold text-gray-800">Remembered devices</h2>
+                    <p className="text-sm text-gray-500">
+                      {devices.length === 1 ? '1 device was' : `${devices.length} devices were`} remembered by an earlier version.
+                      Remembered devices no longer skip two-factor authentication. You can remove them.
+                    </p>
                   </div>
-                )}
+                  <Button variant="secondary" size="sm" onClick={() => setPendingConfirm('revokeAllDevices')} loading={revokeAllDevices.isPending}>
+                    Remove all
+                  </Button>
+                </div>
               </div>
             )}
 

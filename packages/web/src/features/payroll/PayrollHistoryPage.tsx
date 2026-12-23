@@ -15,6 +15,8 @@ import {
 import type { PayrollSessionStatus, PayrollSessionSortKey } from '@kis-books/shared';
 import { SortableTh } from '../../components/ui/SortableTh';
 import { useColumnView } from '../../hooks/useColumnView';
+import { usePermissions } from '../../api/hooks/usePermissions';
+import { reconcileErrorMessage } from '../banking/reconcileErrors';
 
 const STATUS_BADGES: Record<string, { bg: string; text: string; label: string }> = {
   uploaded: { bg: 'bg-gray-100', text: 'text-gray-700', label: 'Uploaded' },
@@ -46,7 +48,13 @@ export function PayrollHistoryPage() {
   });
   useEffect(() => setPage(0), [view.signature]);
 
-  const { data, isLoading } = usePayrollSessions({
+  // Only the active company's imports: the list used to show every
+  // company's imports with nothing to tell them apart.
+  const activeCompanyId = localStorage.getItem('activeCompanyId') || undefined;
+  // View-only members can read the history but not change it.
+  const canWrite = usePermissions().can('payroll_import', 'update');
+  const { data, isLoading, isError, refetch } = usePayrollSessions({
+    companyId: activeCompanyId,
     status: statusFilter || undefined,
     ...(view.sortCol ? { sortBy: view.sortCol, sortDir: view.sortDir } : {}),
     limit,
@@ -66,19 +74,42 @@ export function PayrollHistoryPage() {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [reverseId, setReverseId] = useState<string | null>(null);
   const [reverseReason, setReverseReason] = useState('');
+  // A refusal from the server (closed period, reconciled entry, ...) is
+  // shown in the box, which stays open; it used to vanish without a word.
+  const [reverseError, setReverseError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const handleDelete = (id: string) => setDeleteId(id);
+  const handleDelete = (id: string) => { setDeleteError(null); setDeleteId(id); };
 
   const handleReverse = (id: string) => {
     setReverseId(id);
     setReverseReason('');
+    setReverseError(null);
   };
 
   const performReverse = async () => {
     if (!reverseId || !reverseReason.trim()) return;
-    await reverseMutation.mutateAsync({ sessionId: reverseId, reason: reverseReason.trim() });
+    setReverseError(null);
+    try {
+      await reverseMutation.mutateAsync({ sessionId: reverseId, reason: reverseReason.trim() });
+    } catch (err) {
+      setReverseError(reconcileErrorMessage(err, 'The payroll could not be reversed. Nothing was changed.'));
+      return;
+    }
     setReverseId(null);
     setReverseReason('');
+  };
+
+  const performDelete = async () => {
+    if (!deleteId) return;
+    setDeleteError(null);
+    try {
+      await deleteMutation.mutateAsync(deleteId);
+    } catch (err) {
+      setDeleteError(reconcileErrorMessage(err, 'The import could not be deleted.'));
+      return;
+    }
+    setDeleteId(null);
   };
 
   return (
@@ -86,14 +117,13 @@ export function PayrollHistoryPage() {
       <ConfirmDialog
         open={!!deleteId}
         title="Delete import session?"
-        message="This permanently removes the session record. If it has been posted, reverse it first."
-        confirmLabel="Delete"
+        message={deleteError
+          ? `Not deleted: ${deleteError}`
+          : 'This permanently removes the session record. If it has been posted, reverse it first.'}
+        confirmLabel={deleteError ? 'Try again' : 'Delete'}
         variant="danger"
-        onCancel={() => setDeleteId(null)}
-        onConfirm={async () => {
-          if (deleteId) await deleteMutation.mutateAsync(deleteId);
-          setDeleteId(null);
-        }}
+        onCancel={() => { setDeleteId(null); setDeleteError(null); }}
+        onConfirm={() => { void performDelete(); }}
       />
       {reverseId && (
         <div
@@ -117,6 +147,7 @@ export function PayrollHistoryPage() {
                 placeholder="e.g. Mistaken upload"
                 autoFocus
               />
+              {reverseError && <p role="alert" className="text-sm text-red-600">{reverseError}</p>}
             </div>
             <div className="flex justify-end gap-3 px-6 py-4 border-t border-gray-200">
               <Button variant="secondary" onClick={() => setReverseId(null)}>Cancel</Button>
@@ -129,7 +160,7 @@ export function PayrollHistoryPage() {
       )}
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold">Payroll Import History</h1>
-        <Button onClick={() => navigate('/payroll/import')}>New Import</Button>
+        {canWrite && <Button onClick={() => navigate('/payroll/import')}>New Import</Button>}
       </div>
 
       {/* Filters */}
@@ -158,10 +189,15 @@ export function PayrollHistoryPage() {
       <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-x-auto">
         {isLoading ? (
           <div className="p-8 text-center text-gray-500">Loading...</div>
+        ) : isError ? (
+          <div className="p-8 text-center text-sm text-red-700">
+            <p>Could not load the payroll imports.</p>
+            <Button className="mt-4" variant="secondary" onClick={() => refetch?.()}>Try again</Button>
+          </div>
         ) : sessions.length === 0 ? (
           <div className="p-8 text-center text-gray-500">
             <p>No payroll imports yet.</p>
-            <Button className="mt-4" onClick={() => navigate('/payroll/import')}>Import Payroll</Button>
+            {canWrite && <Button className="mt-4" onClick={() => navigate('/payroll/import')}>Import Payroll</Button>}
           </div>
         ) : (
           <>
@@ -222,7 +258,7 @@ export function PayrollHistoryPage() {
                         <div className="flex gap-2 justify-end">
                           {/* Resume an in-progress import (not yet posted) —
                               return to the wizard to finish or review it. */}
-                          {['uploaded', 'mapped', 'validated'].includes(s.status) && (
+                          {canWrite && ['uploaded', 'mapped', 'validated'].includes(s.status) && (
                             <Link
                               to={`/payroll/import?session=${s.id}`}
                               className="text-xs text-primary-600 hover:text-primary-700"
@@ -230,7 +266,7 @@ export function PayrollHistoryPage() {
                               Resume
                             </Link>
                           )}
-                          {s.status === 'posted' && (
+                          {canWrite && s.status === 'posted' && (
                             <button
                               onClick={() => handleReverse(s.id)}
                               className="text-xs text-red-600 hover:text-red-700"
@@ -240,7 +276,7 @@ export function PayrollHistoryPage() {
                           )}
                           {/* Anything not yet posted can be deleted (the server
                               only blocks deleting a posted session). */}
-                          {['uploaded', 'mapped', 'validated', 'failed'].includes(s.status) && (
+                          {canWrite && ['uploaded', 'mapped', 'validated', 'failed'].includes(s.status) && (
                             <button
                               onClick={() => handleDelete(s.id)}
                               className="text-xs text-red-600 hover:text-red-700"

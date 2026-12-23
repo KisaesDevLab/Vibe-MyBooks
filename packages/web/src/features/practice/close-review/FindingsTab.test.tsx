@@ -150,6 +150,25 @@ describe('FindingsTab', () => {
     expect(screen.getByText(/Acme/)).toBeInTheDocument();
   });
 
+  it('asks for a note before ignoring a high finding, and keeps the note when the server refuses', async () => {
+    findingsStore.rows = [{
+      id: 'f1', tenantId: 't', companyId: 'c', checkKey: 'transaction_above_materiality', transactionId: null, vendorId: null,
+      severity: 'high', status: 'open', assignedTo: null, payload: { amount: 25000, vendorName: 'Acme' },
+      createdAt: new Date().toISOString(), resolvedAt: null, resolutionNote: null,
+    }];
+    renderRoute(<FindingsTab period={TEST_PERIOD} />);
+    fireEvent.click(document.querySelector('table tbody tr td:nth-child(3)')!);
+    const drawer = await screen.findByRole('dialog');
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Ignore' }));
+    expect(mockTransition).not.toHaveBeenCalled();
+
+    const box = within(drawer).getByPlaceholderText(/audit trail/);
+    fireEvent.change(box, { target: { value: 'Known one-off' } });
+    fireEvent.click(within(drawer).getByRole('button', { name: 'Ignore' }));
+    expect(mockTransition.mock.calls[0]![0]).toMatchObject({ id: 'f1', status: 'ignored', note: 'Known one-off' });
+    expect(box).toHaveValue('Known one-off');
+  });
+
   it('opens the detail drawer when a row is clicked', async () => {
     findingsStore.rows = [
       {

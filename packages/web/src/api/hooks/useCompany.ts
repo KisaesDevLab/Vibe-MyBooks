@@ -72,7 +72,9 @@ export function useSimpleModeImpact(enabled: boolean) {
 export function useUpdateCompanySettings() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: Partial<CompanySettings>) =>
+    // closingPassword: only with a lock date change while a closing date
+    // password is set (utils/closingDate withClosingPassword); never stored.
+    mutationFn: (input: Partial<CompanySettings> & { closingPassword?: string }) =>
       apiClient('/company/settings', {
         method: 'PUT',
         body: JSON.stringify(input),

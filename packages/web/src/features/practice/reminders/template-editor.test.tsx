@@ -46,9 +46,35 @@ describe('reminder template editor', () => {
 
   it('empties the fields for a trigger with no template yet', async () => {
     await openEditor();
-    fireEvent.change(screen.getByDisplayValue('Unanswered question'), { target: { value: 'w9_pending' } });
+    fireEvent.change(screen.getByDisplayValue('Unanswered question'), { target: { value: 'doc_request' } });
     await waitFor(() => expect(screen.queryByDisplayValue('You have new questions waiting')).toBeNull());
     expect(screen.getByText(/built-in wording/i)).toBeTruthy();
+  });
+
+  // W-9 pending, Recurring task and Magic-link expiring are accepted by the
+  // server but nothing sends them. They are not offered, except one that
+  // already has a saved template, which is labelled.
+  it('offers only triggers that send, plus a labelled one that already has a template', async () => {
+    await openEditor();
+    const select = screen.getByDisplayValue('Unanswered question') as HTMLSelectElement;
+    const options = Array.from(select.options).map((o) => [o.value, o.textContent]);
+    expect(options).toEqual([
+      ['unanswered_question', 'Unanswered question'],
+      ['doc_request', 'Document request'],
+      ['categorize_request', 'Ask client to categorize'],
+      ['categorize_reminder', 'Remind client to categorize'],
+      ['magic_link_expiring', 'Magic-link expiring (does not send yet)'],
+    ]);
+  });
+
+  it('suggests the document-request variables the server fills', async () => {
+    await openEditor();
+    const hint = () => screen.getByText(/^Variables:/).textContent ?? '';
+    fireEvent.change(screen.getByDisplayValue('Unanswered question'), { target: { value: 'doc_request' } });
+    await waitFor(() => expect(hint()).toContain('{description}'));
+    expect(hint()).toContain('{period_label}');
+    expect(hint()).not.toContain('{document}');
+    expect(hint()).not.toContain('{period}');
   });
 
   it('names the variables that trigger actually renders', async () => {

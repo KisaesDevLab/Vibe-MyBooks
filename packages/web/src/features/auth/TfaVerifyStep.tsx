@@ -36,7 +36,6 @@ export function TfaVerifyStep({ tfaToken, availableMethods, preferredMethod, pho
   const [loading, setLoading] = useState(false);
   const [showRecovery, setShowRecovery] = useState(false);
   const [recoveryCode, setRecoveryCode] = useState('');
-  const [trustDevice, setTrustDevice] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -96,11 +95,10 @@ export function TfaVerifyStep({ tfaToken, availableMethods, preferredMethod, pho
     setLoading(true);
     setError('');
     try {
-      const fingerprint = `${navigator.userAgent}|${screen.width}x${screen.height}|${Intl.DateTimeFormat().resolvedOptions().timeZone}`;
       const res = await fetch(verifyEndpoint || `${API_V1}/auth/tfa/verify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tfaToken}` },
-        body: JSON.stringify({ code, method, trustDevice, deviceFingerprint: trustDevice ? fingerprint : undefined }),
+        body: JSON.stringify({ code, method }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -121,7 +119,7 @@ export function TfaVerifyStep({ tfaToken, availableMethods, preferredMethod, pho
     } finally {
       setLoading(false);
     }
-  }, [code, method, trustDevice, verifyEndpoint, tfaToken, onSuccess]);
+  }, [code, method, verifyEndpoint, tfaToken, onSuccess]);
 
   const handleRecovery = async () => {
     if (!recoveryCode) return;
@@ -261,13 +259,6 @@ export function TfaVerifyStep({ tfaToken, availableMethods, preferredMethod, pho
           )}
         </div>
       )}
-
-      {/* Trust device */}
-      <label className="flex items-center gap-2 justify-center cursor-pointer">
-        <input type="checkbox" checked={trustDevice} onChange={(e) => setTrustDevice(e.target.checked)}
-          className="rounded border-gray-300 text-primary-600" />
-        <span className="text-xs text-gray-500">Trust this device for 30 days</span>
-      </label>
 
       {/* Recovery code link */}
       <button onClick={() => { setShowRecovery(true); setError(''); }} className="block w-full text-xs text-gray-400 hover:text-primary-600 text-center">

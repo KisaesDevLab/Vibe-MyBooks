@@ -4,43 +4,13 @@
 
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { APP_BASE, getAccessToken, refreshAccessToken } from '../../api/client';
+import { disconnectOAuthApp, listOAuthApps, type OAuthApp } from '../../api/oauthApps';
 import { Button } from '../../components/ui/Button';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { ErrorMessage } from '../../components/ui/ErrorMessage';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { useToast } from '../../components/ui/Toaster';
 import { Plug, Trash2 } from 'lucide-react';
-
-interface OAuthApp {
-  clientId: string;
-  name: string;
-  scopes: string;
-  authorizedAt: string;
-}
-
-// The OAuth routes live beside /api, under the app's install path (which is
-// not always the site root), like the consent page's.
-const OAUTH_BASE = `${APP_BASE}/oauth`;
-
-/** A signed-in call to an OAuth route; renews a lapsed access token once. */
-async function oauthFetch(path: string, method: 'GET' | 'DELETE' = 'GET'): Promise<unknown> {
-  const send = () => fetch(`${OAUTH_BASE}${path}`, {
-    method,
-    headers: { Authorization: `Bearer ${getAccessToken() ?? ''}` },
-  });
-  let res = await send();
-  if (res.status === 401 && (await refreshAccessToken().catch(() => null))) res = await send();
-  const body: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
-    const o = body as { error?: { message?: unknown }; error_description?: unknown } | null;
-    const message = typeof o?.error_description === 'string' ? o.error_description
-      : typeof o?.error?.message === 'string' ? o.error.message
-      : `The server answered with an error (${res.status}).`;
-    throw new Error(message);
-  }
-  return body;
-}
 
 export function ConnectedAppsPage() {
   const queryClient = useQueryClient();
@@ -49,14 +19,11 @@ export function ConnectedAppsPage() {
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['oauth', 'apps'],
-    queryFn: async (): Promise<{ apps: OAuthApp[] }> => {
-      const body = await oauthFetch('/apps') as { apps?: OAuthApp[] } | null;
-      return { apps: Array.isArray(body?.apps) ? body.apps : [] };
-    },
+    queryFn: listOAuthApps,
   });
 
   const revoke = useMutation({
-    mutationFn: (app: OAuthApp) => oauthFetch(`/apps/${encodeURIComponent(app.clientId)}`, 'DELETE'),
+    mutationFn: (app: OAuthApp) => disconnectOAuthApp(app.clientId),
     onSuccess: (_result, app) => {
       queryClient.invalidateQueries({ queryKey: ['oauth', 'apps'] });
       toast.success(`Access revoked for ${app.name}`);

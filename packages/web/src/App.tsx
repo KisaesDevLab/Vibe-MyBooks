@@ -121,6 +121,7 @@ const TeamPage = lazyNamed(() => import('./features/settings/TeamPage'), 'TeamPa
 const ApiKeysPage = lazyNamed(() => import('./features/settings/ApiKeysPage'), 'ApiKeysPage');
 const TfaSettingsPage = lazyNamed(() => import('./features/settings/TfaSettingsPage'), 'TfaSettingsPage');
 const ConnectedAppsPage = lazyNamed(() => import('./features/settings/ConnectedAppsPage'), 'ConnectedAppsPage');
+const ConnectClaudePage = lazyNamed(() => import('./features/settings/ConnectClaudePage'), 'ConnectClaudePage');
 const StorageSettingsPage = lazyNamed(() => import('./features/settings/StorageSettingsPage'), 'StorageSettingsPage');
 const StripeSettingsPage = lazyNamed(() => import('./features/settings/StripeSettingsPage'), 'StripeSettingsPage');
 const CheckPrintSettingsPage = lazyNamed(() => import('./features/settings/CheckPrintSettingsPage'), 'CheckPrintSettingsPage');
@@ -282,6 +283,7 @@ const AcceptFirmInvitePage = lazyNamed(() => import('./features/firm/AcceptFirmI
 const FirmTenantsPage = lazyNamed(() => import('./features/firm/FirmTenantsPage'), 'FirmTenantsPage');
 const FirmRulesPage = lazyNamed(() => import('./features/firm/FirmRulesPage'), 'FirmRulesPage');
 const FirmSettingsPage = lazyNamed(() => import('./features/firm/FirmSettingsPage'), 'FirmSettingsPage');
+const FirmMcpAccessPage = lazyNamed(() => import('./features/firm/FirmMcpAccessPage'), 'FirmMcpAccessPage');
 const FirmHelpPage = lazyNamed(() => import('./features/live-help/FirmHelpPage'), 'FirmHelpPage');
 const HelpViewerPage = lazyNamed(() => import('./features/live-help/HelpViewerPage'), 'HelpViewerPage');
 const TaxCodeAdminPage = lazyNamed(() => import('./features/admin/TaxCodeAdminPage'), 'TaxCodeAdminPage');
@@ -603,6 +605,7 @@ export function App() {
             <Route path="/settings/api-keys" element={<ApiKeysPage />} />
             <Route path="/settings/security" element={<TfaSettingsPage />} />
             <Route path="/settings/connected-apps" element={<ConnectedAppsPage />} />
+            <Route path="/settings/connect-claude" element={<ConnectClaudePage />} />
             <Route path="/settings/storage" element={<RequirePermission resource="company_settings" action="update"><StorageSettingsPage /></RequirePermission>} />
             <Route path="/admin/tfa" element={<AdminRoute><TfaConfigPage /></AdminRoute>} />
             <Route path="/imports" element={<StaffWriteRoute><BulkImportPage /></StaffWriteRoute>} />
@@ -674,6 +677,7 @@ export function App() {
             <Route path="/firm/:firmId/staff" element={<FirmStaffPage />} />
             <Route path="/firm/:firmId/tenants" element={<FirmTenantsPage />} />
             <Route path="/firm/:firmId/rules" element={<FirmRulesPage />} />
+            <Route path="/firm/:firmId/mcp" element={<FirmMcpAccessPage />} />
             <Route path="/firm/:firmId/help" element={<FirmHelpPage />} />
             <Route path="/firm/:firmId/help/session/:requestId" element={<HelpViewerPage />} />
             <Route path="/firm/:firmId/settings" element={<FirmSettingsPage />} />

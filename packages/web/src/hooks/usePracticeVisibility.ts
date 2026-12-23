@@ -2,7 +2,7 @@
 // Licensed under the PolyForm Small Business License 1.0.0.
 // Free for small businesses; see LICENSE for terms.
 
-import type { PracticeFeatureFlagKey } from '@kis-books/shared';
+import { can as sharedCan, type PracticeFeatureFlagKey, type ResourceKey } from '@kis-books/shared';
 import { useMe } from '../api/hooks/useAuth';
 import { useFeatureFlags } from '../api/hooks/useFeatureFlag';
 import { useFirms } from '../api/hooks/useFirms';
@@ -36,6 +36,9 @@ export interface PracticeNavItem {
   section: PracticeSection;
   flag: PracticeFeatureFlagKey;
   minRole: 'owner' | 'bookkeeper';
+  /** The permission-matrix resource the screen follows (view opens it).
+   *  Same mapping as the server guard on the screen's Practice router. */
+  resource: ResourceKey;
   /** Firm members + super admins only. Non-firm staff reach the same
    *  feature elsewhere (Uncategorized → Banking → Uncategorized). */
   firmOnly?: boolean;
@@ -44,16 +47,24 @@ export interface PracticeNavItem {
 // Static catalog — the order here is the order rendered in the
 // sidebar within each section.
 export const PRACTICE_NAV_CATALOG: readonly PracticeNavItem[] = [
-  { key: 'close-review',    label: 'Close Review',    path: '/practice/close-review',    section: 'close-cycle',          flag: 'CLOSE_REVIEW_V1',      minRole: 'bookkeeper' },
-  { key: 'uncategorized',   label: 'Uncategorized',   path: '/practice/uncategorized',   section: 'close-cycle',          flag: 'UNCATEGORIZED_REVIEW_V1', minRole: 'bookkeeper', firmOnly: true },
-  { key: 'rules',           label: 'Rules',           path: '/practice/rules',           section: 'close-cycle',          flag: 'CONDITIONAL_RULES_V1', minRole: 'bookkeeper' },
-  { key: 'client-rules',    label: 'Client Rules Overview', path: '/practice/client-rules', section: 'close-cycle', flag: 'CONDITIONAL_RULES_V1', minRole: 'bookkeeper' },
-  { key: 'receipts-inbox', label: 'Receipts Inbox',  path: '/practice/receipts-inbox',  section: 'close-cycle',          flag: 'RECEIPT_PWA_V1',       minRole: 'bookkeeper' },
-  { key: '1099',            label: '1099 Center',     path: '/practice/1099',            section: 'close-cycle',          flag: 'TAX_1099_V1',          minRole: 'bookkeeper' },
-  { key: 'client-portal',   label: 'Client Portal',   path: '/practice/client-portal',   section: 'client-communication', flag: 'CLIENT_PORTAL_V1',     minRole: 'bookkeeper' },
-  { key: 'reminders',       label: 'Reminders',       path: '/practice/reminders',       section: 'client-communication', flag: 'REMINDERS_V1',         minRole: 'bookkeeper' },
-  { key: 'report-builder',  label: 'Report Builder',  path: '/practice/report-builder',  section: 'client-communication', flag: 'REPORT_BUILDER_V1',    minRole: 'bookkeeper' },
+  { key: 'close-review',    label: 'Close Review',    path: '/practice/close-review',    section: 'close-cycle',          flag: 'CLOSE_REVIEW_V1',      minRole: 'bookkeeper', resource: 'banking' },
+  { key: 'uncategorized',   label: 'Uncategorized',   path: '/practice/uncategorized',   section: 'close-cycle',          flag: 'UNCATEGORIZED_REVIEW_V1', minRole: 'bookkeeper', resource: 'banking', firmOnly: true },
+  { key: 'rules',           label: 'Rules',           path: '/practice/rules',           section: 'close-cycle',          flag: 'CONDITIONAL_RULES_V1', minRole: 'bookkeeper', resource: 'banking' },
+  { key: 'client-rules',    label: 'Client Rules Overview', path: '/practice/client-rules', section: 'close-cycle', flag: 'CONDITIONAL_RULES_V1', minRole: 'bookkeeper', resource: 'banking' },
+  { key: 'receipts-inbox', label: 'Receipts Inbox',  path: '/practice/receipts-inbox',  section: 'close-cycle',          flag: 'RECEIPT_PWA_V1',       minRole: 'bookkeeper', resource: 'attachments' },
+  { key: '1099',            label: '1099 Center',     path: '/practice/1099',            section: 'close-cycle',          flag: 'TAX_1099_V1',          minRole: 'bookkeeper', resource: 'contacts' },
+  { key: 'client-portal',   label: 'Client Portal',   path: '/practice/client-portal',   section: 'client-communication', flag: 'CLIENT_PORTAL_V1',     minRole: 'bookkeeper', resource: 'contacts' },
+  { key: 'reminders',       label: 'Reminders',       path: '/practice/reminders',       section: 'client-communication', flag: 'REMINDERS_V1',         minRole: 'bookkeeper', resource: 'contacts' },
+  { key: 'report-builder',  label: 'Report Builder',  path: '/practice/report-builder',  section: 'client-communication', flag: 'REPORT_BUILDER_V1',    minRole: 'bookkeeper', resource: 'reports' },
 ];
+
+// The matrix resource for a /practice/* path, for the PracticeLayout guard.
+// /practice/settings (classification thresholds) has no menu entry; its
+// router follows 'banking'.
+export function practiceResourceForPath(pathname: string): ResourceKey | undefined {
+  if (pathname === '/practice/settings') return 'banking';
+  return PRACTICE_NAV_CATALOG.find((i) => i.path === pathname)?.resource;
+}
 
 export type StaffRole = 'owner' | 'accountant' | 'bookkeeper' | 'readonly' | string | undefined;
 
@@ -84,6 +95,9 @@ export function filterPracticeNav(
   flags: Partial<Record<PracticeFeatureFlagKey, { enabled: boolean }>>,
   isPracticeStaff: boolean = true,
   canSeeFirmOnly: boolean = true,
+  // Permission matrix: may the user at least view this resource? Defaults
+  // to yes (no map yet, or a server without one), like usePermissions.
+  canView: (resource: ResourceKey) => boolean = () => true,
 ): PracticeNavItem[] {
   if (userType === 'client') return [];
   if (role === 'readonly' || !role) return [];
@@ -93,6 +107,7 @@ export function filterPracticeNav(
   if (!isPracticeStaff) return [];
   return items.filter((item) => {
     if (item.firmOnly && !canSeeFirmOnly) return false;
+    if (!canView(item.resource)) return false;
     if (item.minRole === 'owner' && role !== 'owner') return false;
     // bookkeeper-tier: owner, accountant, bookkeeper are all allowed
     if (item.minRole === 'bookkeeper' && !['owner', 'accountant', 'bookkeeper'].includes(role)) return false;
@@ -135,6 +150,8 @@ export function usePracticeVisibility(): PracticeVisibility {
     flagsData!.flags ?? {},
     isPracticeStaff(role, !!user?.isSuperAdmin, (firmsData!.firms ?? []).length > 0),
     isFirmOnlyEligible(!!user?.isSuperAdmin, (firmsData!.firms ?? []).length > 0),
+    // Fails open while the map is absent; the server guard is the real gate.
+    (resource) => !meData!.permissions || sharedCan(meData!.permissions, resource, 'read'),
   );
 
   return {

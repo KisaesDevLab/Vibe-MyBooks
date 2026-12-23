@@ -22,6 +22,7 @@ import { Paperclip,
 } from 'lucide-react';
 import { useCompanyContext } from '../../../providers/CompanyProvider';
 import { useToast } from '../../../components/ui/Toaster';
+import { InviteLinkBox, type UndeliveredInvite } from '../../banking/InviteLinkBox';
 import { SortableTh } from '../../../components/ui/SortableTh';
 import { useColumnView } from '../../../hooks/useColumnView';
 import { selectRows } from '../../../utils/columnView';
@@ -38,8 +39,10 @@ import {
   useUpdatePortalPracticeSettings,
   usePortalCompanySettings,
   useUpdatePortalCompanySettings,
+  portalInviteLink,
   type PortalContactSummary,
   type CreatePortalContactInput,
+  type PortalInviteResult,
 } from '../../../api/hooks/usePortalContacts';
 import { useAccounts } from '../../../api/hooks/useAccounts';
 import { useFirms, useUpdateFirm } from '../../../api/hooks/useFirms';
@@ -54,6 +57,7 @@ import {
   useMarkBatchNotified,
   type QuestionSortKey,
 } from '../../../api/hooks/usePortalQuestions';
+import { useFirmCapabilities } from '../../../api/hooks/useFirmCapabilities';
 import { LoadingSpinner } from '../../../components/ui/LoadingSpinner';
 import { Pagination } from '../../../components/ui/Pagination';
 import { apiClient, isApiError } from '../../../api/client';
@@ -335,18 +339,29 @@ function ImportCsvButton() {
   );
 }
 
-function ResendInviteButton({ contact }: { contact: PortalContactSummary }) {
+export function ResendInviteButton({ contact }: { contact: PortalContactSummary }) {
   const [state, setState] = useState<'idle' | 'sending' | 'sent'>('idle');
+  // With no mail server the server answers the new link once; it lives only
+  // here and is gone when the box is closed.
+  const [undelivered, setUndelivered] = useState<UndeliveredInvite | null>(null);
   if (contact.status !== 'active') return null;
 
   const send = async () => {
-    if (!confirm(`Email the portal invitation to ${contact.email}?`)) return;
+    if (!confirm(`Email the portal invitation to ${contact.email}? The link sent before stops working.`)) return;
     setState('sending');
     try {
-      const data = await apiClient<{ sent: boolean; viaStub: boolean }>(
+      const data = await apiClient<PortalInviteResult>(
         `/practice/portal/contacts/${contact.id}/invite`,
         { method: 'POST' },
       );
+      const link = portalInviteLink(data);
+      if (link) {
+        setState('idle');
+        setUndelivered({
+          link, recipientName: contactLabel(contact), notConfigured: data.notConfigured, replaced: true, kind: 'portal',
+        });
+        return;
+      }
       if (data.viaStub) {
         throw new Error('SMTP is not configured — the invitation was logged on the server but no email was delivered. Set up SMTP under System Settings first.');
       }
@@ -367,15 +382,24 @@ function ResendInviteButton({ contact }: { contact: PortalContactSummary }) {
     );
   }
   return (
-    <button
-      title={`Resend the portal invitation to ${contact.email} (7-day link)`}
-      onClick={() => void send()}
-      disabled={state === 'sending'}
-      className="p-1.5 rounded hover:bg-indigo-50 text-indigo-600 disabled:opacity-50"
-    >
-      <Mail className="h-4 w-4" />
-    </button>
+    <>
+      <button
+        title={`Resend the portal invitation to ${contact.email} (7-day link)`}
+        aria-label={`Resend invite to ${contact.email}`}
+        onClick={() => void send()}
+        disabled={state === 'sending'}
+        className="p-1.5 rounded hover:bg-indigo-50 text-indigo-600 disabled:opacity-50"
+      >
+        <Mail className="h-4 w-4" />
+      </button>
+      {undelivered && <InviteLinkBox invite={undelivered} onClose={() => setUndelivered(null)} />}
+    </>
   );
+}
+
+/** The name the link box tells staff to send the link to. */
+function contactLabel(c: { firstName?: string | null; lastName?: string | null; email: string }): string {
+  return [c.firstName, c.lastName].filter(Boolean).join(' ') || c.email;
 }
 
 function SendLoginLinkButton({ contact }: { contact: PortalContactSummary }) {
@@ -581,7 +605,8 @@ function StatusPill({ status }: { status: string }) {
 
 // ── Add modal ─────────────────────────────────────────────────────
 
-function AddContactModal({ onClose }: { onClose: () => void }) {
+// Exported for its test.
+export function AddContactModal({ onClose }: { onClose: () => void }) {
   const { companies } = useCompanyContext();
   const create = useCreatePortalContact();
 
@@ -591,12 +616,18 @@ function AddContactModal({ onClose }: { onClose: () => void }) {
   const [lastName, setLastName] = useState('');
   const [selectedCompanies, setSelectedCompanies] = useState<string[]>([]);
   const [role, setRole] = useState('staff');
-  // On by default: a portal contact nobody tells about a portal never uses it.
-  const [sendInvite, setSendInvite] = useState(true);
+  // Off by default: adding a contact must not email a client by surprise
+  // (set-up, training, a contact added ahead of time). Staff tick the box,
+  // or use Resend invite later; the toast after saving says which happened.
+  const [sendInvite, setSendInvite] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The email is already a live contact in this tenant: offer to add the
   // selected companies to that contact instead.
   const [existing, setExisting] = useState<{ status: string; name: string | null } | null>(null);
+  // The contact was added and the invitation made, but there is no mail
+  // server: the server answered the link once. It replaces this window until
+  // staff press Done, and is kept nowhere else.
+  const [undelivered, setUndelivered] = useState<UndeliveredInvite | null>(null);
   const toast = useToast();
 
   const submit = async (e: React.FormEvent, mergeIntoExisting = false) => {
@@ -625,10 +656,23 @@ function AddContactModal({ onClose }: { onClose: () => void }) {
       // The contact exists either way — an invitation that did not go out is
       // said out loud rather than assumed, because the whole point is that
       // the person hears from us.
+      const link = sendInvite ? portalInviteLink(res.invite) : null;
+      if (link) {
+        setUndelivered({
+          link,
+          recipientName: contactLabel({ firstName: input.firstName, lastName: input.lastName, email: input.email }),
+          notConfigured: res.invite?.notConfigured,
+          kind: 'portal',
+        });
+        return;
+      }
       if (sendInvite && res.invite && !res.invite.sent) {
         alert(res.invite.viaStub
           ? 'Contact added, but SMTP is not configured — the invitation was logged on the server, not delivered. Set SMTP up under System Settings, then use Resend invite.'
           : 'Contact added, but the invitation could not be delivered. Check the SMTP settings, then use Resend invite.');
+      }
+      if (!sendInvite && (res.outcome ?? 'created') === 'created') {
+        toast.success('Contact added. No invitation was emailed. Use Resend invite when you want them to hear about the portal.');
       }
       onClose();
     } catch (err) {
@@ -644,6 +688,10 @@ function AddContactModal({ onClose }: { onClose: () => void }) {
       setError(msg);
     }
   };
+
+  if (undelivered) {
+    return <InviteLinkBox invite={undelivered} onClose={() => { setUndelivered(null); onClose(); }} />;
+  }
 
   return (
     <ModalShell title="Add Portal Contact" onClose={onClose}>
@@ -708,8 +756,9 @@ function AddContactModal({ onClose }: { onClose: () => void }) {
           <span>
             <span className="font-medium text-gray-800">Email them an invitation now</span>
             <span className="block text-xs text-gray-600">
-              A welcome message from your firm with a link that signs them in. Good for 7 days;
-              you can resend it any time.
+              A welcome message from your firm with a link that signs them in. Good for 7 days.
+              Leave this unticked to add the contact quietly; you can send the invitation later
+              with Resend invite.
             </span>
           </span>
         </label>
@@ -1184,10 +1233,13 @@ function FirmNameSetting() {
   );
 }
 
-function SettingsTab() {
+// Exported for its test.
+export function SettingsTab() {
   const { data, isLoading } = usePortalPracticeSettings();
   const update = useUpdatePortalPracticeSettings();
   const settings = data?.settings;
+  const { isOwner, isSuperAdmin } = useFirmCapabilities();
+  const canEdit = isOwner || isSuperAdmin;
 
   if (isLoading || !settings) {
     return (
@@ -1198,24 +1250,44 @@ function SettingsTab() {
   }
 
   const toggle = (patch: Parameters<typeof update.mutate>[0]) => update.mutate(patch);
+  // The server lets only the company owner (or a super admin) change these
+  // practice-wide settings. Everyone else sees them, switched off for edits,
+  // with the reason, instead of a switch that fails when pressed.
+  const locked = !canEdit;
 
   return (
     <div className="space-y-6 max-w-2xl">
+      {locked && (
+        <p role="note" className="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700">
+          Only the company owner can change these portal settings. You can see them here.
+        </p>
+      )}
       <FirmNameSetting />
 
       <Section title="Reminders" description="Automatic email/SMS prompts for unanswered portal items.">
         <ToggleRow
           label="Enable reminders"
           checked={settings.remindersEnabled}
+          disabled={locked}
           onChange={(v) => toggle({ remindersEnabled: v })}
         />
+        <p className="text-xs text-gray-500">
+          Off stops everything the schedules under Practice &gt; Reminders send on their own, and
+          Dispatch now. Messages a person sends by hand still go out: Send all for questions, the
+          first notice of a document request, Remind now, and report notices.
+        </p>
         <ToggleRow
           label="Track when reminders are opened"
           checked={settings.openTrackingEnabled}
+          disabled={locked}
           onChange={(v) => toggle({ openTrackingEnabled: v })}
         />
+        <p className="text-xs text-gray-500">
+          Off leaves the hidden tracking image out of portal emails, so the open rate under
+          Practice &gt; Reminders stops counting new emails. Clicks on the portal link are still counted.
+        </p>
         <div className="text-xs text-gray-500 mt-2">
-          Cadence (days): {settings.reminderCadenceDays.join(', ')} — editable in Phase 13.
+          Each schedule under Practice &gt; Reminders sets its own cadence.
         </div>
       </Section>
 
@@ -1223,6 +1295,7 @@ function SettingsTab() {
         <ToggleRow
           label="Enable assignable questions"
           checked={settings.assignableQuestionsEnabled}
+          disabled={locked}
           onChange={(v) => toggle({ assignableQuestionsEnabled: v })}
         />
       </Section>
@@ -1231,9 +1304,12 @@ function SettingsTab() {
         <ToggleRow
           label="Show banner"
           checked={settings.announcementEnabled}
+          disabled={locked}
           onChange={(v) => toggle({ announcementEnabled: v })}
         />
         <textarea
+          disabled={locked}
+          aria-label="Announcement text"
           value={settings.announcementText ?? ''}
           onChange={(e) => toggle({ announcementText: e.target.value })}
           placeholder="e.g. We're closing for the holidays Dec 24–26."
@@ -1249,11 +1325,13 @@ function SettingsTab() {
         <ToggleRow
           label="Enable outbound SMS"
           checked={settings.smsOutboundEnabled}
+          disabled={locked}
           onChange={(v) => toggle({ smsOutboundEnabled: v })}
         />
         <ToggleRow
           label="Allow multi-segment texts (longer messages, higher cost)"
           checked={settings.smsAllowMultiSegment}
+          disabled={locked}
           onChange={(v) => toggle({ smsAllowMultiSegment: v })}
         />
       </Section>
@@ -1265,6 +1343,7 @@ function SettingsTab() {
         <ToggleRow
           label="Allow preview mode"
           checked={settings.previewEnabled}
+          disabled={locked}
           onChange={(v) => toggle({ previewEnabled: v })}
         />
       </Section>
@@ -1393,17 +1472,21 @@ function ToggleRow({
   label,
   checked,
   onChange,
+  disabled = false,
 }: {
   label: string;
   checked: boolean;
   onChange: (next: boolean) => void;
+  disabled?: boolean;
 }) {
   return (
-    <label className="flex items-center justify-between py-1 cursor-pointer">
-      <span className="text-sm text-gray-800">{label}</span>
+    <label className={`flex items-center justify-between py-1 ${disabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+      <span className={`text-sm ${disabled ? 'text-gray-500' : 'text-gray-800'}`}>{label}</span>
       <input
         type="checkbox"
         checked={checked}
+        disabled={disabled}
+        title={disabled ? 'Only the company owner can change this' : undefined}
         onChange={(e) => onChange(e.target.checked)}
         className="h-4 w-4"
       />

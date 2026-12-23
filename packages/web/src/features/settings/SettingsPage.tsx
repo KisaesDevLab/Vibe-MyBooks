@@ -24,7 +24,9 @@ import {
   Brain,
   ListTree,
   MonitorUp, HelpCircle,
+  Plug,
 } from 'lucide-react';
+import { useMe } from '../../api/hooks/useAuth';
 import { usePermissions } from '../../api/hooks/usePermissions';
 import { useSimpleMode } from '../../hooks/useSimpleMode';
 
@@ -172,6 +174,7 @@ const REQUIRES_COMPANY_SETTINGS_UPDATE = new Set([
 
 export function SettingsPage() {
   const { can } = usePermissions();
+  const { data: me } = useMe();
   const canManageCompany = can('company_settings', 'update');
   const { restricted: simpleRestricted } = useSimpleMode();
   const allCards = [
@@ -194,6 +197,13 @@ export function SettingsPage() {
       title: 'API Keys',
       description: 'Generate keys for external integrations and automation',
     },
+    // Staff only, as its page and server route are.
+    ...((me?.user as { userType?: string } | undefined)?.userType === 'client' ? [] : [{
+      to: '/settings/connect-claude',
+      icon: Plug,
+      title: 'Connect to Claude',
+      description: 'Use Claude with your books: the address, what is missing, and step-by-step guides',
+    }]),
     {
       to: '/settings/connected-apps',
       icon: Key,

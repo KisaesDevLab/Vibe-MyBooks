@@ -49,7 +49,7 @@ export function ValidationResults({ sessionId, importMode, onComplete, onBack }:
       <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-6">
         <h3 className="text-lg font-medium mb-2">Validation could not run</h3>
         <p role="alert" className="text-sm text-red-700">{message}</p>
-        <p className="mt-1 text-sm text-gray-600">Nothing was posted. Try again, or go back and check the mapping.</p>
+        <p className="mt-1 text-sm text-gray-600">This check changed nothing. Try again, or go back and check the mapping.</p>
         <div className="mt-4 flex gap-3">
           <Button onClick={runValidation}>Try again</Button>
           {onBack && <Button variant="secondary" onClick={onBack}>Back to mapping</Button>}

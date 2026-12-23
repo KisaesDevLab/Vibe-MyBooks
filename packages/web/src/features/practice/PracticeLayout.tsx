@@ -5,11 +5,11 @@
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
-import type { PracticeFeatureFlagKey } from '@kis-books/shared';
+import { can, type PracticeFeatureFlagKey } from '@kis-books/shared';
 import { useMe } from '../../api/hooks/useAuth';
 import { useFeatureFlag } from '../../api/hooks/useFeatureFlag';
 import { useFirms } from '../../api/hooks/useFirms';
-import { PRACTICE_NAV_CATALOG, isPracticeStaff, isFirmOnlyEligible, type StaffRole } from '../../hooks/usePracticeVisibility';
+import { PRACTICE_NAV_CATALOG, isPracticeStaff, isFirmOnlyEligible, practiceResourceForPath, type StaffRole } from '../../hooks/usePracticeVisibility';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 
 interface PracticeLayoutProps {
@@ -90,6 +90,13 @@ export function PracticeLayout({ flag, minRole, firmOnly, children }: PracticeLa
   // Flag gate — `flagEnabled` is boolean | undefined; we already
   // waited out undefined above.
   if (flagEnabled !== true) {
+    return <Navigate to="/" replace />;
+  }
+
+  // Permission matrix: the screen follows the same resource as its server
+  // router. No map (older server) fails open; the server still refuses.
+  const resource = practiceResourceForPath(location.pathname);
+  if (resource && meData?.permissions && !can(meData.permissions, resource, 'read')) {
     return <Navigate to="/" replace />;
   }
 

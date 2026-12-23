@@ -7,6 +7,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Bell, Send, Plus, Trash2, FileText, AlertTriangle, CalendarClock, Inbox, MessageSquare } from 'lucide-react';
 import { LoadingSpinner } from '../../../components/ui/LoadingSpinner';
 import { useFeatureFlag } from '../../../api/hooks/useFeatureFlag';
+import { useFirmCapabilities } from '../../../api/hooks/useFirmCapabilities';
 import { RecurringDocRequestsTab } from './RecurringDocRequestsTab';
 import { DocumentRequestsTab } from './DocumentRequestsTab';
 import { NumericInput } from '../../../components/forms/NumericInput';
@@ -22,6 +23,9 @@ interface Schedule {
   maxPerWeek: number;
   quietHoursStart: number;
   quietHoursEnd: number;
+  /** IANA zone the quiet hours are read in. Schedules made before the zone
+   *  could be chosen are UTC. */
+  timezone?: string;
   active: boolean;
 }
 
@@ -63,8 +67,40 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json();
 }
 
+// Triggers the server still accepts (so stored rows stay valid) but that no
+// sender acts on. They are not offered for new schedules or templates; one
+// that already exists is shown with a label so it can be told apart and
+// deleted.
+export const TRIGGERS_NOT_SENT: Record<string, string> = {
+  w9_pending: 'W-9 pending',
+  recurring_non_transaction: 'Recurring task',
+  magic_link_expiring: 'Magic-link expiring',
+};
+const NOT_SENT_NOTE = 'does not send yet';
+
 function formatTrigger(t: string): string {
   return t.replace(/_/g, ' ');
+}
+
+/** The reader's own time zone, or UTC where the browser cannot say. */
+export function browserTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
+/** Zones for the picker: the reader's own first, then UTC, then the rest. */
+function timeZoneChoices(current: string): string[] {
+  const intl = Intl as typeof Intl & { supportedValuesOf?: (key: string) => string[] };
+  let all: string[] = [];
+  try {
+    all = intl.supportedValuesOf ? intl.supportedValuesOf('timeZone') : [];
+  } catch {
+    all = [];
+  }
+  return Array.from(new Set([current, 'UTC', ...all]));
 }
 
 interface StatsResponse {
@@ -115,6 +151,9 @@ export function RemindersPage() {
   const [tab, setTab] = useState<ActiveTab>(isActiveTab(requestedTab) ? requestedTab : 'schedules');
   const docRequestsEnabled = useFeatureFlag('RECURRING_DOC_REQUESTS_V1');
   const smsEnabled = useFeatureFlag('DOC_REQUEST_SMS_V1');
+  // "Dispatch now" is owner-only on the server; others do not see it.
+  const { isOwner, isSuperAdmin } = useFirmCapabilities();
+  const canDispatch = isOwner || isSuperAdmin;
 
   const reload = async () => {
     try {
@@ -200,7 +239,7 @@ export function RemindersPage() {
         <div>
           <h1 className="text-2xl font-semibold text-gray-900">Reminders</h1>
           <p className="text-sm text-gray-600 mt-1">
-            Automated nudges for unanswered portal questions, missing W-9s, and document requests.
+            Automated nudges for unanswered portal questions, document requests, and uncategorized transactions.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -210,14 +249,16 @@ export function RemindersPage() {
           >
             <Plus className="h-4 w-4" /> New schedule
           </button>
-          <button
-            onClick={dispatch}
-            disabled={dispatching}
-            className="inline-flex items-center gap-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-sm font-medium px-4 py-2 rounded-md"
-          >
-            <Send className="h-4 w-4" />
-            {dispatching ? 'Dispatching…' : 'Dispatch now'}
-          </button>
+          {canDispatch && (
+            <button
+              onClick={dispatch}
+              disabled={dispatching}
+              className="inline-flex items-center gap-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-sm font-medium px-4 py-2 rounded-md"
+            >
+              <Send className="h-4 w-4" />
+              {dispatching ? 'Dispatching…' : 'Dispatch now'}
+            </button>
+          )}
         </div>
       </header>
 
@@ -336,12 +377,23 @@ export function RemindersPage() {
             <tbody className="divide-y divide-gray-100">
               {schedules.map((s) => (
                 <tr key={s.id} className="hover:bg-gray-50">
-                  <td className="px-4 py-3 text-gray-900 capitalize">{formatTrigger(s.triggerType)}</td>
+                  <td className="px-4 py-3 text-gray-900">
+                    <span className="capitalize">{formatTrigger(s.triggerType)}</span>
+                    {TRIGGERS_NOT_SENT[s.triggerType] && (
+                      <span
+                        className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-xs font-medium text-amber-800"
+                        title="Nothing is sent for this kind of schedule yet. You can delete it."
+                      >
+                        {NOT_SENT_NOTE}
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-3 text-gray-700">{s.cadenceDays.join(', ')}</td>
                   <td className="px-4 py-3 text-gray-700">{s.channelStrategy.replace(/_/g, ' ')}</td>
                   <td className="px-4 py-3 text-gray-700 tabular-nums">
                     {String(s.quietHoursStart).padStart(2, '0')}:00 –{' '}
-                    {String(s.quietHoursEnd).padStart(2, '0')}:00
+                    {String(s.quietHoursEnd).padStart(2, '0')}:00{' '}
+                    <span className="text-xs text-gray-500">{s.timezone || 'UTC'}</span>
                   </td>
                   <td className="px-4 py-3 text-gray-700">{s.maxPerWeek}</td>
                   <td className="px-4 py-3">
@@ -547,7 +599,7 @@ export function TemplatesSection() {
 const TEMPLATE_VARIABLES: Record<string, string[]> = {
   unanswered_question: ['{first_name}', '{open_count}', '{portal_link}', '{firm_name}'],
   w9_pending: ['{first_name}', '{portal_link}', '{firm_name}'],
-  doc_request: ['{first_name}', '{document}', '{period}', '{due_date}', '{portal_link}', '{firm_name}'],
+  doc_request: ['{first_name}', '{description}', '{period_label}', '{due_date}', '{portal_link}', '{firm_name}'],
   recurring_non_transaction: ['{first_name}', '{portal_link}', '{firm_name}'],
   magic_link_expiring: ['{first_name}', '{portal_link}', '{firm_name}'],
   categorize_request: ['{first_name}', '{count}', '{company_name}', '{portal_link}', '{note}', '{firm_name}'],
@@ -586,6 +638,11 @@ function TemplateEditorModal({
   };
   const [submitting, setSubmitting] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // A trigger nothing sends is offered only when a template for it already
+  // exists (or is the one being edited), so that text can still be reached.
+  const notSentShown = Object.keys(TRIGGERS_NOT_SENT).filter(
+    (t) => t === initial.triggerType || existing.some((e) => e.triggerType === t),
+  );
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -623,12 +680,12 @@ function TemplateEditorModal({
                 className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
               >
                 <option value="unanswered_question">Unanswered question</option>
-                <option value="w9_pending">W-9 pending</option>
                 <option value="doc_request">Document request</option>
-                <option value="recurring_non_transaction">Recurring task</option>
-                <option value="magic_link_expiring">Magic-link expiring</option>
                 <option value="categorize_request">Ask client to categorize</option>
                 <option value="categorize_reminder">Remind client to categorize</option>
+                {notSentShown.map((t) => (
+                  <option key={t} value={t}>{TRIGGERS_NOT_SENT[t]} ({NOT_SENT_NOTE})</option>
+                ))}
               </select>
             </label>
             <label className="block text-sm">
@@ -700,10 +757,17 @@ function TemplateEditorModal({
   );
 }
 
-function AddScheduleModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+// Exported for its test.
+export function AddScheduleModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
   const [trigger, setTrigger] = useState('unanswered_question');
   const [cadence, setCadence] = useState('3,7,14');
   const [channel, setChannel] = useState('email_only');
+  // Quiet hours are read in this zone. A new schedule starts in the zone of
+  // the person making it; the server keeps UTC only when none is sent.
+  const [timezone, setTimezone] = useState(browserTimeZone);
+  // Question reminders go out by email whatever is chosen, so the choice is
+  // not offered for them.
+  const emailOnly = trigger === 'unanswered_question';
   const [maxPerWeek, setMaxPerWeek] = useState(3);
   const [quietStart, setQuietStart] = useState(20);
   const [quietEnd, setQuietEnd] = useState(8);
@@ -742,10 +806,11 @@ function AddScheduleModal({ onClose, onCreated }: { onClose: () => void; onCreat
         body: JSON.stringify({
           triggerType: trigger,
           cadenceDays: days,
-          channelStrategy: channel,
+          channelStrategy: emailOnly ? 'email_only' : channel,
           maxPerWeek,
           quietHoursStart: quietStart,
           quietHoursEnd: quietEnd,
+          timezone,
         }),
       });
       onCreated();
@@ -775,10 +840,7 @@ function AddScheduleModal({ onClose, onCreated }: { onClose: () => void; onCreat
               className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
             >
               <option value="unanswered_question">Unanswered question</option>
-              <option value="w9_pending">W-9 pending</option>
               <option value="doc_request">Document request</option>
-              <option value="recurring_non_transaction">Recurring task</option>
-              <option value="magic_link_expiring">Magic-link expiring</option>
               <option value="categorize_reminder">Uncategorized transactions</option>
             </select>
           </label>
@@ -802,15 +864,23 @@ function AddScheduleModal({ onClose, onCreated }: { onClose: () => void; onCreat
           <label className="block text-sm">
             <span className="block text-gray-800 mb-1">Channel</span>
             <select
-              value={channel}
+              value={emailOnly ? 'email_only' : channel}
               onChange={(e) => setChannel(e.target.value)}
-              className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
+              disabled={emailOnly}
+              className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm disabled:bg-gray-100 disabled:text-gray-600"
             >
               <option value="email_only">Email only</option>
-              <option value="sms_only">SMS only</option>
-              <option value="both">Both</option>
-              <option value="escalating">Escalating</option>
+              {!emailOnly && (
+                <>
+                  <option value="sms_only">SMS only</option>
+                  <option value="both">Both</option>
+                  <option value="escalating">Escalating</option>
+                </>
+              )}
             </select>
+            {emailOnly && (
+              <span className="mt-1 block text-xs text-gray-500">Question reminders are sent by email.</span>
+            )}
           </label>
           <label className="block text-sm">
             <span className="block text-gray-800 mb-1">Max per week</span>
@@ -847,6 +917,22 @@ function AddScheduleModal({ onClose, onCreated }: { onClose: () => void; onCreat
               />
             </label>
           </div>
+          <label className="block text-sm">
+            <span className="block text-gray-800 mb-1">Time zone for quiet hours</span>
+            <select
+              value={timezone}
+              aria-label="Time zone for quiet hours"
+              onChange={(e) => setTimezone(e.target.value)}
+              className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
+            >
+              {timeZoneChoices(timezone).map((z) => (
+                <option key={z} value={z}>{z}</option>
+              ))}
+            </select>
+            <span className="mt-1 block text-xs text-gray-500">
+              Nothing is sent between the quiet hours, by the clock in this zone.
+            </span>
+          </label>
           {error && (
             <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
               {error}

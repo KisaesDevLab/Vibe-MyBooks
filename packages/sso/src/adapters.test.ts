@@ -233,6 +233,24 @@ describe.skipIf(!run)('single sign-on adapters (database)', () => {
     expect(await alive(phone.sid)).toBe(1);
   }, 60_000);
 
+  it('knows which session chains came from single sign-on, per user', async () => {
+    const { isSsoSession } = await import('./sessions.js');
+    const { sessions, signIn } = await sessionAdapter();
+    const u = await staffUser(`came-${tag}@example.com`);
+    await query(`INSERT INTO user_tenant_access (user_id, tenant_id, role) VALUES ($1, $2, 'owner')`, [u.id, tenantA]);
+    const other = await staffUser(`came-other-${tag}@example.com`);
+    const sso = await signIn(u, `came-${tag}`);
+    expect(await isSsoSession(query, { userId: u.id, sid: sso.sid! })).toBe(true);
+    // Another user naming that chain, a chain single sign-on never made
+    // (a password sign-in), and an empty chain id: no.
+    expect(await isSsoSession(query, { userId: other.id, sid: sso.sid! })).toBe(false);
+    expect(await isSsoSession(query, { userId: u.id, sid: crypto.randomUUID() })).toBe(false);
+    expect(await isSsoSession(query, { userId: u.id, sid: '' })).toBe(false);
+    // After the provider's sign-out of that session: no.
+    expect(await sessions.destroyByIdentity!({ issuer: 'https://idp/', subject: `sub-${tag}`, sid: `came-${tag}`, userId: u.id })).toBe(1);
+    expect(await isSsoSession(query, { userId: u.id, sid: sso.sid! })).toBe(false);
+  }, 60_000);
+
   it('rejects tokens that are not full sessions', async () => {
     const { verifySessionToken } = await import('./sessions.js');
     const jwt = (await import('jsonwebtoken')).default;

@@ -9,7 +9,6 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { Shield, CheckCircle, AlertTriangle } from 'lucide-react';
-import { NumericField } from '../../components/forms/NumericField';
 import { NumericInput } from '../../components/forms/NumericInput';
 
 export function TfaConfigPage() {
@@ -201,21 +200,6 @@ export function TfaConfigPage() {
               </div>
             </label>
           ))}
-        </div>
-
-        {/* Trust Device */}
-        <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-6 space-y-4">
-          <h2 className="text-lg font-semibold text-gray-800">Trust Device</h2>
-          <label className="flex items-center gap-3 cursor-pointer">
-            <input type="checkbox" checked={form.trustDeviceEnabled}
-              onChange={(e) => setForm((f) => ({ ...f, trustDeviceEnabled: e.target.checked }))}
-              className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 h-4 w-4" />
-            <span className="text-sm text-gray-700">Allow users to trust devices and skip 2FA</span>
-          </label>
-          {form.trustDeviceEnabled && (
-            <NumericField label="Trust duration (days)" integer value={String(form.trustDeviceDurationDays)}
-              onChange={(v) => setForm((f) => ({ ...f, trustDeviceDurationDays: parseInt(v) || 30 }))} />
-          )}
         </div>
 
         {/* Security Settings */}

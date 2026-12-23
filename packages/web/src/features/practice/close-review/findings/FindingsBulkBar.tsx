@@ -8,6 +8,7 @@ import { Ban, CheckCircle2, EyeOff, MessageSquare, X } from 'lucide-react';
 import type { Finding } from '@kis-books/shared';
 import { Button } from '../../../../components/ui/Button';
 import { useToast } from '../../../../components/ui/Toaster';
+import { usePermissions } from '../../../../api/hooks/usePermissions';
 import { apiClient } from '../../../../api/client';
 import { useFeatureFlag } from '../../../../api/hooks/useFeatureFlag';
 import { useBulkTransitionFindings, useCreateSuppression } from '../../../../api/hooks/useReviewChecks';
@@ -34,7 +35,9 @@ export function FindingsBulkBar({ selectedIds, selectedFindings, onCleared, comp
   const suppress = useCreateSuppression();
   const qc = useQueryClient();
   const toast = useToast();
-  const portalOn = useFeatureFlag('CLIENT_PORTAL_V1') === true;
+  // Client questions follow the Contacts permission on the server.
+  const canAskClient = usePermissions().can('contacts', 'update');
+  const portalOn = useFeatureFlag('CLIENT_PORTAL_V1') === true && canAskClient;
   const [note, setNote] = useState('');
   const [asking, setAsking] = useState(false);
   const requiresNote = selectedFindings.some(
@@ -101,7 +104,8 @@ export function FindingsBulkBar({ selectedIds, selectedFindings, onCleared, comp
         method: 'POST',
         body: JSON.stringify({ companyId, body: note.trim() || DEFAULT_QUESTION, transactionIds: ids }),
       });
-      toast.success(`Asked the client about ${r.created} transaction${r.created === 1 ? '' : 's'}. They get it in their next reminder.`);
+      // These are drafts: nothing reaches the client until staff release them.
+      toast.success(`Saved ${r.created} draft question${r.created === 1 ? '' : 's'}. The client sees nothing until you press Send all in Practice > Client Portal > Questions.`);
       setNote('');
       onCleared();
       invalidate();

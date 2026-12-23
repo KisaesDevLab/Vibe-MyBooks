@@ -20,7 +20,13 @@ import {
 } from '../../api/hooks/useTb';
 import { useToast } from '../../components/ui/Toaster';
 import { Button } from '../../components/ui/Button';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { ClosingPasswordControl } from '../settings/ClosingPasswordControl';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
+import {
+  CLOSING_DATE_EDITORS_ONLY, mayChangeClosingDate, needsClosingPassword, withClosingPassword,
+  type ClosingDateStatus,
+} from '../../utils/closingDate';
 
 const ACTIVITY_LABELS: Record<string, string> = {
   business: 'Business',
@@ -513,27 +519,43 @@ function ClosingDateCard({ isAdmin }: { isAdmin: boolean }) {
   const toast = useToast();
   const { data, refetch } = useQuery({
     queryKey: ['tb', 'closing-date'],
-    queryFn: () => apiClient<{ closingDate: string | null; setAt: string | null }>('/tb/closing-date'),
+    queryFn: () => apiClient<ClosingDateStatus>('/tb/closing-date'),
   });
   const [draft, setDraft] = useState<string | null>(null);
+  const [password, setPassword] = useState('');
+  // Who may change the date is the server's answer (owner, accountant, firm
+  // administrator, super admin: the same rule as the Lock Date in Settings >
+  // Preferences). `isAdmin` only covers a server that does not send it yet.
+  const canChange = mayChangeClosingDate(data, isAdmin);
+  const askPassword = canChange && needsClosingPassword(data);
   const save = useMutation({
+    // The password goes along only when the server says one is set; sent
+    // while none is set it would become the company's first password.
     mutationFn: (closingDate: string | null) =>
-      apiClient('/tb/closing-date', { method: 'PUT', body: JSON.stringify({ closingDate }) }),
-    onSuccess: () => { setDraft(null); refetch(); toast.success('Closing date updated'); },
+      apiClient('/tb/closing-date', { method: 'PUT', body: JSON.stringify(withClosingPassword({ closingDate }, data, password)) }),
+    onSuccess: () => { setDraft(null); setPassword(''); refetch(); toast.success('Closing date updated'); },
     onError: (e) => toast.error(isApiError(e) ? e.message : 'Save failed'),
   });
   const effective = draft ?? data?.closingDate ?? '';
   return (
     <Card title="Closing date"
-      subtitle="Locks client-side changes on or before this date. Firm staff can override with confirmation (audit-logged); AJEs are always allowed.">
+      subtitle="Closes transactions dated on or before this date. Client users cannot change them; firm staff are warned first, and the override is written to the audit log. Adjusting entries are still allowed unless a closing date password is set. This is the same date as the Lock Date in Settings > Preferences.">
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="tb-close">Closed through</label>
-          <input id="tb-close" type="date" value={effective} disabled={!isAdmin}
+          <input id="tb-close" type="date" value={effective} disabled={!canChange}
             onChange={(e) => setDraft(e.target.value)}
             className="rounded-lg border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-50" />
         </div>
-        {isAdmin && (
+        {askPassword && (
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="tb-close-password">Closing date password</label>
+            <input id="tb-close-password" type="password" autoComplete="off" value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+          </div>
+        )}
+        {canChange && (
           <>
             <Button variant="primary" disabled={save.isPending || !effective || effective === (data?.closingDate ?? '')}
               onClick={() => save.mutate(effective)}>Set</Button>
@@ -544,10 +566,15 @@ function ClosingDateCard({ isAdmin }: { isAdmin: boolean }) {
           </>
         )}
       </div>
+      {askPassword && (
+        <p className="text-xs text-gray-500 mt-2">This company has a closing date password. Enter it to set or clear the closing date.</p>
+      )}
       {data?.closingDate && data.setAt && (
         <p className="text-xs text-gray-500 mt-2">Closed on {new Date(data.setAt).toLocaleString()}.</p>
       )}
-      {!isAdmin && <p className="text-xs text-gray-500 mt-2">Only a firm administrator can change the closing date.</p>}
+      {!canChange && <p className="text-xs text-gray-500 mt-2">{CLOSING_DATE_EDITORS_ONLY}</p>}
+      {/* Set, change or remove the closing date password (same control as Settings > Preferences). */}
+      <ClosingPasswordControl status={data} fallbackAllowed={isAdmin} idPrefix="tb-closing-password" className="mt-4" />
     </Card>
   );
 }
@@ -582,15 +609,25 @@ function TickmarksCard() {
     onError: errT,
   });
   const marks = data?.tickmarks ?? [];
+  const [deleteTarget, setDeleteTarget] = useState<TickmarkRow | null>(null);
   return (
-    <Card title="Tickmark library" subtitle="Symbols used to annotate trial balance cells across all clients.">
+    <Card title="Tickmark library" subtitle="Symbols used to annotate trial balance cells. Shared by every company and period in this client's file.">
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        title={`Delete tickmark ${deleteTarget?.symbol ?? ''}?`}
+        message="It is removed from every cell where it is used, in every company and period of this client's file. This cannot be undone."
+        confirmLabel="Delete tickmark"
+        variant="danger"
+        onConfirm={() => { if (deleteTarget) remove.mutate(deleteTarget.id); setDeleteTarget(null); }}
+        onCancel={() => setDeleteTarget(null)}
+      />
       <div className="flex flex-wrap gap-2 mb-3">
         {marks.map((m) => (
           <span key={m.id} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-2 py-1 text-sm">
             <span className="font-medium">{m.symbol}</span>
             <span className="text-xs text-gray-500">{m.description}</span>
             <button className="text-gray-300 hover:text-red-500 text-xs" aria-label={`Delete ${m.symbol}`}
-              onClick={() => remove.mutate(m.id)}>✕</button>
+              onClick={() => setDeleteTarget(m)}>✕</button>
           </span>
         ))}
         {marks.length === 0 && (

@@ -3,7 +3,7 @@
 // Free for small businesses; see LICENSE for terms.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { renderRoute } from '../../test-utils';
 
 // LoginPage + RegisterPage both fire unauthenticated GETs on mount to
@@ -104,6 +104,58 @@ describe('auth pages', () => {
       expect(screen.getByRole('button', { name: /authorize/i })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /deny/i })).toBeInTheDocument();
       expect(calls[0]).toContain('/oauth/authorize/details?request=signed.value');
+    });
+
+    /** Answers details, then records what the approval sends. */
+    function stubApproval(extra: Record<string, unknown>) {
+      const sent: Array<Record<string, unknown>> = [];
+      vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes('/oauth/authorize/details')) return reply(200, { ...details, ...extra });
+        if (url.includes('/oauth/authorize')) {
+          sent.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+          // Refused on purpose: the test stays on the page instead of navigating.
+          return reply(400, { error: 'invalid_request', error_description: 'stop here' });
+        }
+        return reply(200, {});
+      }));
+      return sent;
+    }
+
+    it('offers both Practice boxes ticked, and sends the choice with the approval', async () => {
+      const sent = stubApproval({ practice: { view: true, changes: true } });
+      renderRoute(<OAuthConsentPage />, { route: '/oauth/consent?request=signed.value' });
+      expect(await screen.findByRole('checkbox', { name: 'View Practice information' })).toBeChecked();
+      expect(screen.getByRole('checkbox', { name: 'Make Practice changes and contact clients' })).toBeChecked();
+      fireEvent.click(screen.getByRole('button', { name: /authorize/i }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('stop here');
+      expect(sent).toEqual([{ request: 'signed.value', approve: true, practiceView: true, practiceChanges: true }]);
+    });
+
+    it('unticking view also unticks changes', async () => {
+      const sent = stubApproval({ practice: { view: true, changes: true } });
+      renderRoute(<OAuthConsentPage />, { route: '/oauth/consent?request=signed.value' });
+      const view = await screen.findByRole('checkbox', { name: 'View Practice information' });
+      const changes = screen.getByRole('checkbox', { name: 'Make Practice changes and contact clients' });
+      fireEvent.click(view);
+      expect(changes).not.toBeChecked();
+      expect(changes).toBeDisabled();
+      fireEvent.click(view);
+      expect(changes).not.toBeChecked();
+      expect(changes).toBeEnabled();
+      fireEvent.click(view);
+      fireEvent.click(screen.getByRole('button', { name: /authorize/i }));
+      await screen.findByRole('alert');
+      expect(sent).toEqual([{ request: 'signed.value', approve: true, practiceView: false, practiceChanges: false }]);
+    });
+
+    it('shows only the boxes the server offers, and sends no choice when it offers none', async () => {
+      const sent = stubApproval({ practice: { view: false, changes: false } });
+      renderRoute(<OAuthConsentPage />, { route: '/oauth/consent?request=signed.value' });
+      fireEvent.click(await screen.findByRole('button', { name: /authorize/i }));
+      await screen.findByRole('alert');
+      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+      expect(sent).toEqual([{ request: 'signed.value', approve: true }]);
     });
 
     it('a link without a request is refused without asking the server', async () => {

@@ -46,7 +46,7 @@ describe('AskClientAboutTransactionButton', () => {
   it('blocks empty submissions and shows an error', () => {
     renderRoute(<AskClientAboutTransactionButton transactionId="txn-1" />);
     fireEvent.click(screen.getByRole('button', { name: /Ask Client/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Send/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Save draft/ }));
     expect(screen.getByText(/Type a question/)).toBeInTheDocument();
     expect(askMock).not.toHaveBeenCalled();
   });
@@ -62,10 +62,13 @@ describe('AskClientAboutTransactionButton', () => {
     fireEvent.change(screen.getByPlaceholderText(/Could you confirm/), {
       target: { value: 'What was this transaction for?' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /Send/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Save draft/ }));
     await waitFor(() => {
-      expect(screen.getByText(/Question sent/)).toBeInTheDocument();
+      expect(screen.getByText(/Question saved as a draft/)).toBeInTheDocument();
     });
+    // A draft reaches nobody until staff release it; the dialog must not say "sent".
+    expect(screen.queryByText(/Question sent/)).toBeNull();
+    expect(screen.getByText(/Send all in Practice > Client Portal > Questions/)).toBeInTheDocument();
     expect(askMock).toHaveBeenCalledTimes(1);
     expect(askMock.mock.calls[0]?.[0]).toEqual({
       companyId: 'company-1',
