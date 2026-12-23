@@ -636,6 +636,15 @@ function SectionRows({
 
 const suggestionKey = (s: { accountId: string; activityUnitId: string | null }) => `${s.accountId}|${s.activityUnitId ?? 'acct'}`;
 
+// "Accept all" result line. The count is what was really saved: a failed row
+// used to be counted as accepted. '' when nothing was tried.
+export function acceptAllMessage(done: number, tried: number): string {
+  if (tried === 0) return '';
+  if (done === tried) return `Accepted ${done} ${done === 1 ? 'suggestion' : 'suggestions'}`;
+  if (done === 0) return `None of the ${tried} suggestions could be accepted. See the messages above, then try again.`;
+  return `Accepted ${done} of ${tried} suggestions. ${tried - done} could not be saved and are still listed.`;
+}
+
 function TbAiPanel({ periodEnd, basis, unitMode, units, defaultUnitId, initialUnitId, onClose, onAccepted }: {
   periodEnd: string;
   basis: 'accrual' | 'cash';
@@ -718,16 +727,21 @@ function TbAiPanel({ periodEnd, basis, unitMode, units, defaultUnitId, initialUn
 
   const acceptAll = async () => {
     const targets = pending.filter((s) => s.confidence >= threshold);
+    let done = 0;
     for (const s of targets) {
       try {
         await accept.mutateAsync(s);
         setAccepted((prev) => new Set(prev).add(suggestionKey(s)));
+        done += 1;
       } catch {
         // per-row toast already fired; keep going
       }
     }
     onAccepted();
-    toast.success(`Accepted ${targets.length} suggestions`);
+    const message = acceptAllMessage(done, targets.length);
+    if (!message) return;
+    if (done < targets.length) toast.error(message);
+    else toast.success(message);
   };
 
   const confidenceTone = (c: number) =>

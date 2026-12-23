@@ -28,7 +28,8 @@ const STYLES: Record<RuleScope, { bg: string; fg: string; label: string }> = {
 };
 
 const TOOLTIPS: Record<RuleScope, string> = {
-  tenant_user: 'Visible only to you, on this client.',
+  // Not private: the engine runs every staff member's rules on this client.
+  tenant_user: 'Your rule on this client. It also runs on this client’s bank lines for other staff and on automatic sync; yours win over a colleague’s.',
   tenant_firm: 'Visible to all firm staff, on this client.',
   global_firm: 'Applied to every client your firm manages.',
 };

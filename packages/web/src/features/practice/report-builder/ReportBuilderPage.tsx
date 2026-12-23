@@ -1039,11 +1039,20 @@ interface NoticeRecipient {
 interface NoticeResult {
   results: Array<{ contactId: string; name: string; outcome: 'sent' | 'suppressed' | 'error'; error?: string }>;
   error?: string;
+  /** No mail service is set up: the notice was only logged on the server. */
+  viaStub?: boolean;
 }
 
 // One-line summary of the publish notice for the confirmation banner.
-function describeNotice(n: NoticeResult): string {
+// Exported for its test.
+export function describeNotice(n: NoticeResult): string {
   if (n.error) return `Published, but the client notice was not sent: ${n.error}`;
+  // With no mail service every "sent" is only a line in the server log, so
+  // nobody is named as notified.
+  if (n.viaStub) {
+    return 'Published, but SMTP is not configured, so no notice was emailed. '
+      + 'Set SMTP up under System Settings, then tell the client yourself: the report is already in their portal.';
+  }
   const sent = n.results.filter((r) => r.outcome === 'sent').map((r) => r.name);
   const optedOut = n.results.filter((r) => r.outcome === 'suppressed').map((r) => r.name);
   const failed = n.results.filter((r) => r.outcome === 'error').map((r) => r.name);

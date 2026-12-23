@@ -16,6 +16,7 @@ import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { Pagination } from '../../components/ui/Pagination';
 import { useToast } from '../../components/ui/Toaster';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { useClosedPeriodPrompt, type ClosedPeriodAnswer } from '../../components/ui/ClosedPeriodDialog';
 import { SortableTh } from '../../components/ui/SortableTh';
 import { useColumnView } from '../../hooks/useColumnView';
 import { STICKY_TABLE_CARD, STICKY_THEAD } from '../../components/ui/stickyTable';
@@ -44,6 +45,13 @@ type SortKey = 'ajeNumber' | 'txnDate' | 'memo' | 'basis' | 'total' | 'status';
 const SORT_KEYS: readonly SortKey[] = ['ajeNumber', 'txnDate', 'memo', 'basis', 'total', 'status'];
 const usd = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 
+// First day of the month after the entry's date: the date the server puts on
+// a reversing entry (firstOfNextMonth in the engine's aje.service).
+export function reversalDateFor(dateIso: string): string {
+  const d = new Date(`${dateIso}T00:00:00Z`);
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
+}
+
 export function AjeListPage() {
   const navigate = useNavigate();
   const toast = useToast();
@@ -54,6 +62,8 @@ export function AjeListPage() {
   const [includeVoid, setIncludeVoid] = useState(false);
   const [page, setPage] = useState(0);
   const [voidTarget, setVoidTarget] = useState<Aje | null>(null);
+  const [voidReason, setVoidReason] = useState('');
+  const [reverseTarget, setReverseTarget] = useState<Aje | null>(null);
   // Sort is server-side (the list paginates).
   const view = useColumnView<SortKey>('vibe:tb-ajes:view', {
     sortKeys: SORT_KEYS, defaultSort: { col: 'txnDate', dir: 'desc' },
@@ -69,22 +79,49 @@ export function AjeListPage() {
     ),
   });
 
+  // With a closing date password set, reversing or voiding an AJE in the
+  // closed period is refused until the password is entered: ask, then resend.
+  const closedPeriod = useClosedPeriodPrompt('Continue');
   const act = useMutation({
-    mutationFn: ({ id, action, reason }: { id: string; action: 'reverse' | 'duplicate' | 'void'; reason?: string }) =>
-      apiClient(`/tb/ajes/${id}/${action}`, { method: 'POST', body: reason ? JSON.stringify({ reason }) : undefined }),
+    mutationFn: ({ id, action, reason, answer }: { id: string; action: 'reverse' | 'duplicate' | 'void'; reason?: string; answer?: ClosedPeriodAnswer }) =>
+      apiClient(`/tb/ajes/${id}/${action}`, {
+        method: 'POST',
+        body: reason || answer ? JSON.stringify({ ...(reason ? { reason } : {}), ...answer }) : undefined,
+      }),
     onSuccess: (_res, { action }) => {
       queryClient.invalidateQueries({ queryKey: ['tb'] });
       queryClient.invalidateQueries({ queryKey: ['transactions'] });
       publishTbChange(activeCompanyId());
       toast.success(action === 'void' ? 'AJE voided' : action === 'reverse' ? 'Reversing AJE posted' : 'AJE duplicated');
     },
-    onError: (e) => toast.error(isApiError(e) ? e.message : 'Action failed'),
+    onError: (e, vars) => {
+      if (closedPeriod.handle(e, (answer) => act.mutate({ ...vars, answer }))) return;
+      toast.error(isApiError(e) ? e.message : 'Action failed');
+    },
   });
+
+  const closeVoid = () => { setVoidTarget(null); setVoidReason(''); };
+  useEffect(() => {
+    if (!voidTarget) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setVoidTarget(null); setVoidReason(''); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [voidTarget]);
+  // A reversal carries "Reversal of AJE-00N" in its memo. Only the entries on
+  // this page are looked at, so no match is not proof that none exists. The
+  // server is the check: it refuses a second reversal while the first is not
+  // void (409 AJE_ALREADY_REVERSED), and its message is shown as the error.
+  const reversalOf = (aje: Aje): Aje | undefined => (aje.ajeNumberLabel
+    ? data?.ajes.find((o) => o.id !== aje.id && o.status !== 'void'
+      && (o.memo === `Reversal of ${aje.ajeNumberLabel}` || (o.memo ?? '').startsWith(`Reversal of ${aje.ajeNumberLabel} `)))
+    : undefined);
+  const earlierReversal = reverseTarget ? reversalOf(reverseTarget) : undefined;
 
   const total = (aje: Aje) => aje.lines.reduce((sum, l) => sum + (parseFloat(l.debit) || 0), 0);
 
   return (
     <div className="p-6">
+      {closedPeriod.dialog}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-semibold text-gray-900">Adjusting Entries</h1>
@@ -152,13 +189,13 @@ export function AjeListPage() {
                             onClick={() => navigate(`/tb/ajes/${aje.id}/edit`)}>edit</button>
                           <button className="text-xs text-gray-500 hover:text-blue-600 underline mr-3"
                             disabled={act.isPending}
-                            onClick={() => act.mutate({ id: aje.id, action: 'reverse' })}
-                            title="Post an auto-reversing entry dated the first day of the next period">
+                            onClick={() => setReverseTarget(aje)}
+                            title="Post a reversing entry dated the first day of the next month">
                             reverse
                           </button>
                           <button className="text-xs text-gray-500 hover:text-blue-600 underline mr-3"
-                            disabled={act.isPending}
-                            onClick={() => act.mutate({ id: aje.id, action: 'duplicate' })}>duplicate</button>
+                            onClick={() => navigate(`/tb/ajes/new?from=${aje.id}`)}
+                            title="Open a copy to change before it is posted">duplicate</button>
                           <button className="text-xs text-gray-500 hover:text-red-600 underline"
                             onClick={() => setVoidTarget(aje)}>void</button>
                         </>
@@ -177,17 +214,51 @@ export function AjeListPage() {
       )}
 
       <ConfirmDialog
-        open={voidTarget !== null}
-        title={`Void ${voidTarget?.ajeNumberLabel ?? 'AJE'}?`}
-        message="Voiding writes reversing lines to the ledger — history is preserved. This cannot be undone."
-        confirmLabel="Void AJE"
-        variant="danger"
+        open={reverseTarget !== null}
+        title={`Post a reversing entry for ${reverseTarget?.ajeNumberLabel ?? 'this AJE'}?`}
+        message={reverseTarget
+          ? `It posts to the ledger at once, dated ${reversalDateFor(reverseTarget.txnDate)}, with the debits and credits swapped. To undo it, void the new entry.${
+            earlierReversal ? ` ${earlierReversal.ajeNumberLabel ?? 'Another entry'} (${earlierReversal.txnDate}) already looks like a reversal of this entry. If it is, void it before you reverse this entry again.` : ''}`
+          : undefined}
+        confirmLabel="Post reversing entry"
+        variant={earlierReversal ? 'danger' : 'primary'}
         onConfirm={() => {
-          if (voidTarget) act.mutate({ id: voidTarget.id, action: 'void', reason: 'Voided from AJE register' });
-          setVoidTarget(null);
+          if (reverseTarget) act.mutate({ id: reverseTarget.id, action: 'reverse' });
+          setReverseTarget(null);
         }}
-        onCancel={() => setVoidTarget(null)}
+        onCancel={() => setReverseTarget(null)}
       />
+
+      {/* Void: asks for the reason (it is kept in the audit trail). */}
+      {voidTarget && (
+        <div role="dialog" aria-modal="true" aria-labelledby="aje-void-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <form className="bg-white rounded-lg shadow-xl w-full max-w-md mx-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const reason = voidReason.trim();
+              if (!reason) return;
+              act.mutate({ id: voidTarget.id, action: 'void', reason });
+              closeVoid();
+            }}>
+            <div className="px-6 py-4 border-b border-gray-200">
+              <h3 id="aje-void-title" className="text-lg font-semibold text-gray-900">Void {voidTarget.ajeNumberLabel ?? 'AJE'}?</h3>
+            </div>
+            <div className="px-6 py-4 space-y-3 text-sm text-gray-600">
+              <p>Voiding posts reversing lines to the ledger at once. The entry stays in the history, marked void. This cannot be undone.</p>
+              <div>
+                <label htmlFor="aje-void-reason" className="block text-sm font-medium text-gray-700 mb-1">Reason</label>
+                <textarea id="aje-void-reason" value={voidReason} onChange={(e) => setVoidReason(e.target.value)} rows={3} autoFocus
+                  className="block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" placeholder="Why is this entry being voided?" />
+              </div>
+            </div>
+            <div className="flex justify-end gap-3 px-6 py-4 border-t border-gray-200">
+              <Button type="button" variant="secondary" onClick={closeVoid}>Cancel</Button>
+              <Button type="submit" variant="danger" disabled={!voidReason.trim()}>Void AJE</Button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

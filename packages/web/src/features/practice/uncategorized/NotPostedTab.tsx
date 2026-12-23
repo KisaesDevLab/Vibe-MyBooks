@@ -27,6 +27,8 @@ import {
 } from '../../../api/hooks/useUncategorized';
 import { useBulkCategorize } from '../../../api/hooks/useBanking';
 import { CommitInput } from '../../../components/forms/CommitInput';
+import { bulkFailureError, closedPeriodFailures, describeFeedActionError } from '../../banking/feedActionError';
+import { useClosedPeriodPrompt, type ClosedPeriodAnswer } from '../../../components/ui/ClosedPeriodDialog';
 
 const PAGE_SIZE = 50;
 
@@ -40,6 +42,13 @@ interface RowDraft { accountId?: string; contactId?: string }
 /** The contact the line shows today: the human-assigned one, else the rule/AI suggestion. */
 const currentContactId = (r: UnpostedRow) => r.assignedContactId || r.suggestedContactId || '';
 
+/** Why the server refused a line, in the words the Bank Feed uses (a closed
+ *  period reads "This date is in a locked period, so nothing was posted…"). */
+const failureReason = (f: { error: string; code?: string }) =>
+  describeFeedActionError(bulkFailureError(f), 'The server refused this line.').message;
+
+type Failure = { id: string; error: string; code?: string; details?: unknown };
+
 export function NotPostedTab() {
   const [offset, setOffset] = useState(0);
   const [search, setSearch] = useState('');
@@ -51,6 +60,7 @@ export function NotPostedTab() {
   const [sortBy, setSortBy] = useState<'' | UnpostedSortKey>('');
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [confirmSuspense, setConfirmSuspense] = useState(false);
+  const [confirmCategorize, setConfirmCategorize] = useState(false);
   const [viewing, setViewing] = useState<UnpostedRow | null>(null);
   // Per-row payee + category drafts, keyed by feed item id. Nothing in a
   // draft is written until that row's Save is pressed — see RowCategoryCell.
@@ -66,6 +76,33 @@ export function NotPostedTab() {
   const bulkCategorize = useBulkCategorize();
   const setPayee = useSetFeedItemPayee();
   const bulkSetPayee = useBulkSetFeedPayee();
+
+  // A line dated in the closed period is refused. When the company has a
+  // closing date password the prompt asks for it (staff with no password
+  // set are asked to confirm instead) and the refused lines are sent again
+  // with the answer. Nothing is sent for it before the user answers.
+  const closedPeriod = useClosedPeriodPrompt('Post');
+  /** Opens the prompt for the closed-period lines among `failures`; false when there is nothing to ask. */
+  const askClosedPeriod = (failures: Failure[], retry: (ids: string[], answer: ClosedPeriodAnswer) => void): boolean => {
+    const locked = closedPeriodFailures(failures);
+    if (!locked) return false;
+    return closedPeriod.handle(bulkFailureError(locked.first), (answer) => retry(locked.ids, answer));
+  };
+  /** Unticks the lines of one request, except the ones it refused (they can be tried again).
+   *  Lines ticked but not sent (refused earlier for another reason) stay as they are. */
+  const untick = (sent: string[], keep: Set<string> = new Set()) => setSelected((prev) => {
+    const done = new Set(sent.filter((id) => !keep.has(id)));
+    return new Set([...prev].filter((id) => !done.has(id)));
+  });
+  /** What to say next to the open prompt: what posted, and what was refused for another reason. */
+  const reportBesidePrompt = (posted: number, failures: Failure[]) => {
+    const others = failures.filter((f) => f.code !== 'TB_PERIOD_LOCKED');
+    if (posted === 0 && others.length === 0) return;
+    const parts = [`${posted} line(s) posted.`];
+    if (others.length > 0) parts.push(`${others.length} not posted: ${failureReason(others[0]!)}`);
+    parts.push(`${failures.length - others.length} are in the closed period.`);
+    if (others.length > 0) toast.error(parts.join(' ')); else toast.success(parts.join(' '));
+  };
 
   const rows: UnpostedRow[] = query.data?.items ?? [];
   const total = query.data?.total ?? 0;
@@ -118,18 +155,27 @@ export function NotPostedTab() {
 
     const finish = () => setSavingId(null);
 
-    const saveCategory = () => {
+    const saveCategory = (answer: ClosedPeriodAnswer = {}) => {
       if (!accountId) {
         toast.success('Payee saved.');
         dropDraft(feedItemId);
         finish();
         return;
       }
+      setSavingId(feedItemId);
       bulkCategorize.mutate(
-        { feedItemIds: [feedItemId], accountId, ...(draft.contactId ? { contactId: draft.contactId } : {}) },
+        { feedItemIds: [feedItemId], accountId, ...(draft.contactId ? { contactId: draft.contactId } : {}), ...answer },
         {
           onSuccess: (res) => {
-            const categorized = (res as { categorized?: number } | undefined)?.categorized ?? 0;
+            const categorized = res?.categorized ?? 0;
+            const failures = res?.failures ?? [];
+            if (failures.length > 0) {
+              // Refused. Keeps the draft. A closed period asks for the
+              // closing date password and the line is sent again with it.
+              if (askClosedPeriod(failures, (_ids, next) => saveCategory(next))) return;
+              toast.error(`Not posted. ${failureReason(failures[0]!)}`);
+              return;
+            }
             if (categorized === 0) {
               // Keeps the draft: nothing posted, so the picker must not clear.
               toast.error('Not posted — this bank line was already handled. Refresh the list.');
@@ -143,7 +189,11 @@ export function NotPostedTab() {
               return next;
             });
           },
-          onError: (e) => toast.error(e instanceof Error ? e.message : 'Could not save the category.'),
+          onError: (e) => {
+            // A wrong closing date password: ask again.
+            if (closedPeriod.handle(e, (next) => saveCategory(next))) return;
+            toast.error(e instanceof Error ? e.message : 'Could not save the category.');
+          },
           onSettled: finish,
         },
       );
@@ -167,17 +217,48 @@ export function NotPostedTab() {
   };
 
   const applyCategory = () => {
+    setConfirmCategorize(false);
     if (!categoryId || selected.size === 0) return;
+    categorizeLines([...selected], categoryId);
+  };
+  // `answer` is set only when the closed-period prompt sends the refused lines again.
+  const categorizeLines = (sent: string[], accountId: string, answer: ClosedPeriodAnswer = {}) => {
     bulkCategorize.mutate(
-      { feedItemIds: [...selected], accountId: categoryId },
+      { feedItemIds: sent, accountId, ...answer },
       {
         onSuccess: (res) => {
-          const categorized = (res as { categorized?: number } | undefined)?.categorized ?? 0;
-          toast.success(`Categorized ${categorized} line(s).`);
-          setSelected(new Set());
+          const categorized = res?.categorized ?? 0;
+          const failures = res?.failures ?? [];
+          if (failures.length > 0) {
+            // The refused lines stay ticked so they can be tried again.
+            const failedIds = new Set(failures.map((f) => f.id));
+            untick(sent, failedIds);
+            if (askClosedPeriod(failures, (ids, next) => categorizeLines(ids, accountId, next))) {
+              reportBesidePrompt(categorized, failures);
+              return;
+            }
+            toast.error(
+              `${categorized} line(s) posted. ${failures.length} not posted: ${failureReason(failures[0]!)}`,
+            );
+            return;
+          }
+          if (categorized === 0) {
+            toast.error('Nothing was posted — these bank lines were already handled. Refresh the list.');
+            untick(sent);
+            return;
+          }
+          const already = sent.length - categorized;
+          toast.success(
+            `Categorized ${categorized} line(s).${already > 0 ? ` ${already} already handled.` : ''}`,
+          );
+          untick(sent);
           setCategoryId('');
         },
-        onError: (e) => toast.error(e instanceof Error ? e.message : 'Could not categorize.'),
+        onError: (e) => {
+          // A wrong closing date password: ask again. Nothing was posted.
+          if (closedPeriod.handle(e, (next) => categorizeLines(sent, accountId, next))) return;
+          toast.error(e instanceof Error ? e.message : 'Could not categorize.');
+        },
       },
     );
   };
@@ -203,22 +284,43 @@ export function NotPostedTab() {
 
   const doPostToSuspense = () => {
     setConfirmSuspense(false);
-    postToSuspense.mutate([...selected], {
+    suspendLines([...selected]);
+  };
+  // `answer` is set only when the closed-period prompt sends the refused lines again.
+  const suspendLines = (sent: string[], answer: ClosedPeriodAnswer = {}) => {
+    postToSuspense.mutate({ feedItemIds: sent, ...answer }, {
       onSuccess: (res) => {
         // bulkCategorize ignores rows that are not pending without reporting
         // them; the server counts those separately so the message is honest.
         const parts = [`Posted ${res.posted} line(s) to suspense.`];
         if (res.skipped.length > 0) parts.push(`${res.skipped.length} already handled.`);
-        if (res.failures.length > 0) parts.push(`${res.failures.length} failed.`);
+        if (res.failures.length > 0) {
+          // Keep the refused lines ticked.
+          const failedIds = new Set(res.failures.map((f) => f.id));
+          untick(sent, failedIds);
+          if (askClosedPeriod(res.failures, (ids, next) => suspendLines(ids, next))) {
+            reportBesidePrompt(res.posted, res.failures);
+            return;
+          }
+          // Say why.
+          parts.push(`${res.failures.length} not posted: ${failureReason(res.failures[0]!)}`);
+          toast.error(parts.join(' '));
+          return;
+        }
         toast.success(parts.join(' '));
-        setSelected(new Set());
+        untick(sent);
       },
-      onError: (e) => toast.error(e instanceof Error ? e.message : 'Could not post to suspense.'),
+      onError: (e) => {
+        // A wrong closing date password: ask again. Nothing was posted.
+        if (closedPeriod.handle(e, (next) => suspendLines(sent, next))) return;
+        toast.error(e instanceof Error ? e.message : 'Could not post to suspense.');
+      },
     });
   };
 
   return (
     <div className="space-y-3">
+      {closedPeriod.dialog}
       <CommitInput
         type="search"
         value={search}
@@ -262,7 +364,7 @@ export function NotPostedTab() {
           <div className="w-72">
             <AccountSelector value={categoryId} onChange={setCategoryId} compact />
           </div>
-          <Button onClick={applyCategory} disabled={busy || !categoryId || selected.size === 0}>
+          <Button onClick={() => setConfirmCategorize(true)} disabled={busy || !categoryId || selected.size === 0}>
             {bulkCategorize.isPending && <Loader2 className="h-4 w-4 mr-1 animate-spin" />}
             Categorize
           </Button>
@@ -405,6 +507,15 @@ export function NotPostedTab() {
         confirmLabel="Post to suspense"
         onConfirm={doPostToSuspense}
         onCancel={() => setConfirmSuspense(false)}
+      />
+
+      <ConfirmDialog
+        open={confirmCategorize}
+        title="Categorize and post?"
+        message={`${selected.size} line(s) will post to the category you picked. They leave this list once posted.`}
+        confirmLabel="Categorize"
+        onConfirm={applyCategory}
+        onCancel={() => setConfirmCategorize(false)}
       />
     </div>
   );

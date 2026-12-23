@@ -58,7 +58,7 @@ function CoreForm({ taxpayer, canWrite }: { taxpayer: TaxpayerDTO; canWrite: boo
           <label htmlFor="tp-portal" className="block text-sm font-medium text-gray-700 mb-1">Client portal shows</label>
           <select id="tp-portal" className={SELECT_CLASS} value={portal} disabled={!canWrite} onChange={(e) => setPortal(e.target.value as PortalShows | '')}>
             <option value="">Firm default</option>
-            {PORTAL_SHOWS.map((s) => <option key={s} value={s}>{s === 'live' ? 'Live estimate' : 'Latest snapshot'}</option>)}
+            {PORTAL_SHOWS.map((s) => <option key={s} value={s}>{s === 'live' ? 'Live estimate' : 'Latest finalized snapshot'}</option>)}
           </select>
         </div>
       </div>

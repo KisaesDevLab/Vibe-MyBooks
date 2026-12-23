@@ -23,6 +23,8 @@ import { AccountSelector } from '../../../components/forms/AccountSelector';
 import { ContactSelector } from '../../../components/forms/ContactSelector';
 import { SelectionActionBar } from './SelectionActionBar';
 import { SuggestionNotifyModal } from './SuggestionNotifyModal';
+import { closedPeriodLines } from '../../banking/feedActionError';
+import { useClosedPeriodPrompt, type ClosedPeriodAnswer } from '../../../components/ui/ClosedPeriodDialog';
 import {
   useSuggestions, useApproveSuggestions, useRejectSuggestions, useMarkSuggestionsReviewed,
   useDismissSuggestions,
@@ -40,6 +42,9 @@ const REASON_COPY: Record<string, string> = {
   personal_needs_account: 'marked personal — override with the owner-draw account',
   not_pending_or_not_found: 'already reviewed',
 };
+
+/** Rows approved in one call: they resolve to the same account and payee. */
+interface ApproveGroup { accountId?: string; contactId?: string; ids: string[] }
 
 export function ClientSuggestedTab() {
   const [offset, setOffset] = useState(0);
@@ -66,6 +71,7 @@ export function ClientSuggestedTab() {
     sortBy: sortBy || undefined, sortDir: sortBy ? sortDir : undefined,
   });
   const approve = useApproveSuggestions();
+  const closedPeriod = useClosedPeriodPrompt('Approve');
   const reject = useRejectSuggestions();
   const markReviewed = useMarkSuggestionsReviewed();
   const dismiss = useDismissSuggestions();
@@ -114,7 +120,7 @@ export function ClientSuggestedTab() {
   // Rows that resolve to the same account + payee go up in one call.
   const approveRows = async (ids: string[], opts: { confirmDrift: boolean; useToolbar: boolean }) => {
     const byId = new Map(rows.map((r) => [r.id, r]));
-    const groups = new Map<string, { accountId?: string; contactId?: string; ids: string[] }>();
+    const groups = new Map<string, ApproveGroup>();
     for (const id of ids) {
       const r = byId.get(id);
       if (!r) continue;
@@ -125,25 +131,54 @@ export function ClientSuggestedTab() {
       g.ids.push(id);
       groups.set(key, g);
     }
+    return sendGroups([...groups.values()], opts.confirmDrift);
+  };
+
+  // Sends the groups one call each. A row dated in the closed period comes
+  // back refused; after every group has answered, ONE prompt asks for the
+  // closing date password (staff with no password set are asked to confirm)
+  // and only the refused rows are sent again, with the account and payee
+  // they were first sent with (the toolbar pickers are empty by then). The
+  // first request never carries a password or an override; `answer` is set
+  // only by the prompt.
+  const sendGroups = async (groups: ApproveGroup[], confirmDrift: boolean, answer: ClosedPeriodAnswer = {}): Promise<string[]> => {
     const approved: string[] = [];
-    const failed: Array<{ id: string; reason: string }> = [];
-    try {
-      for (const g of groups.values()) {
+    const failed: Array<{ id: string; reason: string; code?: string; details?: unknown }> = [];
+    let asked = false;
+    for (let i = 0; i < groups.length; i += 1) {
+      const g = groups[i]!;
+      try {
         const res = await approve.mutateAsync({
           ids: g.ids, overrideAccountId: g.accountId, overrideContactId: g.contactId,
-          confirmDrift: opts.confirmDrift,
+          confirmDrift, ...answer,
         });
         approved.push(...res.approved);
         failed.push(...res.failed);
+      } catch (e) {
+        // A wrong closing date password: nothing of this call posted. Ask
+        // again for this group and the ones not sent yet.
+        const rest = groups.slice(i);
+        asked = closedPeriod.handle(e, (next) => { void sendGroups(rest, confirmDrift, next); });
+        if (!asked) toast.error(e instanceof Error ? e.message : 'Could not approve.');
+        break;
       }
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Could not approve.');
     }
     if (approved.length > 0) toast.success(`Approved and posted ${approved.length}.`);
-    if (failed.length > 0) {
-      const drifted = failed.filter((f) => f.reason === 'drifted').length;
-      const detail = [...new Set(failed.map((f) => REASON_COPY[f.reason] ?? f.reason))].join('; ');
-      toast.error(`${failed.length} not approved: ${detail}.`, {
+    const locked = asked ? null : closedPeriodLines(failed);
+    if (locked) {
+      const lockedIds = new Set(locked.ids);
+      const again = groups
+        .map((g) => ({ ...g, ids: g.ids.filter((id) => lockedIds.has(id)) }))
+        .filter((g) => g.ids.length > 0);
+      asked = closedPeriod.handle(locked.error, (next) => { void sendGroups(again, confirmDrift, next); });
+    }
+    // With the prompt open it speaks for the closed-period rows.
+    const told = asked ? failed.filter((f) => f.code !== 'TB_PERIOD_LOCKED') : failed;
+    if (told.length > 0) {
+      const drifted = told.filter((f) => f.reason === 'drifted').length;
+      const detail = [...new Set(told.map((f) =>
+        f.code === 'TB_PERIOD_LOCKED' ? 'dated in the closed period' : REASON_COPY[f.reason] ?? f.reason))].join('; ');
+      toast.error(`${told.length} not approved: ${detail}.`, {
         detail: drifted > 0
           ? 'Open the drifted rows and use "Approve anyway" once you have checked the new amount.'
           : undefined,
@@ -198,6 +233,7 @@ export function ClientSuggestedTab() {
 
   return (
     <div className="space-y-3">
+      {closedPeriod.dialog}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <label className="inline-flex items-center gap-2 text-sm text-gray-700">
           <input

@@ -9,7 +9,7 @@ import { SELECT_CLASS, US_STATES } from './labels';
 export interface PaymentTarget { paymentTaxpayerId: string | null; paymentPersonId: string | null; paymentJurisdiction: string | null }
 
 /** Q50 help line when no owner is linked to the business (or visible to the caller). */
-export const LINK_OWNER_HELP = 'Link the owner to this business first (Taxpayers → the taxpayer → Linked businesses).';
+export const LINK_OWNER_HELP = 'Link the owner to this business first (Taxpayers → the taxpayer → Entity links).';
 
 export const ownerLabel = (c: Pick<OwnerCandidateDto, 'firstName' | 'lastName' | 'taxpayerName'>) =>
   `${`${c.firstName} ${c.lastName}`.trim()} (${c.taxpayerName})`;
