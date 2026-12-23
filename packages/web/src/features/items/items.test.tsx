@@ -13,6 +13,7 @@ const useExportItemsMock = vi.fn();
 vi.mock('../../api/hooks/useItems', () => ({
   useItems: (...a: unknown[]) => useItemsMock(...a),
   useDeactivateItem: (...a: unknown[]) => useDeactivateItemMock(...a),
+  useUpdateItem: () => ({ mutate: vi.fn(), isPending: false }),
   useExportItems: (...a: unknown[]) => useExportItemsMock(...a),
 }));
 

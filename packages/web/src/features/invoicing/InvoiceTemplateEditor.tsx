@@ -8,8 +8,10 @@ import { Input } from '../../components/ui/Input';
 import { useToast } from '../../components/ui/Toaster';
 import { useInvoiceTemplate, useUpdateInvoiceTemplate } from '../../api/hooks/useInvoiceTemplate';
 import { useCompanySettings, useUpdateCompanySettings } from '../../api/hooks/useCompany';
+import { useCanEditCompanySettings, ViewOnlyNotice } from '../settings/ViewOnlyNotice';
 
 export function InvoiceTemplateEditor() {
+  const canEdit = useCanEditCompanySettings();
   const { data, isLoading } = useInvoiceTemplate();
   const updateTemplate = useUpdateInvoiceTemplate();
   const { data: settingsData } = useCompanySettings();
@@ -128,7 +130,8 @@ export function InvoiceTemplateEditor() {
           <Input label="Footer Text" value={footerText} onChange={(e) => setFooterText(e.target.value)} />
         </div>
 
-        <Button onClick={handleSave} disabled={saving}>
+        {!canEdit && <ViewOnlyNotice />}
+        <Button onClick={handleSave} disabled={saving || !canEdit}>
           {updateTemplate.isPending || updateSettings.isPending ? 'Saving…' : 'Save Template'}
         </Button>
       </div>

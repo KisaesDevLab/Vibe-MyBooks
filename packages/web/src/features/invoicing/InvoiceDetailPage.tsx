@@ -11,6 +11,7 @@ import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { ErrorMessage } from '../../components/ui/ErrorMessage';
 import { RecordPaymentModal } from './RecordPaymentModal';
 import { SendInvoiceModal } from './SendInvoiceModal';
+import { fetchInvoicePdf } from './invoicePdf';
 import { Send, DollarSign, Download, Copy, Ban, CheckCircle, Pencil } from 'lucide-react';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { ShareLinkButton } from './ShareLinkButton';
@@ -21,6 +22,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
 import { isNonZeroAmount, voidInvoiceErrorMessage } from './voidInvoiceError';
 import { findPaymentTerm } from '@kis-books/shared';
+import { useToast } from '../../components/ui/Toaster';
 
 import { formatMoney } from '../../utils/money';
 const statusColors: Record<string, string> = {
@@ -49,6 +51,7 @@ export function InvoiceDetailPage() {
   const duplicateInvoice = useDuplicateInvoice();
 
   const queryClient = useQueryClient();
+  const toast = useToast();
   const [showPayment, setShowPayment] = useState(false);
   const [showSend, setShowSend] = useState(false);
   const [showVoid, setShowVoid] = useState(false);
@@ -62,6 +65,7 @@ export function InvoiceDetailPage() {
       queryClient.invalidateQueries({ queryKey: ['invoices', id] });
       refetch();
     },
+    onError: (e) => toast.error(e instanceof Error ? e.message : 'Could not mark the invoice as sent.'),
   });
 
   if (isLoading) return <LoadingSpinner className="py-12" />;
@@ -81,12 +85,7 @@ export function InvoiceDetailPage() {
     setPdfLoading(true);
     setPdfError('');
     try {
-      const token = localStorage.getItem('accessToken');
-      const res = await fetch(`${import.meta.env.BASE_URL}api/v1/invoices/${inv.id}/pdf`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!res.ok) throw new Error('Failed to generate PDF');
-      const blob = await res.blob();
+      const blob = await fetchInvoicePdf(inv.id);
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = `invoice-${inv.txnNumber || inv.id.slice(0, 8)}.pdf`;
@@ -142,7 +141,14 @@ export function InvoiceDetailPage() {
             <Download className="h-4 w-4 mr-1" /> PDF
           </Button>
           {canTransactions && <TransactionReportButton transactionId={inv.id} />}
-          <Button variant="secondary" size="sm" onClick={() => duplicateInvoice.mutate(inv.id, { onSuccess: () => navigate('/invoices') })}>
+          <Button variant="secondary" size="sm" loading={duplicateInvoice.isPending} onClick={() => duplicateInvoice.mutate(inv.id, {
+            // Open the copy, so its new number and due date can be checked.
+            onSuccess: (res) => {
+              toast.success('Invoice duplicated. This is the copy.');
+              navigate(res?.invoice?.id ? `/invoices/${res.invoice.id}` : '/invoices');
+            },
+            onError: (e) => toast.error(e instanceof Error ? e.message : 'Could not duplicate the invoice.'),
+          })}>
             <Copy className="h-4 w-4 mr-1" /> Duplicate
           </Button>
           {inv.invoiceStatus !== 'void' && (
@@ -278,7 +284,14 @@ export function InvoiceDetailPage() {
 
       {/* Modals */}
       {showPayment && <RecordPaymentModal invoice={inv} onClose={() => { setShowPayment(false); refetch(); }} />}
-      {showSend && <SendInvoiceModal invoice={inv} onClose={() => { setShowSend(false); refetch(); }} />}
+      {showSend && (
+        <SendInvoiceModal
+          invoice={inv}
+          customerEmail={contactData?.contact?.email || undefined}
+          customerName={contactData?.contact?.displayName || undefined}
+          onClose={() => { setShowSend(false); refetch(); }}
+        />
+      )}
 
       {showVoid && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">

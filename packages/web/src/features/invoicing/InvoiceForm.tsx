@@ -11,7 +11,7 @@ import { addCalendarDays, isCalendarDate, type Transaction } from '@kis-books/sh
 import { useCreateInvoice } from '../../api/hooks/useInvoices';
 import { useItems } from '../../api/hooks/useItems';
 import {
-  emptyLine, estimateInvoice, hydrateInvoiceLines, invoiceLinesPayload, releasedBillableIds, unsupportedInvoiceFields, type EntryMode, type InvoiceLine,
+  emptyLine, estimateInvoice, hydrateInvoiceLines, incompleteInvoiceLine, invoiceLinesPayload, releasedBillableIds, unsupportedInvoiceFields, type EntryMode, type InvoiceLine,
 } from './invoiceFormLines';
 import { useCompanySettings } from '../../api/hooks/useCompany';
 import { apiClient } from '../../api/client';
@@ -267,6 +267,10 @@ export function InvoiceForm() {
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     setClientError(null);
+    // A priced line with no account counts in the total on screen; it is
+    // refused here instead of being left out of the saved invoice.
+    const incomplete = incompleteInvoiceLine(lines);
+    if (incomplete) { setClientError(incomplete); return; }
     const payload = buildPayload();
 
     // buildPayload silently filters out lines without an account or
@@ -560,7 +564,7 @@ export function InvoiceForm() {
           <Input label="Internal Notes" value={internalNotes} onChange={(e) => setInternalNotes(e.target.value)} />
         </div>
 
-        {clientError && <p className="text-sm text-red-600">{clientError}</p>}
+        {clientError && <p role="alert" className="text-sm text-red-600">{clientError}</p>}
         {error && <p className="text-sm text-red-600">{error.message}</p>}
 
         <div className="flex flex-wrap gap-3">

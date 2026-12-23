@@ -7,7 +7,9 @@ import { todayLocalISO } from '../../utils/date';
 import { useState, type FormEvent } from 'react';
 import type { PaymentMethod } from '@kis-books/shared';
 import { useNavigate } from 'react-router-dom';
-import { useReceivePayment, useOpenInvoices, type OpenInvoice } from '../../api/hooks/usePayments';
+import { useReceivePayment, useOpenInvoices, useCustomerCredits, type CustomerCredit, type OpenInvoice } from '../../api/hooks/usePayments';
+import { ApplyCreditDialog, creditLabel } from './ApplyCreditDialog';
+import { useToast } from '../../components/ui/Toaster';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
@@ -41,6 +43,11 @@ export function ReceivePaymentPage() {
 
   const { data: openInvoicesData, isLoading: loadingInvoices } = useOpenInvoices(customerId);
   const receivePayment = useReceivePayment();
+  // Credits the customer already has (overpayments, unapplied payments, credit memos).
+  const { data: creditsData } = useCustomerCredits(customerId);
+  const credits = creditsData?.data ?? [];
+  const [applying, setApplying] = useState<CustomerCredit | null>(null);
+  const toast = useToast();
 
   // When open invoices load, build rows
   const invoices = openInvoicesData?.invoices || [];
@@ -162,6 +169,33 @@ export function ReceivePaymentPage() {
           </div>
         </div>
 
+        {/* Credits the customer can use without paying anything more */}
+        {customerId && credits.length > 0 && (
+          <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
+            <div className="px-6 py-4 border-b border-gray-200">
+              <h2 className="text-sm font-semibold text-gray-700">Available credits</h2>
+              <p className="text-xs text-gray-500 mt-1">
+                Money this customer already paid or was credited. Apply it to an invoice here; no new payment is recorded.
+              </p>
+            </div>
+            <ul className="divide-y divide-gray-100">
+              {credits.map((credit) => (
+                <li key={credit.sourceId} className="px-6 py-3 flex flex-wrap items-center gap-3 text-sm">
+                  <span className="font-medium text-gray-900">{creditLabel(credit)}</span>
+                  <span className="text-gray-500">{String(credit.date).slice(0, 10)}</span>
+                  <span className="ml-auto font-mono">{formatMoney(parseFloat(credit.remaining))} available</span>
+                  <Button type="button" size="sm" variant="secondary" disabled={invoices.length === 0} onClick={() => setApplying(credit)}>
+                    Apply
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            {invoices.length === 0 && !loadingInvoices && (
+              <p className="px-6 py-3 text-xs text-gray-500 border-t border-gray-100">There are no open invoices to apply a credit to.</p>
+            )}
+          </div>
+        )}
+
         {/* Open invoices */}
         {customerId && (
           <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
@@ -267,6 +301,19 @@ export function ReceivePaymentPage() {
           </Button>
         </div>
       </form>
+      {applying && (
+        <ApplyCreditDialog
+          credit={applying}
+          invoices={invoices}
+          onClose={() => setApplying(null)}
+          onApplied={(total) => {
+            setApplying(null);
+            // The open invoices were read again; rebuild the rows from them.
+            setRows([]);
+            toast.success(`Credit applied: ${formatMoney(parseFloat(total))}.`);
+          }}
+        />
+      )}
     </div>
   );
 }
