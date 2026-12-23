@@ -198,6 +198,55 @@ export function useCommitImport() {
   });
 }
 
+/** An import batch as GET /imports/batches/:id answers it (the fields the page reads). */
+export interface ImportBatchEnvelope {
+  batch: { id: string; status: string; kind?: string };
+  progress: { step: string; done: number; total: number } | null;
+  error?: { code: string; message: string; status?: number };
+}
+
+/**
+ * The batch behind a committed import. Polled every 2 s while it is being
+ * undone (the undo runs in the background on the server).
+ */
+export function useImportBatch(batchId: string | null | undefined, opts: { enabled?: boolean } = {}) {
+  return useQuery<ImportBatchEnvelope, ImportApiError>({
+    queryKey: ['imports', 'batch', batchId],
+    enabled: !!batchId && (opts.enabled ?? true),
+    queryFn: () => importsFetch<ImportBatchEnvelope>(`/imports/batches/${batchId}`),
+    refetchInterval: (query) => (query.state.data?.batch.status === 'undoing' ? 2000 : false),
+    retry: (failureCount, err) => {
+      if (err instanceof ImportApiError && err.status === 404) return false;
+      return failureCount < 2;
+    },
+  });
+}
+
+/**
+ * Undo a committed import: POST /imports/batches/:id/undo. The server
+ * answers 202 and removes, in the background, everything the import created.
+ */
+export function useUndoImportBatch() {
+  const qc = useQueryClient();
+  return useMutation<{ batchId: string }, ImportApiError, { batchId: string }>({
+    mutationFn: ({ batchId }) =>
+      importsFetch(`/imports/batches/${batchId}/undo`, { method: 'POST', body: JSON.stringify({}) }),
+    onSuccess: (_data, vars) => {
+      qc.invalidateQueries({ queryKey: ['imports', 'batch', vars.batchId] });
+    },
+  });
+}
+
+/** The lists an import (or its undo) changes. */
+export function invalidateImportedData(qc: ReturnType<typeof useQueryClient>) {
+  qc.invalidateQueries({ queryKey: ['imports'] });
+  qc.invalidateQueries({ queryKey: ['accounts'] });
+  qc.invalidateQueries({ queryKey: ['contacts'] });
+  qc.invalidateQueries({ queryKey: ['transactions'] });
+  qc.invalidateQueries({ queryKey: ['items'] });
+  qc.invalidateQueries({ queryKey: ['tags'] });
+}
+
 export function useDeleteImport() {
   const qc = useQueryClient();
   return useMutation<void, ImportApiError, string>({

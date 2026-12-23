@@ -30,6 +30,12 @@ import {
   type SuspenseRow as SuspenseRowView, type SuspenseSortKey, type SortDir,
 } from '../../../api/hooks/useUncategorized';
 import { CommitInput } from '../../../components/forms/CommitInput';
+import { clearRefusedLines, closedPeriodLines } from '../../banking/feedActionError';
+import { useClosedPeriodPrompt, type ClosedPeriodAnswer } from '../../../components/ui/ClosedPeriodDialog';
+
+/** Shown when a line is in the closed period and nobody here can open it. */
+const CLOSED_PERIOD_NOT_MOVED = 'This entry is dated in the closed period, so it was not moved. Move the closing date, or ask the owner to.';
+const CLOSED_PERIOD_PAYEE_NOT_SAVED = 'This entry is dated in the closed period, so the payee was not saved. Move the closing date, or ask the owner to.';
 
 const PAGE_SIZE = 50;
 
@@ -65,7 +71,10 @@ export function InSuspenseTab() {
     sortBy: sortBy || undefined, sortDir: sortBy ? sortDir : undefined,
   });
   const clear = useClearSuspense();
+  const closedPeriod = useClosedPeriodPrompt('Move');
   const setPayee = useSetSuspensePayee();
+  // Its own prompt: the button says what the answer does.
+  const payeePrompt = useClosedPeriodPrompt('Set payee');
 
   const rows = query.data?.rows ?? [];
   const total = query.data?.total ?? 0;
@@ -116,15 +125,17 @@ export function InSuspenseTab() {
 
     const finish = () => setSavingId(null);
 
-    const saveCategory = () => {
+    // `answer` is set only when the closed-period prompt sends the row again.
+    const saveCategory = (answer: ClosedPeriodAnswer = {}) => {
       if (!accountId) {
         toast.success('Payee saved.');
         dropDraft(transactionId);
         finish();
         return;
       }
+      setSavingId(transactionId);
       clear.mutate(
-        { transactionIds: [transactionId], accountId },
+        { transactionIds: [transactionId], accountId, ...answer },
         {
           onSuccess: (res) => {
             if (res.updated === 0) {
@@ -142,52 +153,105 @@ export function InSuspenseTab() {
               return next;
             });
           },
-          onError: (e) => toast.error(e instanceof Error ? e.message : 'Could not save the category.'),
+          onError: (e) => {
+            // Closed period (nothing moved): ask for the closing date password
+            // or the staff confirmation, then save this row again. A wrong
+            // password asks again. The category draft is kept meanwhile.
+            const locked = closedPeriodLines(clearRefusedLines(e));
+            if (closedPeriod.handle(locked ? locked.error : e, (next) => saveCategory(next))) return;
+            toast.error(locked ? CLOSED_PERIOD_NOT_MOVED : e instanceof Error ? e.message : 'Could not save the category.');
+          },
           onSettled: finish,
         },
       );
     };
 
     if (!wantsPayee) { saveCategory(); return; }
-    setPayee.mutate(
-      { transactionIds: [transactionId], contactId: draft.contactId || null },
-      {
-        onSuccess: (res) => {
-          if (res.updated === 0) {
-            toast.error(`Payee not saved — ${res.skipped[0]?.reason ?? 'the entry could not be changed'}.`);
+    // An entry dated in the closed period is skipped by the server; the
+    // prompt then asks for the closing date password (staff with no password
+    // set are asked to confirm) and the payee is sent again with the answer.
+    // The first request never carries one. The category that follows is the
+    // same entry, so it goes with the same answer and the row asks once.
+    const savePayee = (answer: ClosedPeriodAnswer = {}) => {
+      setSavingId(transactionId);
+      setPayee.mutate(
+        { transactionIds: [transactionId], contactId: draft.contactId || null, ...answer },
+        {
+          onSuccess: (res) => {
+            if (res.updated === 0) {
+              finish();
+              const locked = closedPeriodLines(res.skipped);
+              if (locked && payeePrompt.handle(locked.error, (next) => savePayee(next))) return;
+              toast.error(locked
+                ? CLOSED_PERIOD_PAYEE_NOT_SAVED
+                : `Payee not saved — ${res.skipped[0]?.reason ?? 'the entry could not be changed'}.`);
+              return;
+            }
+            // The payee is in the books; only the category (if any) is still a draft.
+            patchDraft(transactionId, { contactId: undefined });
+            saveCategory(answer);
+          },
+          onError: (e) => {
             finish();
-            return;
-          }
-          // The payee is in the books; only the category (if any) is still a draft.
-          patchDraft(transactionId, { contactId: undefined });
-          saveCategory();
+            // A wrong password asks again; both drafts are kept meanwhile.
+            if (payeePrompt.handle(e, (next) => savePayee(next))) return;
+            toast.error(e instanceof Error ? e.message : 'Could not save the payee.');
+          },
         },
-        onError: (e) => {
-          toast.error(e instanceof Error ? e.message : 'Could not save the payee.');
-          finish();
-        },
-      },
-    );
+      );
+    };
+    savePayee();
   };
 
   const applyCategory = () => {
     if (!categoryId || selected.size === 0) return;
+    clearLines([...selected], categoryId);
+  };
+  // Toolbar "Set category". A transaction dated in the closed period is
+  // skipped by the server; the prompt then asks for the closing date password
+  // (staff with no password set are asked to confirm) and only the skipped
+  // ones are sent again with the answer. The first request never carries a
+  // password or an override. `answer` is set only by the prompt.
+  const clearLines = (sent: string[], accountId: string, answer: ClosedPeriodAnswer = {}) => {
     clear.mutate(
-      { transactionIds: [...selected], accountId: categoryId },
+      { transactionIds: sent, accountId, ...answer },
       {
         onSuccess: (res) => {
           const parts = [`Moved ${res.updated} transaction(s) out of suspense.`];
-          if (res.skipped.length > 0) {
-            // Locked periods, voids and adjusting entries are skipped by the
-            // ledger, never forced. Say which so the reason is actionable.
-            const reasons = [...new Set(res.skipped.map((s) => s.reason))].join(', ');
-            parts.push(`${res.skipped.length} skipped (${reasons}).`);
+          const locked = closedPeriodLines(res.skipped);
+          const asked = !!locked && closedPeriod.handle(locked.error, (next) => clearLines(locked.ids, accountId, next));
+          // Voids, adjusting entries and (when nobody here can open it) the
+          // closed period are skipped by the ledger, never forced. Say which.
+          const told = asked ? res.skipped.filter((s) => s.code !== 'TB_PERIOD_LOCKED') : res.skipped;
+          if (told.length > 0) {
+            const reasons = [...new Set(told.map((s) => s.reason))].join(', ');
+            parts.push(`${told.length} skipped (${reasons}).`);
           }
           toast.success(parts.join(' '));
+          if (asked && locked) {
+            // The closed-period ones stay ticked while the prompt is open.
+            setSelected(new Set(locked.ids));
+            return;
+          }
           setSelected(new Set());
           setCategoryId('');
         },
-        onError: (e) => toast.error(e instanceof Error ? e.message : 'Could not clear suspense.'),
+        onError: (e) => {
+          // 422: nothing moved. The closed-period ones can be sent again with
+          // the answer; a wrong password (403) asks again for the same lines.
+          const refused = clearRefusedLines(e);
+          const locked = closedPeriodLines(refused);
+          if (closedPeriod.handle(locked ? locked.error : e, (next) => clearLines(locked ? locked.ids : sent, accountId, next))) {
+            // The prompt speaks for the closed-period ones; say the rest here.
+            const other = (refused ?? []).filter((s) => s.code !== 'TB_PERIOD_LOCKED');
+            if (other.length > 0) {
+              toast.error(`${other.length} skipped (${[...new Set(other.map((s) => s.reason ?? 'not moved'))].join(', ')}).`);
+            }
+            if (locked) setSelected(new Set(locked.ids));
+            return;
+          }
+          toast.error(locked ? CLOSED_PERIOD_NOT_MOVED : e instanceof Error ? e.message : 'Could not clear suspense.');
+        },
       },
     );
   };
@@ -196,26 +260,47 @@ export function InSuspenseTab() {
   // so the rows stay on this list with the new name — unlike Set category.
   const applyPayee = () => {
     if (!payeeId || selected.size === 0) return;
+    setPayeeLines([...selected], payeeId);
+  };
+  // As clearLines above: closed-period entries are skipped by the server,
+  // the prompt asks, and only those are sent again with the answer. The
+  // first request never carries a password or an override.
+  const setPayeeLines = (sent: string[], contactId: string, answer: ClosedPeriodAnswer = {}) => {
     setPayee.mutate(
-      { transactionIds: [...selected], contactId: payeeId },
+      { transactionIds: sent, contactId, ...answer },
       {
         onSuccess: (res) => {
-          const parts = [`Payee set on ${res.updated} transaction(s).`];
-          if (res.skipped.length > 0) {
-            const reasons = [...new Set(res.skipped.map((s) => s.reason))].join(', ');
-            parts.push(`${res.skipped.length} skipped (${reasons}).`);
+          const locked = closedPeriodLines(res.skipped);
+          const asked = !!locked && payeePrompt.handle(locked.error, (next) => setPayeeLines(locked.ids, contactId, next));
+          const told = asked ? res.skipped.filter((s) => s.code !== 'TB_PERIOD_LOCKED') : res.skipped;
+          const parts: string[] = [];
+          if (res.updated > 0 || !asked) parts.push(`Payee set on ${res.updated} transaction(s).`);
+          if (told.length > 0) {
+            const reasons = [...new Set(told.map((s) => s.reason))].join(', ');
+            parts.push(`${told.length} skipped (${reasons}).`);
           }
-          toast.success(parts.join(' '));
+          if (parts.length > 0) toast.success(parts.join(' '));
+          if (asked && locked) {
+            // The closed-period ones stay ticked while the prompt is open.
+            setSelected(new Set(locked.ids));
+            return;
+          }
           setSelected(new Set());
           setPayeeId('');
         },
-        onError: (e) => toast.error(e instanceof Error ? e.message : 'Could not set the payee.'),
+        onError: (e) => {
+          // A wrong password (403) asks again for the same entries.
+          if (payeePrompt.handle(e, (next) => setPayeeLines(sent, contactId, next))) return;
+          toast.error(e instanceof Error ? e.message : 'Could not set the payee.');
+        },
       },
     );
   };
 
   return (
     <div className="space-y-3">
+      {closedPeriod.dialog}
+      {payeePrompt.dialog}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <CommitInput
           type="search"

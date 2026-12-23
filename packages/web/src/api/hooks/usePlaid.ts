@@ -95,11 +95,13 @@ export function useRemovePlaidItem() {
 export function useAssignPlaidAccount() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ accountId, tenantId, coaAccountId, syncStartDate }: {
-      accountId: string; tenantId?: string; coaAccountId: string; syncStartDate?: string | null;
+    // No tenantId: the server maps into the client the user is signed in to
+    // (it takes the tenant from the session only, on purpose).
+    mutationFn: ({ accountId, coaAccountId, syncStartDate }: {
+      accountId: string; coaAccountId: string; syncStartDate?: string | null;
     }) => apiClient(`/plaid/accounts/${accountId}/assign`, {
       method: 'POST',
-      body: JSON.stringify({ tenantId, coaAccountId, syncStartDate }),
+      body: JSON.stringify({ coaAccountId, syncStartDate }),
     }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['plaid'] }),
   });
@@ -208,7 +210,8 @@ export function useSendRepairInvite() {
   return useMutation({
     mutationFn: (args: { itemId: string; recipientName?: string; email?: string; phone?: string; message?: string }) => {
       const { itemId, ...body } = args;
-      return apiClient<{ inviteId: string; channels: Array<'email' | 'sms'>; recipientName: string }>(
+      // `link`: only when nothing could be sent (see InviteDelivery in useBankConnectInvites).
+      return apiClient<{ inviteId: string; channels: Array<'email' | 'sms'>; notConfigured?: Array<'email' | 'sms'>; recipientName: string; delivered?: boolean; link?: string }>(
         `/plaid/items/${itemId}/send-repair-invite`,
         { method: 'POST', body: JSON.stringify(body) },
       );

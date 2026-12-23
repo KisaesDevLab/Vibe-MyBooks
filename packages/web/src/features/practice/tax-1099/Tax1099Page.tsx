@@ -5,6 +5,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Download, FileSearch, Mail, Pencil, FileText, ShieldCheck, Upload } from 'lucide-react';
 import { Tax1099EfilePanel } from './Tax1099EfilePanel';
+import { describeW9Request, type W9RequestResponse } from './w9RequestOutcome';
+import { useFirmCapabilities } from '../../../api/hooks/useFirmCapabilities';
+import { useMe } from '../../../api/hooks/useAuth';
 import { LoadingSpinner } from '../../../components/ui/LoadingSpinner';
 import { useSessionState } from '../../../hooks/useSessionState';
 import { SortableTh } from '../../../components/ui/SortableTh';
@@ -154,6 +157,11 @@ export function Tax1099Page() {
   const [filings, setFilings] = useState<Filing[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  // The filing export and corrections are owner-only on the server (the
+  // file carries full taxpayer numbers); others get the button switched off
+  // with the reason instead of an error after pressing it.
+  const { isOwner, isSuperAdmin } = useFirmCapabilities();
+  const canExport = isOwner || isSuperAdmin;
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [search, setSearch] = useState('');
   // Column sort for the vendor table (loaded whole for the year).
@@ -238,6 +246,13 @@ export function Tax1099Page() {
     }
   };
 
+  // The TIN matching file holds every vendor's full TIN: the server lets only
+  // the owner, an accountant or a super admin download it or import results.
+  // The role that counts is the one in the company being worked in (as on
+  // the API keys page), not the role on the person's own home company.
+  const { data: me } = useMe();
+  const roleHere = me?.accessibleTenants?.find((t) => t.tenantId === me.activeTenantId)?.role ?? me?.user?.role;
+  const canTinMatch = me?.user?.isSuperAdmin === true || roleHere === 'owner' || roleHere === 'accountant';
   const [tinExporting, setTinExporting] = useState(false);
   const [tinImporting, setTinImporting] = useState(false);
   const [tinMessage, setTinMessage] = useState<string | null>(null);
@@ -388,7 +403,8 @@ export function Tax1099Page() {
           </select>
           <button
             onClick={exportCsv}
-            disabled={exporting || !summary}
+            disabled={!canExport || exporting || !summary}
+            title={canExport ? undefined : 'Only the company owner can export the 1099 file'}
             className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-medium px-4 py-2 rounded-md"
           >
             <Download className="h-4 w-4" />
@@ -559,7 +575,8 @@ export function Tax1099Page() {
           <div className="flex items-center gap-2">
             <button
               onClick={exportTinMatch}
-              disabled={tinExporting}
+              disabled={tinExporting || !canTinMatch}
+              title={canTinMatch ? undefined : 'Only the owner or an accountant can download the TIN file.'}
               className="inline-flex items-center gap-2 bg-white hover:bg-gray-50 disabled:opacity-50 text-gray-800 text-sm font-medium px-4 py-2 rounded-md border border-gray-300"
             >
               <Download className="h-4 w-4" />
@@ -577,7 +594,8 @@ export function Tax1099Page() {
             />
             <button
               onClick={() => tinFileRef.current?.click()}
-              disabled={tinImporting}
+              disabled={tinImporting || !canTinMatch}
+              title={canTinMatch ? undefined : 'Only the owner or an accountant can import TIN matching results.'}
               className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-sm font-medium px-4 py-2 rounded-md"
             >
               <Upload className="h-4 w-4" />
@@ -585,6 +603,11 @@ export function Tax1099Page() {
             </button>
           </div>
         </div>
+        {me && !canTinMatch && (
+          <p className="mt-3 text-sm text-gray-500">
+            The TIN file holds every vendor&rsquo;s full taxpayer number, so only the owner or an accountant can download it or import the results. Ask one of them to do this step.
+          </p>
+        )}
         {tinMessage && (
           <div className="mt-3 p-2 border border-indigo-200 bg-indigo-50 rounded text-sm text-indigo-900">
             {tinMessage}
@@ -595,7 +618,7 @@ export function Tax1099Page() {
       <AccountMappingPanel onMappedCount={setMappedCount} onSaved={reload} />
 
       <Tax1099EfilePanel taxYear={taxYear} formType="1099-NEC" />
-      <FilingsHistory filings={filings} onCorrect={setCorrectingFiling} />
+      <FilingsHistory filings={filings} onCorrect={setCorrectingFiling} canCorrect={canExport} />
 
       {correctingFiling && (
         <CorrectionModal
@@ -743,9 +766,12 @@ function RowAction({
 function FilingsHistory({
   filings,
   onCorrect,
+  canCorrect,
 }: {
   filings: Filing[] | null;
   onCorrect: (f: Filing) => void;
+  /** Corrections are owner-only on the server; others do not get the button. */
+  canCorrect: boolean;
 }) {
   const view = useColumnView<'taxYear' | 'form' | 'type' | 'vendors' | 'total' | 'exported'>('vibe:1099-filings:view', {
     sortKeys: ['taxYear', 'form', 'type', 'vendors', 'total', 'exported'],
@@ -802,7 +828,7 @@ function FilingsHistory({
                   {new Date(f.exportedAt).toLocaleString()}
                 </td>
                 <td className="px-4 py-2 text-right">
-                  {!f.correctionOf && (
+                  {canCorrect && !f.correctionOf && (
                     <button
                       type="button"
                       onClick={() => onCorrect(f)}
@@ -838,6 +864,9 @@ function RequestW9Modal({
   const [submitting, setSubmitting] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  // The request was saved but nothing reached the vendor (no mail / SMS
+  // service). Shown as a warning; the dialog stays open so it is read.
+  const [notSent, setNotSent] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -860,6 +889,7 @@ function RequestW9Modal({
     e.preventDefault();
     setErr(null);
     setSuccess(null);
+    setNotSent(null);
     if (sendEmail && !email.trim()) {
       setErr('Recipient email is required for email delivery.');
       return;
@@ -870,7 +900,7 @@ function RequestW9Modal({
     }
     setSubmitting(true);
     try {
-      const result = await api<{ requestId: string; channels: Array<'email' | 'sms'> }>(
+      const result = await api<W9RequestResponse>(
         '/practice/1099/w9-requests',
         {
           method: 'POST',
@@ -882,15 +912,19 @@ function RequestW9Modal({
           }),
         },
       );
-      const channelLabel =
-        result.channels.length === 0
-          ? 'no channel'
-          : result.channels.map((c) => (c === 'sms' ? 'SMS' : 'email')).join(' + ');
-      setSuccess(`Sent via ${channelLabel}.`);
-      // brief pause so the operator sees the confirmation, then close.
+      const outcome = describeW9Request(result);
+      if (!outcome.sent) {
+        // Nothing went out: say so and leave the dialog open. Close refreshes
+        // the list, because the request itself was saved.
+        setNotSent(outcome.message);
+        return;
+      }
+      setSuccess(outcome.message);
+      // Pause so the operator sees the confirmation, then close. Longer when
+      // one of the two channels did not go out and there is more to read.
       setTimeout(() => {
         onSubmitted();
-      }, 600);
+      }, outcome.partial ? 4000 : 600);
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Failed to send request.');
     } finally {
@@ -990,17 +1024,22 @@ function RequestW9Modal({
           </div>
         )}
         {success && (
-          <div className="p-2 border border-green-200 bg-green-50 rounded text-sm text-green-800">
+          <div role="status" className="p-2 border border-green-200 bg-green-50 rounded text-sm text-green-800">
             {success}
+          </div>
+        )}
+        {notSent && (
+          <div role="alert" className="p-2 border border-amber-200 bg-amber-50 rounded text-sm text-amber-900">
+            {notSent}
           </div>
         )}
         <div className="flex items-center justify-end gap-2">
           <button
             type="button"
-            onClick={onClose}
+            onClick={notSent ? onSubmitted : onClose}
             className="px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"
           >
-            Cancel
+            {notSent ? 'Close' : 'Cancel'}
           </button>
           <button
             type="submit"

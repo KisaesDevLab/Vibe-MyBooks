@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { apiClient, API_BASE } from '../../api/client';
 import { useSessionState } from '../../hooks/useSessionState';
+import { useReportBasis } from './useReportBasis';
 import { useClearTagOnCompanyChange } from './useClearTagOnCompanyChange';
 import { useLocalState, SHOW_ACCT_NUMBERS_KEY } from '../../hooks/useLocalState';
 import { useCompanyContext } from '../../providers/CompanyProvider';
@@ -118,7 +119,8 @@ export function GeneralLedgerReport() {
   const [scope, setScope] = useSessionState<'company' | 'consolidated'>('vibe:report-gl:scope', 'company');
   const [tagId, setTagId] = useSessionState('vibe:report-gl:tagId', '');
   useClearTagOnCompanyChange(setTagId);
-  const [basis, setBasis] = useSessionState<'cash' | 'accrual'>('vibe:report-gl:basis', 'accrual');
+  // Opens on the company's accounting method unless a basis was already picked in this tab.
+  const { basis, setBasis, ready: basisReady } = useReportBasis('vibe:report-gl:basis');
   // Account filter (empty = all accounts) — same session persistence as
   // Expenses by Category's multi-select.
   const [accountIds, setAccountIds] = useSessionState<string[]>('vibe:report-gl:accountIds', []);
@@ -146,6 +148,7 @@ export function GeneralLedgerReport() {
   const { data, isLoading, error } = useQuery<GLReportData>({
     queryKey: ['reports', 'general-ledger', debStartDate, debEndDate, activeCompanyId, scope, tagId, basis, accountIds],
     queryFn: () => apiClient<GLReportData>(`/reports/general-ledger?${queryParams}`),
+    enabled: basisReady,
   });
 
   return (
@@ -183,7 +186,7 @@ export function GeneralLedgerReport() {
         </div>
       }
     >
-      {isLoading ? (
+      {(isLoading || !basisReady) ? (
         <LoadingSpinner className="py-12" />
       ) : error ? (
         <div className="text-center py-12 text-red-600">Failed to load general ledger</div>

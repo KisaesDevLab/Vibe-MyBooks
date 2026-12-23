@@ -163,26 +163,37 @@ export interface PostToSuspenseResult {
   suspenseAccountId: string;
   posted: number;
   skipped: Array<{ id: string; reason: string }>;
-  failures: Array<{ id: string; error: string }>;
+  /** `details` comes with a closed period (TB_PERIOD_LOCKED). */
+  failures: Array<{ id: string; error: string; code?: string; details?: unknown }>;
 }
 
+// The object form carries the closed-period answer (ClosedPeriodDialog),
+// sent only after the user answered the prompt.
 export function usePostToSuspense() {
-  return useLedgerMutation((feedItemIds: string[]) =>
+  return useLedgerMutation((arg: string[] | { feedItemIds: string[]; closingPassword?: string; overrideConfirmed?: true }) =>
     apiClient<PostToSuspenseResult>(
-      `${BASE}/post-to-suspense`, { method: 'POST', body: JSON.stringify({ feedItemIds }) },
+      `${BASE}/post-to-suspense`,
+      { method: 'POST', body: JSON.stringify(Array.isArray(arg) ? { feedItemIds: arg } : arg) },
     ));
 }
 
+// closingPassword / overrideConfirmed on the two hooks below: the
+// closed-period answer (ClosedPeriodDialog), sent only after the user
+// answered the prompt. A refused closed-period line carries code
+// TB_PERIOD_LOCKED and `details` (what would open it).
 export function useClearSuspense() {
-  return useLedgerMutation((input: { transactionIds: string[]; accountId: string }) =>
-    apiClient<{ updated: number; skipped: Array<{ id: string; reason: string }> }>(
+  return useLedgerMutation((input: { transactionIds: string[]; accountId: string; closingPassword?: string; overrideConfirmed?: true }) =>
+    apiClient<{ updated: number; skipped: Array<{ id: string; reason: string; code?: string; details?: unknown }> }>(
       `${BASE}/clear`, { method: 'POST', body: JSON.stringify(input) },
     ));
 }
 
 export function useApproveSuggestions() {
-  return useLedgerMutation((input: { ids: string[]; overrideAccountId?: string; overrideContactId?: string; confirmDrift?: boolean }) =>
-    apiClient<{ approved: string[]; failed: Array<{ id: string; reason: string }> }>(
+  return useLedgerMutation((input: {
+    ids: string[]; overrideAccountId?: string; overrideContactId?: string; confirmDrift?: boolean;
+    closingPassword?: string; overrideConfirmed?: true;
+  }) =>
+    apiClient<{ approved: string[]; failed: Array<{ id: string; reason: string; code?: string; details?: unknown }> }>(
       `${BASE}/suggestions/approve`, { method: 'POST', body: JSON.stringify(input) },
     ));
 }
@@ -229,7 +240,7 @@ export interface HelpRecipientsView {
 }
 
 export type HelpChannel = 'email' | 'sms';
-export type HelpOutcome = 'sent' | 'suppressed' | 'no_phone' | 'sms_disabled' | 'error';
+export type HelpOutcome = 'sent' | 'suppressed' | 'no_phone' | 'sms_disabled' | 'email_not_configured' | 'error';
 
 export interface HelpSendResult {
   queueCount: number;
@@ -360,18 +371,27 @@ export interface SetPayeeResult {
   skipped: Array<{ id: string; reason: string }>;
 }
 
+/** A closed-period entry carries code TB_PERIOD_LOCKED and `details` (what would open it). */
+export interface SetSuspensePayeeResult {
+  updated: number;
+  skipped: Array<{ id: string; reason: string; code?: string; details?: unknown }>;
+}
+
 /**
- * Posted transactions (In suspense tab): the same bulk-update endpoint the
- * transactions list uses for its Payee edit. One id from a row's Save, many
- * from the toolbar's Set payee. `null` clears it.
+ * Posted transactions (In suspense tab): the header payee, through the
+ * screen's own route. One id from a row's Save, many from the toolbar's Set
+ * payee. `null` clears it. closingPassword / overrideConfirmed: the
+ * closed-period answer (ClosedPeriodDialog), sent only after the user
+ * answered the prompt; the Transactions list's bulk edit takes no such
+ * answer, which is why this is not that endpoint.
  */
 export function useSetSuspensePayee() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { transactionIds: string[]; contactId: string | null }) =>
-      apiClient<SetPayeeResult>('/transactions/bulk-update', {
+    mutationFn: (input: { transactionIds: string[]; contactId: string | null; closingPassword?: string; overrideConfirmed?: true }) =>
+      apiClient<SetSuspensePayeeResult>(`${BASE}/set-payee`, {
         method: 'POST',
-        body: JSON.stringify({ txnIds: input.transactionIds, setPayeeContactId: input.contactId }),
+        body: JSON.stringify(input),
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['uncategorized'] });

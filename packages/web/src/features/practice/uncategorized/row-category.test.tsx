@@ -11,8 +11,9 @@
 // row's one Save commits the payee first, then the category.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, fireEvent, waitFor } from '@testing-library/react';
+import { screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { renderRoute } from '../../../test-utils';
+import { ApiError } from '../../../api/client';
 import {
   accountsMocks, companyMocks, contactsMocks, passthroughMutation,
 } from '../../../test-mocks';
@@ -458,5 +459,358 @@ describe('Client suggested — inline category + payee, per-row approve and dism
     fireEvent.click(screen.getByRole('button', { name: /dismiss suggestion from cli ent/i }));
     expect(dismissMutate).not.toHaveBeenCalled();
     confirm.mockRestore();
+  });
+});
+
+// A closed period arrives inside a 200 as failures[]; the page must say so
+// instead of "already handled" or a success count (training pass 0.9.247).
+describe('Not posted — refused lines are explained', () => {
+  const locked = {
+    categorized: 0,
+    failures: [{ id: 'feed-1', error: 'Transactions dated on or before 2026-08-31 are locked.', code: 'TB_PERIOD_LOCKED' }],
+  };
+
+  it('row Save names the locked period, not "already handled"', async () => {
+    bulkCategorizeMutate.mockImplementation(
+      (_args: unknown, opts?: { onSuccess?: (r: unknown) => void }) => opts?.onSuccess?.(locked),
+    );
+    renderRoute(<NotPostedTab />);
+    await pickCategory(1);
+    fireEvent.click(screen.getByRole('button', { name: /save this row/i }));
+    await waitFor(() => expect(screen.getByText(/locked period/i)).toBeTruthy());
+    expect(screen.queryByText(/already handled/i)).toBeNull();
+    bulkCategorizeMutate.mockReset();
+  });
+
+  it('toolbar Categorize asks first, then reports the refusal', async () => {
+    bulkCategorizeMutate.mockImplementation(
+      (_args: unknown, opts?: { onSuccess?: (r: unknown) => void }) => opts?.onSuccess?.(locked),
+    );
+    renderRoute(<NotPostedTab />);
+    fireEvent.click(screen.getByRole('checkbox', { name: /select mystery vendor/i }));
+    await pickCategory(0);
+    fireEvent.click(screen.getByRole('button', { name: /^categorize$/i }));
+    // Nothing posts until the confirmation is answered.
+    expect(bulkCategorizeMutate).not.toHaveBeenCalled();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.textContent).toMatch(/1 line\(s\) will post/i);
+    fireEvent.click(screen.getAllByRole('button', { name: /^categorize$/i }).at(-1)!);
+    await waitFor(() => expect(bulkCategorizeMutate).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByText(/1 not posted: .*locked period/i)).toBeTruthy());
+    bulkCategorizeMutate.mockReset();
+  });
+});
+
+// Owner decision 2026-12-22 (third Q&A): a line dated in the closed period
+// asks for the closing date password (the same prompt as the AJE screens)
+// and the refused lines are sent again with it. No password is ever sent
+// before the prompt is answered, and none at all when the company has none.
+describe('Not posted — closed period asks for the closing date password', () => {
+  type Opts = { onSuccess?: (r: unknown) => void; onError?: (e: unknown) => void };
+  const lockedWith = (details: Record<string, unknown>) => ({
+    id: 'feed-1', error: 'This change was not saved. This period was closed on 2026-08-31.', code: 'TB_PERIOD_LOCKED', details,
+  });
+  const needsPassword = lockedWith({ lockDate: '2026-08-31', closingPasswordRequired: true, canOverride: false });
+  const needsConfirm = lockedWith({ lockDate: '2026-08-31', closingPasswordRequired: false, canOverride: true });
+
+  const typePassword = (value: string) => {
+    fireEvent.change(screen.getByLabelText('Closing date password'), { target: { value } });
+    fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+  };
+
+  it('row Save: asks, then sends the same line again with the password', async () => {
+    bulkCategorizeMutate
+      .mockImplementationOnce((_a: unknown, o?: Opts) => o?.onSuccess?.({ categorized: 0, failures: [needsPassword] }))
+      .mockImplementationOnce((_a: unknown, o?: Opts) => o?.onSuccess?.({ categorized: 1, failures: [] }));
+    renderRoute(<NotPostedTab />);
+    await pickCategory(1);
+    fireEvent.click(screen.getByRole('button', { name: /save this row/i }));
+    await waitFor(() => expect(screen.getByText('Closed period')).toBeTruthy());
+    expect(screen.getByText(/books are closed through 2026-08-31/)).toBeTruthy();
+    // The first request carried no password and no override.
+    expect(bulkCategorizeMutate.mock.calls[0]![0]).toEqual({ feedItemIds: ['feed-1'], accountId: 'acct-1' });
+
+    typePassword('close-2026');
+    await waitFor(() => expect(bulkCategorizeMutate).toHaveBeenCalledTimes(2));
+    expect(bulkCategorizeMutate.mock.calls[1]![0]).toEqual({ feedItemIds: ['feed-1'], accountId: 'acct-1', closingPassword: 'close-2026' });
+    await waitFor(() => expect(screen.getByText(/The line has posted/)).toBeTruthy());
+    expect(screen.queryByText('Closed period')).toBeNull();
+    bulkCategorizeMutate.mockReset();
+  });
+
+  it('toolbar Categorize with no password set: staff confirm, and no password is sent', async () => {
+    bulkCategorizeMutate
+      .mockImplementationOnce((_a: unknown, o?: Opts) => o?.onSuccess?.({ categorized: 0, failures: [needsConfirm] }))
+      .mockImplementationOnce((_a: unknown, o?: Opts) => o?.onSuccess?.({ categorized: 1, failures: [] }));
+    renderRoute(<NotPostedTab />);
+    fireEvent.click(screen.getByRole('checkbox', { name: /select mystery vendor/i }));
+    await pickCategory(0);
+    fireEvent.click(screen.getByRole('button', { name: /^categorize$/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /^categorize$/i }).at(-1)!);
+    await waitFor(() => expect(screen.getByText('Closed period')).toBeTruthy());
+    expect(screen.queryByLabelText('Closing date password')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+    await waitFor(() => expect(bulkCategorizeMutate).toHaveBeenCalledTimes(2));
+    const second = bulkCategorizeMutate.mock.calls[1]![0] as Record<string, unknown>;
+    expect(second).toEqual({ feedItemIds: ['feed-1'], accountId: 'acct-1', overrideConfirmed: true });
+    expect('closingPassword' in second).toBe(false);
+    bulkCategorizeMutate.mockReset();
+  });
+
+  it('Post to suspense: a wrong password asks again; the right one posts', async () => {
+    postToSuspenseMutate
+      .mockImplementationOnce((_a: unknown, o?: Opts) => o?.onSuccess?.({ suspenseAccountId: 's', posted: 0, skipped: [], failures: [needsPassword] }))
+      .mockImplementationOnce((_a: unknown, o?: Opts) => o?.onError?.(new ApiError('The closing date password is not correct.', 'CLOSING_PASSWORD_INVALID', undefined, 403)))
+      .mockImplementationOnce((_a: unknown, o?: Opts) => o?.onSuccess?.({ suspenseAccountId: 's', posted: 1, skipped: [], failures: [] }));
+    renderRoute(<NotPostedTab />);
+    fireEvent.click(screen.getByRole('checkbox', { name: /select mystery vendor/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^post to suspense$/i }));
+    fireEvent.click(screen.getAllByRole('button', { name: /^post to suspense$/i }).at(-1)!);
+    await waitFor(() => expect(screen.getByText('Closed period')).toBeTruthy());
+    expect(postToSuspenseMutate.mock.calls[0]![0]).toEqual({ feedItemIds: ['feed-1'] });
+
+    typePassword('not-it');
+    await waitFor(() => expect(postToSuspenseMutate).toHaveBeenCalledTimes(2));
+    expect(postToSuspenseMutate.mock.calls[1]![0]).toEqual({ feedItemIds: ['feed-1'], closingPassword: 'not-it' });
+    await waitFor(() => expect(screen.getByText('That closing date password is not correct.')).toBeTruthy());
+
+    typePassword('close-2026');
+    await waitFor(() => expect(postToSuspenseMutate).toHaveBeenCalledTimes(3));
+    expect(postToSuspenseMutate.mock.calls[2]![0]).toEqual({ feedItemIds: ['feed-1'], closingPassword: 'close-2026' });
+    await waitFor(() => expect(screen.getByText(/Posted 1 line\(s\) to suspense/)).toBeTruthy());
+    postToSuspenseMutate.mockReset();
+  });
+
+  it('a refusal nothing can open (no details: an older server, or a client user) is only explained', async () => {
+    bulkCategorizeMutate.mockImplementation((_a: unknown, o?: Opts) =>
+      o?.onSuccess?.({ categorized: 0, failures: [lockedWith({ closingPasswordRequired: false, canOverride: false })] }));
+    renderRoute(<NotPostedTab />);
+    await pickCategory(1);
+    fireEvent.click(screen.getByRole('button', { name: /save this row/i }));
+    await waitFor(() => expect(screen.getByText(/locked period/i)).toBeTruthy());
+    expect(screen.queryByText('Closed period')).toBeNull();
+    expect(bulkCategorizeMutate).toHaveBeenCalledTimes(1);
+    bulkCategorizeMutate.mockReset();
+  });
+});
+
+// Owner decision 2026-12-22 (fourth Q&A): "In suspense" > Set category / row
+// Save and "Client suggested" > Approve ask for the closing date password
+// in a closed period, like the Not posted tab. Nothing is sent for it
+// before the prompt is answered; with no password set, staff confirm.
+describe('In suspense — closed period asks for the closing date password', () => {
+  type Opts = { onSuccess?: (r: unknown) => void; onError?: (e: unknown) => void; onSettled?: () => void };
+  const skip = (details: Record<string, unknown>) => ({ id: 'txn-1', reason: 'locked', code: 'TB_PERIOD_LOCKED', details });
+  const needsPassword = skip({ lockDate: '2026-08-31', closingPasswordRequired: true, canOverride: false });
+  const needsConfirm = skip({ lockDate: '2026-08-31', closingPasswordRequired: false, canOverride: true });
+  /** What the server answers when nothing moved. */
+  const nothingMoved = (skipped: unknown[]) =>
+    new ApiError('Nothing could be moved out of suspense (locked).', 'SUSPENSE_CLEAR_SKIPPED', { skipped }, 422);
+  const fail = (err: unknown) => (_a: unknown, o?: Opts) => { o?.onError?.(err); o?.onSettled?.(); };
+  const succeed = (res: unknown) => (_a: unknown, o?: Opts) => { o?.onSuccess?.(res); o?.onSettled?.(); };
+  const typePassword = (value: string) => {
+    fireEvent.change(screen.getByLabelText('Closing date password'), { target: { value } });
+    fireEvent.click(screen.getByRole('button', { name: 'Move' }));
+  };
+
+  it('row Save: asks, asks again on a wrong password, then moves the row with the right one', async () => {
+    clearMutate
+      .mockImplementationOnce(fail(nothingMoved([needsPassword])))
+      .mockImplementationOnce(fail(new ApiError('The closing date password is not correct.', 'CLOSING_PASSWORD_INVALID', undefined, 403)))
+      .mockImplementationOnce(succeed({ updated: 1, skipped: [] }));
+    renderRoute(<InSuspenseTab />);
+    await pickCategory(1);
+    fireEvent.click(screen.getByRole('button', { name: /save this row/i }));
+    await waitFor(() => expect(screen.getByText('Closed period')).toBeTruthy());
+    expect(screen.getByText(/books are closed through 2026-08-31/)).toBeTruthy();
+    // The first request carried no password and no override.
+    expect(clearMutate.mock.calls[0]![0]).toEqual({ transactionIds: ['txn-1'], accountId: 'acct-1' });
+
+    typePassword('not-it');
+    await waitFor(() => expect(clearMutate).toHaveBeenCalledTimes(2));
+    expect(clearMutate.mock.calls[1]![0]).toEqual({ transactionIds: ['txn-1'], accountId: 'acct-1', closingPassword: 'not-it' });
+    await waitFor(() => expect(screen.getByText('That closing date password is not correct.')).toBeTruthy());
+
+    typePassword('close-2026');
+    await waitFor(() => expect(clearMutate).toHaveBeenCalledTimes(3));
+    expect(clearMutate.mock.calls[2]![0]).toEqual({ transactionIds: ['txn-1'], accountId: 'acct-1', closingPassword: 'close-2026' });
+    await waitFor(() => expect(screen.getByText(/The entry has left suspense/)).toBeTruthy());
+    expect(screen.queryByText('Closed period')).toBeNull();
+  });
+
+  it('toolbar Set category with no password set: staff confirm, and no password is sent', async () => {
+    clearMutate
+      .mockImplementationOnce(succeed({ updated: 0, skipped: [needsConfirm] }))
+      .mockImplementationOnce(succeed({ updated: 1, skipped: [] }));
+    renderRoute(<InSuspenseTab />);
+    fireEvent.click(screen.getByLabelText(/select check 1814/i));
+    await pickCategory(0);
+    fireEvent.click(screen.getByRole('button', { name: /set category/i }));
+    await waitFor(() => expect(screen.getByText('Closed period')).toBeTruthy());
+    expect(screen.queryByLabelText('Closing date password')).toBeNull();
+    expect(clearMutate.mock.calls[0]![0]).toEqual({ transactionIds: ['txn-1'], accountId: 'acct-1' });
+    fireEvent.click(screen.getByRole('button', { name: 'Move' }));
+    await waitFor(() => expect(clearMutate).toHaveBeenCalledTimes(2));
+    const second = clearMutate.mock.calls[1]![0] as Record<string, unknown>;
+    expect(second).toEqual({ transactionIds: ['txn-1'], accountId: 'acct-1', overrideConfirmed: true });
+    expect('closingPassword' in second).toBe(false);
+  });
+
+  it('a closed period nobody here can open is explained, with no prompt', async () => {
+    clearMutate.mockImplementationOnce(fail(nothingMoved([skip({ closingPasswordRequired: false, canOverride: false })])));
+    renderRoute(<InSuspenseTab />);
+    await pickCategory(1);
+    fireEvent.click(screen.getByRole('button', { name: /save this row/i }));
+    await waitFor(() => expect(screen.getByText(/dated in the closed period, so it was not moved/)).toBeTruthy());
+    expect(screen.queryByText('Closed period')).toBeNull();
+    expect(clearMutate).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Owner decision 2026-12-23 (fifth Q&A): Set payee on an entry in a closed
+// month asks for the closing date password too, like Set category.
+describe('In suspense — Set payee in a closed period asks for the closing date password', () => {
+  type Opts = { onSuccess?: (r: unknown) => void; onError?: (e: unknown) => void; onSettled?: () => void };
+  const skip = (details: Record<string, unknown>) => ({ id: 'txn-1', reason: 'locked', code: 'TB_PERIOD_LOCKED', details });
+  const needsPassword = skip({ lockDate: '2026-08-31', closingPasswordRequired: true, canOverride: false });
+  const needsConfirm = skip({ lockDate: '2026-08-31', closingPasswordRequired: false, canOverride: true });
+  const fail = (err: unknown) => (_a: unknown, o?: Opts) => { o?.onError?.(err); o?.onSettled?.(); };
+  const succeed = (res: unknown) => (_a: unknown, o?: Opts) => { o?.onSuccess?.(res); o?.onSettled?.(); };
+  const answerPassword = (value: string) => {
+    fireEvent.change(screen.getByLabelText('Closing date password'), { target: { value } });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Set payee' }));
+  };
+
+  it('toolbar Set payee: asks, asks again on a wrong password, then sets it with the right one', async () => {
+    setSuspensePayeeMutate
+      .mockImplementationOnce(succeed({ updated: 0, skipped: [needsPassword] }))
+      .mockImplementationOnce(fail(new ApiError('The closing date password is not correct.', 'CLOSING_PASSWORD_INVALID', undefined, 403)))
+      .mockImplementationOnce(succeed({ updated: 1, skipped: [] }));
+    renderRoute(<InSuspenseTab />);
+    fireEvent.click(screen.getByLabelText(/select check 1814/i));
+    await pickPayee(0);
+    fireEvent.click(screen.getByRole('button', { name: /set payee/i }));
+    await waitFor(() => expect(screen.getByText('Closed period')).toBeTruthy());
+    expect(screen.getByText(/books are closed through 2026-08-31/)).toBeTruthy();
+    // The first request carried no password and no override.
+    expect(setSuspensePayeeMutate.mock.calls[0]![0]).toEqual({ transactionIds: ['txn-1'], contactId: 'contact-1' });
+
+    answerPassword('not-it');
+    await waitFor(() => expect(setSuspensePayeeMutate).toHaveBeenCalledTimes(2));
+    expect(setSuspensePayeeMutate.mock.calls[1]![0]).toEqual({ transactionIds: ['txn-1'], contactId: 'contact-1', closingPassword: 'not-it' });
+    await waitFor(() => expect(screen.getByText('That closing date password is not correct.')).toBeTruthy());
+
+    answerPassword('close-2026');
+    await waitFor(() => expect(setSuspensePayeeMutate).toHaveBeenCalledTimes(3));
+    expect(setSuspensePayeeMutate.mock.calls[2]![0]).toEqual({ transactionIds: ['txn-1'], contactId: 'contact-1', closingPassword: 'close-2026' });
+    await waitFor(() => expect(screen.getByText(/Payee set on 1 transaction/)).toBeTruthy());
+    expect(screen.queryByText('Closed period')).toBeNull();
+    expect(clearMutate).not.toHaveBeenCalled();
+  });
+
+  it('toolbar Set payee with no password set: staff confirm, and no password is sent', async () => {
+    setSuspensePayeeMutate
+      .mockImplementationOnce(succeed({ updated: 0, skipped: [needsConfirm] }))
+      .mockImplementationOnce(succeed({ updated: 1, skipped: [] }));
+    renderRoute(<InSuspenseTab />);
+    fireEvent.click(screen.getByLabelText(/select check 1814/i));
+    await pickPayee(0);
+    fireEvent.click(screen.getByRole('button', { name: /set payee/i }));
+    await waitFor(() => expect(screen.getByText('Closed period')).toBeTruthy());
+    expect(screen.queryByLabelText('Closing date password')).toBeNull();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Set payee' }));
+    await waitFor(() => expect(setSuspensePayeeMutate).toHaveBeenCalledTimes(2));
+    const second = setSuspensePayeeMutate.mock.calls[1]![0] as Record<string, unknown>;
+    expect(second).toEqual({ transactionIds: ['txn-1'], contactId: 'contact-1', overrideConfirmed: true });
+    expect('closingPassword' in second).toBe(false);
+  });
+
+  it('row Save with a payee and a category: asks once, and the category goes with the same answer', async () => {
+    setSuspensePayeeMutate
+      .mockImplementationOnce(succeed({ updated: 0, skipped: [needsPassword] }))
+      .mockImplementationOnce(succeed({ updated: 1, skipped: [] }));
+    renderRoute(<InSuspenseTab />);
+    await pickPayee();
+    fireEvent.click(screen.getByRole('button', { name: /save this row/i }));
+    await waitFor(() => expect(screen.getByText('Closed period')).toBeTruthy());
+    expect(setSuspensePayeeMutate.mock.calls[0]![0]).toEqual({ transactionIds: ['txn-1'], contactId: 'contact-1' });
+    expect(clearMutate).not.toHaveBeenCalled();
+
+    answerPassword('close-2026');
+    await waitFor(() => expect(clearMutate).toHaveBeenCalledTimes(1));
+    expect(setSuspensePayeeMutate.mock.calls[1]![0]).toEqual({ transactionIds: ['txn-1'], contactId: 'contact-1', closingPassword: 'close-2026' });
+    expect(clearMutate.mock.calls[0]![0]).toEqual({ transactionIds: ['txn-1'], accountId: 'acct-1', closingPassword: 'close-2026' });
+    expect(screen.queryByText('Closed period')).toBeNull();
+  });
+
+  it('a closed period nobody here can open is explained, with no prompt', async () => {
+    setSuspensePayeeMutate.mockImplementationOnce(succeed({ updated: 0, skipped: [skip({ closingPasswordRequired: false, canOverride: false })] }));
+    renderRoute(<InSuspenseTab />);
+    await pickPayee();
+    fireEvent.click(screen.getByRole('button', { name: /save this row/i }));
+    await waitFor(() => expect(screen.getByText(/dated in the closed period, so the payee was not saved/)).toBeTruthy());
+    expect(screen.queryByText('Closed period')).toBeNull();
+    expect(setSuspensePayeeMutate).toHaveBeenCalledTimes(1);
+    expect(clearMutate).not.toHaveBeenCalled();
+  });
+});
+
+describe('Client suggested — closed period asks for the closing date password', () => {
+  const refused = (details: Record<string, unknown>) => ({
+    approved: [], failed: [{ id: 'sug-1', reason: 'This change was not saved.', code: 'TB_PERIOD_LOCKED', details }],
+  });
+  const approveRow = async () => {
+    renderRoute(<ClientSuggestedTab />);
+    await pickCategory(1);
+    fireEvent.click(screen.getByRole('button', { name: /approve suggestion from cli ent/i }));
+  };
+  const dialogApprove = () => fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Approve' }));
+
+  it('asks, asks again on a wrong password, then approves with the account first sent', async () => {
+    approveMutateAsync
+      .mockResolvedValueOnce(refused({ lockDate: '2026-08-31', closingPasswordRequired: true, canOverride: false }))
+      .mockRejectedValueOnce(new ApiError('The closing date password is not correct.', 'CLOSING_PASSWORD_INVALID', undefined, 403))
+      .mockResolvedValueOnce({ approved: ['sug-1'], failed: [] });
+    await approveRow();
+    await waitFor(() => expect(screen.getByText('Closed period')).toBeTruthy());
+    // The first request carried no password and no override.
+    expect(approveMutateAsync.mock.calls[0]![0]).toEqual({
+      ids: ['sug-1'], overrideAccountId: 'acct-1', overrideContactId: undefined, confirmDrift: false,
+    });
+
+    fireEvent.change(screen.getByLabelText('Closing date password'), { target: { value: 'not-it' } });
+    dialogApprove();
+    await waitFor(() => expect(approveMutateAsync).toHaveBeenCalledTimes(2));
+    expect(approveMutateAsync.mock.calls[1]![0]).toMatchObject({ ids: ['sug-1'], overrideAccountId: 'acct-1', closingPassword: 'not-it' });
+    await waitFor(() => expect(screen.getByText('That closing date password is not correct.')).toBeTruthy());
+
+    fireEvent.change(screen.getByLabelText('Closing date password'), { target: { value: 'close-2026' } });
+    dialogApprove();
+    await waitFor(() => expect(approveMutateAsync).toHaveBeenCalledTimes(3));
+    expect(approveMutateAsync.mock.calls[2]![0]).toMatchObject({ ids: ['sug-1'], overrideAccountId: 'acct-1', closingPassword: 'close-2026' });
+    await waitFor(() => expect(screen.getByText(/Approved and posted 1/)).toBeTruthy());
+    expect(screen.queryByText('Closed period')).toBeNull();
+  });
+
+  it('with no password set, staff confirm and no password is sent', async () => {
+    approveMutateAsync
+      .mockResolvedValueOnce(refused({ lockDate: '2026-08-31', closingPasswordRequired: false, canOverride: true }))
+      .mockResolvedValueOnce({ approved: ['sug-1'], failed: [] });
+    await approveRow();
+    await waitFor(() => expect(screen.getByText('Closed period')).toBeTruthy());
+    expect(screen.queryByLabelText('Closing date password')).toBeNull();
+    dialogApprove();
+    await waitFor(() => expect(approveMutateAsync).toHaveBeenCalledTimes(2));
+    const second = approveMutateAsync.mock.calls[1]![0] as Record<string, unknown>;
+    expect(second).toMatchObject({ ids: ['sug-1'], overrideAccountId: 'acct-1', overrideConfirmed: true });
+    expect('closingPassword' in second).toBe(false);
+  });
+
+  it('a closed period nobody here can open is explained, with no prompt', async () => {
+    approveMutateAsync.mockResolvedValueOnce(refused({ closingPasswordRequired: false, canOverride: false }));
+    await approveRow();
+    await waitFor(() => expect(screen.getByText(/1 not approved: dated in the closed period/)).toBeTruthy());
+    expect(screen.queryByText('Closed period')).toBeNull();
+    expect(approveMutateAsync).toHaveBeenCalledTimes(1);
   });
 });

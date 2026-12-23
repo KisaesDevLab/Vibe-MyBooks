@@ -21,6 +21,7 @@ import { CommitInput } from '../../components/forms/CommitInput';
 import { STICKY_TABLE_CARD, STICKY_THEAD } from '../../components/ui/stickyTable';
 
 import { formatMoney } from '../../utils/money';
+import { todayLocalISO } from '../../utils/date';
 const PAGE_SIZE = 50;
 
 // Column keys on this page; 'customer' maps to the endpoint's 'payee' sort.
@@ -269,8 +270,12 @@ export function InvoiceListPage() {
             </thead>
             <tbody className="divide-y divide-gray-200">
               {invoices.map((inv) => {
+                const today = todayLocalISO();
                 // A draft hasn't been sent, so it can't be overdue.
-                const isOverdue = inv.dueDate && new Date(inv.dueDate) < new Date() && !['paid', 'void', 'draft'].includes(inv.invoiceStatus ?? '');
+                // Overdue starts the day after the due date. Both are calendar
+                // days (YYYY-MM-DD) in the user's own time zone, compared as text:
+                // new Date('2026-12-22') is midnight UTC, already past all due day.
+                const isOverdue = !!inv.dueDate && String(inv.dueDate).slice(0, 10) < today && !['paid', 'void', 'draft'].includes(inv.invoiceStatus ?? '');
                 return (
                   <tr key={inv.id} className="hover:bg-gray-50 cursor-pointer" onClick={() => navigate(`/invoices/${inv.id}`)}>
                     {columnPrefs.number   && <td className="px-6 py-3 text-sm font-medium text-gray-900">{inv.txnNumber || '—'}</td>}

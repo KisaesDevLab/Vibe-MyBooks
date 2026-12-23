@@ -55,9 +55,10 @@ export function ColumnMapper({ sessionId, headers, sampleRows, onComplete }: Pro
     return suggestColumnMappings(headers);
   });
 
-  const [headerRow, setHeaderRow] = useState(0);
-  const [dataStartRow, setDataStartRow] = useState(1);
   const [dateFormat, setDateFormat] = useState('MM/DD/YYYY');
+  // A refusal from the server is shown next to the button (it used to
+  // leave the step looking as if nothing had been pressed).
+  const [applyError, setApplyError] = useState<string | null>(null);
 
   const setMapping = (field: string, source: string) => {
     setMappings(prev => {
@@ -75,9 +76,12 @@ export function ColumnMapper({ sessionId, headers, sampleRows, onComplete }: Pro
   const canProceed = unmappedRequired.length === 0;
 
   const handleApply = async () => {
+    // The header row is found when the file is uploaded and only the rows
+    // under it are kept, so these two are fixed (the server ignores other
+    // values). The request shape is unchanged.
     const config = {
-      header_row: headerRow,
-      data_start_row: dataStartRow,
+      header_row: 0,
+      data_start_row: 1,
       date_format: dateFormat,
       mappings: Object.fromEntries(
         Object.entries(mappings).map(([field, source]) => [field, { source }])
@@ -87,7 +91,13 @@ export function ColumnMapper({ sessionId, headers, sampleRows, onComplete }: Pro
         { type: 'value_match' as const, field: 'employee_name', values: ['Total', 'Grand Total', 'Totals'] },
       ],
     };
-    await applyMutation.mutateAsync({ sessionId, config });
+    setApplyError(null);
+    try {
+      await applyMutation.mutateAsync({ sessionId, config });
+    } catch (err) {
+      setApplyError(err instanceof Error && err.message ? err.message : 'The mapping could not be saved. Try again.');
+      return;
+    }
     onComplete();
   };
 
@@ -117,17 +127,7 @@ export function ColumnMapper({ sessionId, headers, sampleRows, onComplete }: Pro
       <h3 className="text-lg font-medium mb-4">Column Mapping</h3>
 
       {/* Settings */}
-      <div className="grid grid-cols-3 gap-4 mb-6">
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">Header Row</label>
-          <input type="number" min={0} value={headerRow} onChange={e => setHeaderRow(Number(e.target.value))}
-            className="w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm" />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-gray-600 mb-1">Data Start Row</label>
-          <input type="number" min={0} value={dataStartRow} onChange={e => setDataStartRow(Number(e.target.value))}
-            className="w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm" />
-        </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
         <div>
           <label className="block text-xs font-medium text-gray-600 mb-1">Date Format</label>
           <select value={dateFormat} onChange={e => setDateFormat(e.target.value)}
@@ -190,6 +190,12 @@ export function ColumnMapper({ sessionId, headers, sampleRows, onComplete }: Pro
       {!canProceed && (
         <div className="mt-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
           Missing required mappings: {unmappedRequired.join(', ')}
+        </div>
+      )}
+
+      {applyError && (
+        <div role="alert" className="mt-4 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+          {applyError}
         </div>
       )}
 

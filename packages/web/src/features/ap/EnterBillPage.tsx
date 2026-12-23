@@ -29,6 +29,8 @@ import {
 } from './billFormShared';
 import { BillLinesTable } from './BillLinesTable';
 import { NumericField } from '../../components/forms/NumericField';
+import { findIncompleteLine, incompleteLineMessage } from '../../utils/incompleteLines';
+import { checkBillDuplicate, duplicateKey, type BillDuplicate } from './billDuplicate';
 
 export function EnterBillPage() {
   const navigate = useNavigate();
@@ -60,6 +62,33 @@ export function EnterBillPage() {
   const [lines, setLines] = useState<BillLine[]>([emptyLine()]);
   const [loaded, setLoaded] = useState(!isEdit);
   const [andNew, setAndNew] = useState(false);
+  // A line the save would otherwise leave out (amount but no account).
+  const [lineError, setLineError] = useState<string | null>(null);
+
+  // ─── Duplicate warning ────────────────────────────────────────
+  // The same vendor already has a bill with this Vendor Invoice #. Checked
+  // when the number box is left and again on save. It only warns: ticking
+  // "Save anyway" lets the bill through. The answer belongs to one vendor +
+  // number (dupKey); changing either asks again and clears the tick.
+  const dupKey = contactId && vendorInvoiceNumber.trim() ? duplicateKey(contactId, vendorInvoiceNumber) : '';
+  const [duplicate, setDuplicate] = useState<{ key: string; hit: BillDuplicate | null } | null>(null);
+  const [saveAnyway, setSaveAnyway] = useState(false);
+  useEffect(() => { setSaveAnyway(false); }, [dupKey]);
+  const shownDuplicate = duplicate && duplicate.key === dupKey ? duplicate.hit : null;
+
+  /** The vendor's other bill with this number, or null. A failed check never blocks the save. */
+  const findDuplicate = async (): Promise<BillDuplicate | null> => {
+    if (!dupKey) { setDuplicate(null); return null; }
+    if (duplicate && duplicate.key === dupKey) return duplicate.hit;
+    let hit: BillDuplicate | null = null;
+    try {
+      hit = await checkBillDuplicate(contactId, vendorInvoiceNumber, editId);
+    } catch {
+      hit = null;
+    }
+    setDuplicate({ key: dupKey, hit });
+    return hit;
+  };
 
   // Lock mode: we're editing a bill that already has payments or
   // credits applied. The user can shift money between expense
@@ -377,6 +406,9 @@ export function EnterBillPage() {
     setLines([emptyLine()]);
     setDueDateManual(false);
     setAndNew(false);
+    setLineError(null);
+    setDuplicate(null);
+    setSaveAnyway(false);
     // Fresh draft id for the next bill so the new AttachmentPanel
     // starts empty rather than showing the previous bill's drafts.
     setDraftId(crypto.randomUUID());
@@ -389,15 +421,46 @@ export function EnterBillPage() {
     onSaveAndNew: isEdit ? undefined : () => { setAndNew(true); formRef.current?.requestSubmit(); },
   });
 
-  const handleSubmit = (e: FormEvent) => {
+  // The duplicate check is a round trip before the save: a second click or
+  // Enter while it is out must not send the bill twice.
+  const submitting = useRef(false);
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting.current) return;
+    submitting.current = true;
+    try {
+      await submitBill();
+    } finally {
+      submitting.current = false;
+    }
+  };
+  const submitBill = async () => {
+    // A line with an amount and no account is never dropped silently: the
+    // total on screen counts it, so the bill would be saved for less.
+    const incomplete = findIncompleteLine(lines, {
+      amounts: (l) => [l.amount],
+      hasAccount: (l) => !!l.accountId,
+      isValidAmount: (a) => (amountUnits(a) ?? BigInt(0)) > BigInt(0),
+    });
+    if (incomplete) { setLineError(incompleteLineMessage(incomplete)); return; }
     const payload = buildPayload();
-    if (payload.lines.length === 0) return;
+    if (payload.lines.length === 0) {
+      setLineError('Add at least one line with an account and an amount.');
+      return;
+    }
+    setLineError(null);
 
     // Block the submit if the user is in locked mode and the lines
     // don't sum back to the original total. The server rejects this
     // too, but catching it client-side gives a better error.
     if (totalMismatch) return;
+
+    // Held until "Save anyway" is ticked when the vendor already has a bill
+    // with this invoice number.
+    if (!saveAnyway && (await findDuplicate())) {
+      setLineError('This may be a duplicate bill. Tick "Save anyway" under Vendor Invoice # to save it, or change the number.');
+      return;
+    }
 
     if (isEdit) {
       updateBill.mutate({ id: editId!, input: payload }, {
@@ -557,7 +620,7 @@ export function EnterBillPage() {
         </div>
       )}
 
-      <form ref={formRef} onSubmit={handleSubmit} onKeyDown={handleKeyDown} className="space-y-6 max-w-5xl">
+      <form ref={formRef} onSubmit={(e) => { void handleSubmit(e); }} onKeyDown={handleKeyDown} className="space-y-6 max-w-5xl">
         <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-6 space-y-4">
           {/* Vendor selector. ContactSelector doesn't accept a
               `disabled` prop directly, so we wrap it to visually
@@ -641,8 +704,35 @@ export function EnterBillPage() {
             label="Vendor Invoice #"
             value={vendorInvoiceNumber}
             onChange={(e) => setVendorInvoiceNumber(e.target.value)}
+            onBlur={() => { void findDuplicate(); }}
             placeholder="The vendor's reference number"
           />
+          {shownDuplicate && (
+            <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 space-y-2">
+              <p>
+                <span className="font-medium">Possible duplicate.</span>{' '}
+                This vendor already has{' '}
+                <a
+                  href={`${import.meta.env.BASE_URL}bills/${shownDuplicate.transactionId}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline font-medium"
+                >
+                  bill {shownDuplicate.txnNumber || '(no number)'}
+                </a>{' '}
+                with this vendor invoice number. Check it before you save.
+              </p>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="rounded border-gray-300"
+                  checked={saveAnyway}
+                  onChange={(e) => setSaveAnyway(e.target.checked)}
+                />
+                Save anyway. This is a different bill.
+              </label>
+            </div>
+          )}
         </div>
 
         <BillLinesTable lines={lines} onChange={setLines} lockedTotal={isLocked ? lockedTotal : null} />
@@ -652,6 +742,7 @@ export function EnterBillPage() {
           <Input label="Internal Notes" value={internalNotes} onChange={(e) => setInternalNotes(e.target.value)} />
         </div>
 
+        {lineError && <p role="alert" className="text-sm text-red-600">{lineError}</p>}
         {error && (
           <div className="space-y-1">
             <p className="text-sm text-red-600">{error.message}</p>

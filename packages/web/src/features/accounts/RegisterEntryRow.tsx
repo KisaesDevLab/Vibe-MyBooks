@@ -14,6 +14,7 @@ import { NumericInput } from '../../components/forms/NumericInput';
 import { Button } from '../../components/ui/Button';
 import { useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
+import { registerJeLines } from './registerJeLines';
 
 interface RegisterEntryRowProps {
   accountId: string;
@@ -64,6 +65,10 @@ export function RegisterEntryRow({ accountId, accountType, allowedEntryTypes, is
 
   const config = typeConfig[txnType] || typeConfig['expense']!;
   const showBothAmounts = txnType === 'journal_entry';
+  // The server stores a reference number on an expense (50 characters) and a
+  // journal entry (20). A deposit or transfer has no such field, so the box
+  // is not shown there: a typed value would be dropped.
+  const refMaxLength = txnType === 'journal_entry' ? 20 : txnType === 'expense' ? 50 : 0;
 
   const reset = () => {
     setTxnDate(todayLocalISO());
@@ -88,6 +93,7 @@ export function RegisterEntryRow({ accountId, accountType, allowedEntryTypes, is
         // line array so the service passes tagId through to the ledger.
         payload = {
           txnType: 'expense', txnDate, contactId: contactId || undefined,
+          txnNumber: refNo.trim() || undefined,
           payFromAccountId: accountId,
           lines: [{ expenseAccountId: otherAccountId, amount, description: memo, tagId }],
           memo,
@@ -96,7 +102,8 @@ export function RegisterEntryRow({ accountId, accountType, allowedEntryTypes, is
       case 'deposit':
         payload = {
           txnType: 'deposit', txnDate, depositToAccountId: accountId,
-          lines: [{ accountId: otherAccountId, amount, description: memo, tagId }],
+          // "Received From" is the payer on the deposit line.
+          lines: [{ accountId: otherAccountId, amount, description: memo, tagId, contactId: contactId || null }],
           memo,
         };
         break;
@@ -105,15 +112,14 @@ export function RegisterEntryRow({ accountId, accountType, allowedEntryTypes, is
         payload = { txnType: 'transfer', txnDate, fromAccountId: accountId, toAccountId: otherAccountId, amount, memo };
         break;
       case 'journal_entry': {
-        const d = payment || '0';
-        const c = deposit || '0';
-        // Both JE lines on a single-row register entry share the same tag.
+        // A Payment / Decrease lowers this register's account and a Deposit /
+        // Increase raises it, whatever its type: the debit or credit side
+        // follows the account's normal balance (registerJeLines). Both JE
+        // lines on a single-row register entry share the same tag.
         payload = {
           txnType: 'journal_entry', txnDate, memo,
-          lines: [
-            { accountId, debit: d, credit: c, tagId },
-            { accountId: otherAccountId, debit: c, credit: d, tagId },
-          ],
+          txnNumber: refNo.trim() || undefined,
+          lines: registerJeLines(accountType, accountId, otherAccountId, payment, deposit, tagId),
         };
         break;
       }
@@ -188,15 +194,19 @@ export function RegisterEntryRow({ accountId, accountType, allowedEntryTypes, is
             />
           </div>
 
-          <div className="w-full sm:w-24">
-            <label className="block text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-1">Ref #</label>
-            <input
-              value={refNo}
-              onChange={(e) => setRefNo(e.target.value)}
-              placeholder="—"
-              className="w-full rounded border border-gray-300 px-2.5 py-1.5 text-sm focus:border-primary-500 focus:ring-1 focus:ring-primary-500 focus:outline-none"
-            />
-          </div>
+          {refMaxLength > 0 && (
+            <div className="w-full sm:w-24">
+              <label className="block text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-1">Ref #</label>
+              <input
+                value={refNo}
+                onChange={(e) => setRefNo(e.target.value)}
+                placeholder="—"
+                maxLength={refMaxLength}
+                aria-label="Ref #"
+                className="w-full rounded border border-gray-300 px-2.5 py-1.5 text-sm focus:border-primary-500 focus:ring-1 focus:ring-primary-500 focus:outline-none"
+              />
+            </div>
+          )}
 
           {(config.showPayee || config.showReceived) && (
             <div className="w-full sm:flex-1 sm:min-w-[160px]">
@@ -237,7 +247,7 @@ export function RegisterEntryRow({ accountId, accountType, allowedEntryTypes, is
                   min={0}
                   aria-label={isBankOrCC ? 'Payment' : 'Decrease'}
                   value={payment}
-                  onChange={(v) => { setPayment(v); if (!showBothAmounts) setDeposit(''); }}
+                  onChange={(v) => { setPayment(v); if (v) setDeposit(''); }}
                   placeholder="0.00"
                   className="w-full rounded border border-gray-300 pl-6 pr-2.5 py-1.5 text-sm text-right font-mono focus:border-primary-500 focus:ring-1 focus:ring-primary-500 focus:outline-none"
                 />
@@ -259,7 +269,7 @@ export function RegisterEntryRow({ accountId, accountType, allowedEntryTypes, is
                   min={0}
                   aria-label={isBankOrCC ? 'Deposit' : 'Increase'}
                   value={deposit}
-                  onChange={(v) => { setDeposit(v); if (!showBothAmounts) setPayment(''); }}
+                  onChange={(v) => { setDeposit(v); if (v) setPayment(''); }}
                   placeholder="0.00"
                   className="w-full rounded border border-gray-300 pl-6 pr-2.5 py-1.5 text-sm text-right font-mono focus:border-primary-500 focus:ring-1 focus:ring-primary-500 focus:outline-none"
                 />

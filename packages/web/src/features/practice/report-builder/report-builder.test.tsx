@@ -26,7 +26,7 @@ vi.mock('../../../api/client', async () => {
   };
 });
 
-import { ReportBuilderPage } from './ReportBuilderPage';
+import { ReportBuilderPage, describeNotice } from './ReportBuilderPage';
 
 const template = {
   id: 't1',
@@ -203,5 +203,28 @@ describe('ReportBuilderPage', () => {
     expect(screen.getByTitle('Status: amber')).toBeTruthy();
     // The errored block shows its message in the amber frame (preview only).
     expect(screen.getByText(/No budget selected/)).toBeTruthy();
+  });
+});
+
+// With no mail service the server's "sent" is only a line in its log. The
+// banner used to read "Published and notified ..." all the same.
+describe('describeNotice', () => {
+  const dana = { contactId: 'c1', name: 'Dana Darrow', outcome: 'sent' as const };
+
+  it('names who was notified when a mail service sent it', () => {
+    expect(describeNotice({ results: [dana], viaStub: false })).toBe('Published and notified Dana Darrow.');
+    // An older server sends no flag: read as before.
+    expect(describeNotice({ results: [dana] })).toBe('Published and notified Dana Darrow.');
+  });
+
+  it('claims no notice when SMTP is not configured', () => {
+    const text = describeNotice({ results: [dana], viaStub: true });
+    expect(text).toContain('SMTP is not configured, so no notice was emailed');
+    expect(text).not.toContain('notified');
+    expect(text).not.toContain('Dana Darrow');
+  });
+
+  it('still reports a failed send first', () => {
+    expect(describeNotice({ results: [], error: 'boom', viaStub: true })).toBe('Published, but the client notice was not sent: boom');
   });
 });

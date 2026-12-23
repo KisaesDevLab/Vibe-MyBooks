@@ -285,13 +285,32 @@ export function ContactsListPage() {
                     </span>
                   </td>
                   <td className="px-6 py-3 text-right">
-                    {contact.isActive && (
+                    {contact.isActive ? (
                       <button
-                        onClick={(e) => { e.stopPropagation(); deactivateContact.mutate(contact.id); }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          deactivateContact.mutate(contact.id, {
+                            onError: (err) => toast.error(err instanceof Error ? err.message : 'Could not deactivate the contact.'),
+                          });
+                        }}
                         disabled={deactivateContact.isPending && deactivateContact.variables === contact.id}
                         className="text-xs text-red-600 hover:text-red-800 disabled:text-gray-400 disabled:cursor-not-allowed"
                       >
                         Deactivate
+                      </button>
+                    ) : (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          updateContact.mutate({ id: contact.id, isActive: true }, {
+                            onSuccess: () => toast.success(`${contact.displayName} is active again.`),
+                            onError: (err) => toast.error(err instanceof Error ? err.message : 'Could not reactivate the contact.'),
+                          });
+                        }}
+                        disabled={updateContact.isPending && updateContact.variables?.id === contact.id}
+                        className="text-xs text-primary-600 hover:text-primary-800 disabled:text-gray-400 disabled:cursor-not-allowed"
+                      >
+                        Reactivate
                       </button>
                     )}
                   </td>

@@ -15,7 +15,8 @@ export function ImpersonationBanner() {
 
   const returnToAdmin = () => {
     stopImpersonation();
-    window.location.assign('/');
+    // The app may be installed under a sub-path (BASE_URL), not the site root.
+    window.location.assign(import.meta.env.BASE_URL);
   };
 
   return (

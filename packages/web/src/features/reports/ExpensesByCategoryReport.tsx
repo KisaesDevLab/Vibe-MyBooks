@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom';
 import type { AccountType } from '@kis-books/shared';
 import { apiClient, API_BASE } from '../../api/client';
 import { useSessionState } from '../../hooks/useSessionState';
+import { useReportBasis } from './useReportBasis';
 import { useClearTagOnCompanyChange } from './useClearTagOnCompanyChange';
 import { useCompanyContext } from '../../providers/CompanyProvider';
 import { useAccounts } from '../../api/hooks/useAccounts';
@@ -105,7 +106,8 @@ export function ExpensesByCategoryReport() {
   useClearTagOnCompanyChange(setTagId);
   const [view, setView] = useSessionState<'detail' | 'summary'>('vibe:report-expcat:view', 'detail');
   const [accountIds, setAccountIds] = useSessionState<string[]>('vibe:report-expcat:accountIds', []);
-  const [basis, setBasis] = useSessionState<'cash' | 'accrual'>('vibe:report-expcat:basis', 'accrual');
+  // Opens on the company's accounting method unless a basis was already picked in this tab.
+  const { basis, setBasis, ready: basisReady } = useReportBasis('vibe:report-expcat:basis');
   const { activeCompanyId } = useCompanyContext();
 
   // Only query once typed dates are complete and stable.
@@ -130,6 +132,7 @@ export function ExpensesByCategoryReport() {
   const { data, isLoading, isError, refetch } = useQuery<ExpCatData>({
     queryKey: ['reports', 'expense-by-category', debStartDate, debEndDate, activeCompanyId, scope, tagId, accountIds, view, basis],
     queryFn: () => apiClient<ExpCatData>(`/reports/expense-by-category?${queryParams}`),
+    enabled: basisReady,
   });
 
   return (
@@ -172,7 +175,7 @@ export function ExpensesByCategoryReport() {
         </div>
       }
     >
-      {isLoading ? (
+      {(isLoading || !basisReady) ? (
         <LoadingSpinner className="py-12" />
       ) : isError ? (
         <ErrorMessage onRetry={refetch} />

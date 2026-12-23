@@ -2,7 +2,7 @@
 // Licensed under the PolyForm Small Business License 1.0.0.
 // Free for small businesses; see LICENSE for terms.
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Button } from '../../components/ui/Button';
 import { useValidateSession } from '../../api/hooks/usePayrollImport';
 import type { PayrollValidationSummary, PayrollValidationMessage } from '@kis-books/shared';
@@ -11,9 +11,11 @@ interface Props {
   sessionId: string;
   importMode: string;
   onComplete: () => void;
+  /** Return to the mapping step (offered when validation fails to run). */
+  onBack?: () => void;
 }
 
-export function ValidationResults({ sessionId, importMode, onComplete }: Props) {
+export function ValidationResults({ sessionId, importMode, onComplete, onBack }: Props) {
   const validateMutation = useValidateSession();
   const [result, setResult] = useState<PayrollValidationSummary | null>(null);
   const [showAllErrors, setShowAllErrors] = useState(false);
@@ -22,15 +24,36 @@ export function ValidationResults({ sessionId, importMode, onComplete }: Props) 
   // mutateAsync has a stable identity (unlike the mutation object itself),
   // so this effect fires only when the session changes.
   const { mutateAsync: validate } = validateMutation;
-  useEffect(() => {
-    validate(sessionId).then(setResult);
+  // A failed request leaves an error card with Try again; the step used to
+  // go blank. The mutation keeps the error, so the catch only stops the
+  // unhandled rejection.
+  const runValidation = useCallback(() => {
+    validate(sessionId).then(setResult).catch(() => {});
   }, [sessionId, validate]);
+  useEffect(() => { runValidation(); }, [runValidation]);
 
   if (validateMutation.isPending) {
     return (
       <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-8 text-center">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600 mx-auto" />
         <p className="mt-4 text-gray-600">Validating payroll data...</p>
+      </div>
+    );
+  }
+
+  if (validateMutation.isError && !result) {
+    const message = validateMutation.error instanceof Error && validateMutation.error.message
+      ? validateMutation.error.message
+      : 'The server did not answer.';
+    return (
+      <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-6">
+        <h3 className="text-lg font-medium mb-2">Validation could not run</h3>
+        <p role="alert" className="text-sm text-red-700">{message}</p>
+        <p className="mt-1 text-sm text-gray-600">This check changed nothing. Try again, or go back and check the mapping.</p>
+        <div className="mt-4 flex gap-3">
+          <Button onClick={runValidation}>Try again</Button>
+          {onBack && <Button variant="secondary" onClick={onBack}>Back to mapping</Button>}
+        </div>
       </div>
     );
   }

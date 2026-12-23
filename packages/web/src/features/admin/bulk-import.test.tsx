@@ -24,6 +24,9 @@ vi.mock('../../api/hooks/useImports', () => ({
   useImportSession: () => ({ data: undefined, isLoading: false, error: null, refetch: vi.fn() }),
   useImportSessions: () => ({ data: { sessions: sessionsStore.sessions, total: sessionsStore.sessions.length }, isLoading: false }),
   useCommitImport: () => ({ mutate: vi.fn(), isPending: false }),
+  useImportBatch: () => ({ data: undefined }),
+  useUndoImportBatch: () => ({ mutate: vi.fn(), isPending: false, error: null }),
+  invalidateImportedData: vi.fn(),
   useDeleteImport: () => ({ mutate: deleteMutate, isPending: false, variables: undefined }),
 }));
 

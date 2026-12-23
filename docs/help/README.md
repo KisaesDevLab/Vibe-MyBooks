@@ -28,7 +28,7 @@ default tags that fill themselves in from Items, Vendors, and bank rules.
    means on each report, and which reports don't offer it.
 6. [Tag Budgets and Budget vs. Actuals](tag-budgets.md) — scoping a budget to a
    tag, quick-setup options, and reading the report.
-7. [Managing tags](managing-tags.md) — create, archive, rename, merge, and
+7. [Managing tags](managing-tags.md) — create, archive, merge, and
    delete, including what to do when deletion is blocked.
 
 ## For support staff

@@ -1085,6 +1085,16 @@ export function StatementUploadPage() {
           </div>
 
           {/* Import Actions */}
+          {/* The server's refusal (incomplete statement capture, AI consent,
+              a closed period) is shown; it used to vanish. */}
+          {!imported && importMutation.isError && (
+            <p role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+              {importMode === 'reconcile_only' ? 'The statement was not saved.' : 'Nothing was imported.'}{' '}
+              {importMutation.error instanceof Error && importMutation.error.message
+                ? importMutation.error.message
+                : 'The server refused the request. Try again.'}
+            </p>
+          )}
           {!imported ? (
             <div className="flex items-center justify-between">
               <p className="text-sm text-gray-500">{selectedCount} of {transactions.length} transactions selected</p>

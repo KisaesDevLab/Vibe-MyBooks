@@ -227,3 +227,23 @@ describe('BankFeedPage — assigned row', () => {
     await waitFor(() => expect(screen.queryByText('1 selected')).toBeNull());
   });
 });
+
+// Owner decision 2026-12-22: bulk Approve still posts everything with a
+// category, but the confirmation first says how many lines are which.
+describe('BankFeedPage — bulk Approve confirmation', () => {
+  it('says how many lines are assigned and how many are suggestion-only', async () => {
+    renderRoute(<BankFeedPage />);
+    const checkboxes = screen.getAllByRole('checkbox');
+    // Both rows: the pending one with a suggestion, and the assigned one.
+    fireEvent.click(checkboxes[checkboxes.length - 1]!);
+    fireEvent.click(checkboxes[checkboxes.length - 2]!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^approve$/i })[0]!);
+    const dialog = await waitFor(() => screen.getByRole('dialog'));
+    expect(dialog.textContent).toContain('1 line with an assigned category will post.');
+    expect(dialog.textContent).toContain('1 line has only a suggested category that nobody has reviewed. It posts with that suggestion.');
+    // Still posts all of them.
+    fireEvent.click(within(dialog).getByRole('button', { name: /^approve$/i }));
+    await waitFor(() => expect(bulkApproveMutate).toHaveBeenCalledTimes(1));
+    expect([...(bulkApproveMutate.mock.calls[0]![0] as string[])].sort()).toEqual(['item-assigned', 'item-pending']);
+  });
+});

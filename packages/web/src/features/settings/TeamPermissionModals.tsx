@@ -8,6 +8,7 @@ import type { PermissionMap } from '@kis-books/shared';
 import { apiClient } from '../../api/client';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { PermissionsGrid } from './PermissionsGrid';
 import { Plus, Trash2 } from 'lucide-react';
 
@@ -54,6 +55,7 @@ export function TemplatesModal({ onClose }: { onClose: () => void }) {
   const [description, setDescription] = useState('');
   const [permissions, setPermissions] = useState<PermissionMap>({});
   const [error, setError] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['company', 'permission-templates'] });
 
@@ -78,6 +80,7 @@ export function TemplatesModal({ onClose }: { onClose: () => void }) {
   const remove = useMutation({
     mutationFn: (id: string) => apiClient(`/company/permission-templates/${id}`, { method: 'DELETE' }),
     onSuccess: () => { invalidate(); setEditing(null); },
+    onError: (e: Error) => setError(`The template was not deleted. ${e.message}`),
   });
 
   return (
@@ -91,7 +94,7 @@ export function TemplatesModal({ onClose }: { onClose: () => void }) {
           <div className="flex justify-between">
             <div>
               {editing !== 'new' && (
-                <Button variant="danger" onClick={() => remove.mutate((editing as Template).id)} loading={remove.isPending}>
+                <Button variant="danger" onClick={() => { setError(''); setConfirmDelete(true); }} loading={remove.isPending}>
                   <Trash2 className="h-4 w-4 mr-1" /> Delete
                 </Button>
               )}
@@ -101,6 +104,18 @@ export function TemplatesModal({ onClose }: { onClose: () => void }) {
               <Button onClick={() => save.mutate()} loading={save.isPending} disabled={!name}>Save</Button>
             </div>
           </div>
+          <ConfirmDialog
+            open={confirmDelete && editing !== 'new'}
+            title={`Delete the template "${name || (editing as Template).name}"?`}
+            message="People who use this template lose the access it gave them. They keep only the permissions set for them one by one. This cannot be undone."
+            confirmLabel="Delete template"
+            variant="danger"
+            onCancel={() => setConfirmDelete(false)}
+            onConfirm={() => {
+              setConfirmDelete(false);
+              if (editing && editing !== 'new') remove.mutate(editing.id);
+            }}
+          />
         </div>
       ) : (
         <div className="space-y-2">

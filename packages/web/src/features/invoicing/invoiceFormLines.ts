@@ -18,6 +18,7 @@
  */
 
 import type { JournalLine } from '@kis-books/shared';
+import { findIncompleteLine } from '../../utils/incompleteLines';
 
 export type EntryMode = 'category' | 'item';
 export type InvoiceLineKind = 'line' | 'discount' | 'subtotal' | 'billable';
@@ -203,6 +204,23 @@ function isSendable(l: InvoiceLine): boolean {
   if (l.kind === 'discount' || l.kind === 'subtotal') return !!l.itemId;
   if (l.kind === 'billable') return !!l.billableSourceLineId && !!l.accountId;
   return !!l.accountId && l.unitPrice !== '';
+}
+
+/**
+ * The message for the first plain line that has a price but no account (or,
+ * on an item line, no item), or null. Such a line counts in the on-screen
+ * total but isSendable leaves it out, so the form refuses the save instead.
+ * Discount, subtotal and billed-cost rows follow their own rules.
+ */
+export function incompleteInvoiceLine(lines: readonly InvoiceLine[]): string | null {
+  const hit = findIncompleteLine(lines, {
+    amounts: (l) => [l.unitPrice],
+    hasAccount: (l) => !!l.accountId,
+    skip: (l) => l.kind !== 'line',
+  });
+  if (!hit) return null;
+  const what = lines[hit.line - 1]!.entryMode === 'item' ? 'item' : 'account';
+  return `Line ${hit.line} has a price (${hit.amount}) but no ${what}. Choose ${what === 'item' ? 'an item' : 'an account'} or clear the price.`;
 }
 
 /** The PUT / POST lines for the form's lines. */

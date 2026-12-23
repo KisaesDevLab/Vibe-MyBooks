@@ -207,6 +207,71 @@ describe('BankFeedPage — engine refusals are shown', () => {
   });
 });
 
+// Owner decision 2026-12-22 (fourth Q&A): Bulk Approve in a closed period
+// asks for the closing date password (or, with none set, a staff
+// confirmation) and sends only the refused lines again with the answer.
+describe('BankFeedPage — bulk Approve in a closed period', () => {
+  const locked = (details: Record<string, unknown>) => ({
+    approved: 0, skipped: 0, failed: 1,
+    failures: [{ id: 'item-assigned', error: 'This change was not saved.', code: 'TB_PERIOD_LOCKED', details }],
+  });
+  const startApprove = async () => {
+    renderRoute(<BankFeedPage />);
+    const checkboxes = screen.getAllByRole('checkbox');
+    fireEvent.click(checkboxes[checkboxes.length - 1]!);
+    fireEvent.click(screen.getAllByRole('button', { name: /^approve$/i })[0]!);
+    const dialog = await waitFor(() => screen.getByRole('dialog'));
+    fireEvent.click(within(dialog).getByRole('button', { name: /^approve$/i }));
+  };
+  const answer = (value: string) => {
+    fireEvent.change(screen.getByLabelText('Closing date password'), { target: { value } });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Approve' }));
+  };
+
+  it('asks for the password, asks again when it is wrong, then approves the refused line with the right one', async () => {
+    bulkApproveMutate
+      .mockImplementationOnce((_a: unknown, o?: MutateOpts) => o?.onSuccess?.(locked({ lockDate: '2026-08-05', closingPasswordRequired: true, canOverride: false })))
+      .mockImplementationOnce((_a: unknown, o?: MutateOpts) => o?.onError?.(new ApiError('The closing date password is not correct.', 'CLOSING_PASSWORD_INVALID', undefined, 403)))
+      .mockImplementationOnce((_a: unknown, o?: MutateOpts) => o?.onSuccess?.({ approved: 1, skipped: 0, failed: 0, failures: [] }));
+    await startApprove();
+    expect(await screen.findByText('Closed period')).toBeTruthy();
+    expect(screen.getByText(/books are closed through 2026-08-05/)).toBeTruthy();
+    // The first request is the bare id list: no password, no override.
+    expect(bulkApproveMutate.mock.calls[0]![0]).toEqual(['item-assigned']);
+
+    answer('not-it');
+    await waitFor(() => expect(bulkApproveMutate).toHaveBeenCalledTimes(2));
+    expect(bulkApproveMutate.mock.calls[1]![0]).toEqual({ feedItemIds: ['item-assigned'], closingPassword: 'not-it' });
+    expect(await screen.findByText('That closing date password is not correct.')).toBeTruthy();
+
+    answer('close-2026');
+    await waitFor(() => expect(bulkApproveMutate).toHaveBeenCalledTimes(3));
+    expect(bulkApproveMutate.mock.calls[2]![0]).toEqual({ feedItemIds: ['item-assigned'], closingPassword: 'close-2026' });
+    expect(await screen.findByText('1 approved')).toBeTruthy();
+    expect(screen.queryByText('Closed period')).toBeNull();
+  });
+
+  it('with no password set, staff confirm and no password is sent', async () => {
+    bulkApproveMutate
+      .mockImplementationOnce((_a: unknown, o?: MutateOpts) => o?.onSuccess?.(locked({ lockDate: '2026-08-05', closingPasswordRequired: false, canOverride: true })))
+      .mockImplementationOnce((_a: unknown, o?: MutateOpts) => o?.onSuccess?.({ approved: 1, skipped: 0, failed: 0, failures: [] }));
+    await startApprove();
+    expect(await screen.findByText('Closed period')).toBeTruthy();
+    expect(screen.queryByLabelText('Closing date password')).toBeNull();
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Approve' }));
+    await waitFor(() => expect(bulkApproveMutate).toHaveBeenCalledTimes(2));
+    expect(bulkApproveMutate.mock.calls[1]![0]).toEqual({ feedItemIds: ['item-assigned'], overrideConfirmed: true });
+  });
+
+  it('a closed period nobody here can open is explained, with no prompt', async () => {
+    bulkApproveMutate.mockImplementation((_a: unknown, o?: MutateOpts) => o?.onSuccess?.(locked({ closingPasswordRequired: false, canOverride: false })));
+    await startApprove();
+    expect(await screen.findByText('0 approved · 1 failed')).toBeTruthy();
+    expect(screen.queryByText('Closed period')).toBeNull();
+    expect(bulkApproveMutate).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('BankFeedPage — Match picks a journal line', () => {
   // One payroll entry with two bank lines of the same amount: two rows, same
   // entry id, different journal lines.

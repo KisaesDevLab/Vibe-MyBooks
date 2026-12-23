@@ -16,6 +16,7 @@ import { Input } from '../../components/ui/Input';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { ErrorMessage } from '../../components/ui/ErrorMessage';
 import { useToast } from '../../components/ui/Toaster';
+import { useCanEditCompanySettings, ViewOnlyNotice } from './ViewOnlyNotice';
 
 // Derive a snake_case slug from a label as the user types, so most
 // people never touch the slug field: 'Equipment Leases' → 'equipment_leases'.
@@ -34,6 +35,7 @@ export function DetailTypesPage() {
   const updateDetailType = useUpdateDetailType();
   const [reordering, setReordering] = useState(false);
   const toast = useToast();
+  const canEdit = useCanEditCompanySettings();
 
   const [accountType, setAccountType] = useState<AccountType>('expense');
   const [label, setLabel] = useState('');
@@ -138,9 +140,10 @@ export function DetailTypesPage() {
               2–50 lowercase letters, digits, or underscores. Stored on accounts — cannot be renamed later.
             </p>
           </div>
-          <Button type="submit" loading={createDetailType.isPending} disabled={!label.trim() || !valueValid}>
+          <Button type="submit" loading={createDetailType.isPending} disabled={!label.trim() || !valueValid || !canEdit}>
             <Plus className="h-4 w-4 mr-1" /> Add
           </Button>
+          {!canEdit && <ViewOnlyNotice className="mt-2" />}
         </form>
       </section>
 
@@ -182,7 +185,7 @@ export function DetailTypesPage() {
                           <button
                             type="button"
                             onClick={() => handleMove(dt, -1)}
-                            disabled={reordering || segIdx <= 0}
+                            disabled={reordering || segIdx <= 0 || !canEdit}
                             className="text-gray-400 hover:text-gray-700 disabled:opacity-30 disabled:hover:text-gray-400"
                             aria-label={`Move ${dt.label} up`}
                           >
@@ -191,7 +194,7 @@ export function DetailTypesPage() {
                           <button
                             type="button"
                             onClick={() => handleMove(dt, 1)}
-                            disabled={reordering || segIdx >= segment.length - 1}
+                            disabled={reordering || segIdx >= segment.length - 1 || !canEdit}
                             className="text-gray-400 hover:text-gray-700 disabled:opacity-30 disabled:hover:text-gray-400"
                             aria-label={`Move ${dt.label} down`}
                           >
@@ -206,7 +209,7 @@ export function DetailTypesPage() {
                         <button
                           type="button"
                           onClick={() => handleDelete(dt.id, dt.label)}
-                          disabled={deleteDetailType.isPending}
+                          disabled={deleteDetailType.isPending || !canEdit}
                           className="text-gray-400 hover:text-red-600 disabled:opacity-50"
                           aria-label={`Delete ${dt.label}`}
                         >

@@ -21,6 +21,7 @@ import { ExistingInstitutionDialog } from './ExistingInstitutionDialog';
 import { FullDisconnectDialog } from './FullDisconnectDialog';
 import { apiClient } from '../../api/client';
 import { InviteClientModal } from './InviteClientModal';
+import { InviteLinkBox, undeliveredLink, type UndeliveredInvite } from './InviteLinkBox';
 import { useBankConnectInvites, useResendBankConnectInvite, useRevokeBankConnectInvite, type BankConnectInviteRow, type InviteStatusFilter, type InviteKindFilter } from '../../api/hooks/useBankConnectInvites';
 import { Pagination } from '../../components/ui/Pagination';
 import { useFeatureFlag } from '../../api/hooks/useFeatureFlag';
@@ -40,7 +41,17 @@ interface PlaidItemDetail {
 function PlaidLinkButton({ onSuccess }: { onSuccess: (publicToken: string, metadata: PlaidLinkOnSuccessMetadata) => void }) {
   const createLink = useCreateLinkToken();
   const [linkToken, setLinkToken] = useState<string | null>(null);
-  const startLink = async () => { const r = await createLink.mutateAsync(); setLinkToken(r.linkToken); };
+  const toast = useToast();
+  // A refusal (for example Plaid not set up on this server) is shown; the
+  // button used to just stop spinning.
+  const startLink = async () => {
+    try {
+      const r = await createLink.mutateAsync();
+      setLinkToken(r.linkToken);
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : 'Could not start the bank connection.');
+    }
+  };
   const { open, ready } = usePlaidLink({
     token: linkToken,
     onSuccess: (pt, m) => { onSuccess(pt, m); setLinkToken(null); },
@@ -55,6 +66,14 @@ function PlaidLinkButton({ onSuccess }: { onSuccess: (publicToken: string, metad
 // InviteClientModal; connections made through an invite land in the
 // "Connected via Plaid" list below like any other, ready to map.
 const INVITE_PAGE_SIZES = ['10', '25', '50'];
+
+/** Said after "sent via …" when one channel has no service behind it, so
+ *  nobody assumes a text or an email went out that did not. */
+function notConfiguredNote(notConfigured?: Array<'email' | 'sms'>): string {
+  if (!notConfigured || notConfigured.length === 0) return '';
+  const parts = notConfigured.map((c) => (c === 'sms' ? 'text messaging is not set up' : 'email is not set up'));
+  return ` (${parts.join('; ')})`;
+}
 
 function BankConnectInvitesCard() {
   const [status, setStatus] = useState<InviteStatusFilter | ''>('');
@@ -76,6 +95,12 @@ function BankConnectInvitesCard() {
   const resend = useResendBankConnectInvite();
   const revoke = useRevokeBankConnectInvite();
   const toast = useToast();
+  // Revoking kills the client's link for good, so it asks first.
+  const [confirmRevoke, setConfirmRevoke] = useState<BankConnectInviteRow | null>(null);
+  // Resend replaces the link the client already has, so it asks first too.
+  const [confirmResend, setConfirmResend] = useState<BankConnectInviteRow | null>(null);
+  // A resend that could not be sent: the new link, shown once to copy.
+  const [undelivered, setUndelivered] = useState<UndeliveredInvite | null>(null);
 
   const invites = data?.invites ?? [];
   const total = data?.total ?? 0;
@@ -88,7 +113,7 @@ function BankConnectInvitesCard() {
   // filter on, an empty result still shows the bar so it can be cleared.
   if (isLoading || (!filtered && total === 0)) return null;
 
-  const badge = (s: BankConnectInviteRow['status']) => {
+  const badge = (s: BankConnectInviteRow['status'], sentVia?: BankConnectInviteRow['sentVia']) => {
     const map: Record<BankConnectInviteRow['status'], string> = {
       sent: 'bg-gray-100 text-gray-700',
       viewed: 'bg-blue-100 text-blue-700',
@@ -96,7 +121,9 @@ function BankConnectInvitesCard() {
       expired: 'bg-amber-100 text-amber-700',
       revoked: 'bg-red-100 text-red-600',
     };
-    return <span className={`px-2 py-0.5 rounded text-xs font-medium ${map[s]}`}>{s}</span>;
+    // An invite nobody was sent (no mail / text service) must not read "sent".
+    const label = s === 'sent' && sentVia === 'link' ? 'not sent' : s;
+    return <span className={`px-2 py-0.5 rounded text-xs font-medium ${map[s]}`}>{label}</span>;
   };
 
   const selectCls = 'rounded-md border border-gray-300 bg-white px-2 py-1 text-sm text-gray-700';
@@ -146,36 +173,37 @@ function BankConnectInvitesCard() {
             <span className="flex items-center gap-1 text-gray-400">
               {(inv.sentVia === 'email' || inv.sentVia === 'both') && <Mail className="h-3.5 w-3.5" />}
               {(inv.sentVia === 'sms' || inv.sentVia === 'both') && <MessageSquare className="h-3.5 w-3.5" />}
+              {inv.sentVia === 'link' && (
+                <span className="inline-flex items-center gap-1 text-xs text-amber-700" title="Nothing was emailed or texted. The link was given to staff to send by hand.">
+                  <Link2 className="h-3.5 w-3.5" /> link copied by staff
+                </span>
+              )}
             </span>
             {inv.kind === 'repair' && (
               <span className="px-2 py-0.5 rounded text-xs font-medium bg-purple-100 text-purple-700">
                 login fix{inv.autoSent ? ' · auto' : ''}
               </span>
             )}
-            {badge(inv.status)}
+            {badge(inv.status, inv.sentVia)}
             {inv.status === 'connected' && inv.connectionsCount > 0 && (
               <span className="text-xs text-green-700">{inv.connectionsCount} connection{inv.connectionsCount === 1 ? '' : 's'}</span>
             )}
             <span className="text-xs text-gray-400 ml-auto">
-              sent {new Date(inv.sentAt).toLocaleDateString()} · expires {new Date(inv.expiresAt).toLocaleDateString()}
+              {inv.sentVia === 'link' ? 'created' : 'sent'} {new Date(inv.sentAt).toLocaleDateString()} · expires {new Date(inv.expiresAt).toLocaleDateString()}
             </span>
             {inv.status !== 'revoked' && (
               <Button size="sm" variant="ghost"
                 loading={resend.isPending && resend.variables === inv.id}
-                onClick={() => resend.mutate(inv.id, {
-                  onSuccess: (r) => toast.success(`Invite re-sent via ${r.channels.join(' + ')} — the old link no longer works.`),
-                  onError: (err) => toast.error(err instanceof Error ? err.message : 'Resend failed.'),
-                })}>
+                onClick={() => setConfirmResend(inv)}>
                 Resend
               </Button>
             )}
             {(inv.status === 'sent' || inv.status === 'viewed' || inv.status === 'connected') && (
               <Button size="sm" variant="ghost"
                 loading={revoke.isPending && revoke.variables === inv.id}
-                onClick={() => revoke.mutate(inv.id, {
-                  onSuccess: () => toast.success('Invite revoked — the link is dead.'),
-                  onError: (err) => toast.error(err instanceof Error ? err.message : 'Revoke failed.'),
-                })}>
+                aria-label={`Revoke the invite for ${inv.recipientName}`}
+                title="Revoke this invite"
+                onClick={() => setConfirmRevoke(inv)}>
                 <Trash2 className="h-3.5 w-3.5 text-red-500" />
               </Button>
             )}
@@ -196,6 +224,50 @@ function BankConnectInvitesCard() {
           />
         </div>
       )}
+      <ConfirmDialog
+        open={confirmResend !== null}
+        title="Make a new link for this invite?"
+        message={`A new link is made for ${confirmResend?.recipientName ?? 'the client'} and the link they have now stops working. It is sent the same way as before. If email or text messaging is not set up on this server, nothing is sent: you get the new link to copy and send yourself.`}
+        confirmLabel="Make new link"
+        onCancel={() => setConfirmResend(null)}
+        onConfirm={() => {
+          const inv = confirmResend;
+          setConfirmResend(null);
+          if (inv) resend.mutate(inv.id, {
+            onSuccess: (r) => {
+              const link = undeliveredLink(r);
+              if (link) {
+                // Not sent: never say "re-sent". Show the new link to copy.
+                setUndelivered({ link, recipientName: inv.recipientName, notConfigured: r.notConfigured, replaced: true });
+                return;
+              }
+              if (r.channels.length === 0) {
+                toast.error('The invite was not sent: no email or text service is set up on this server.');
+                return;
+              }
+              toast.success(`Invite re-sent via ${r.channels.join(' + ')}${notConfiguredNote(r.notConfigured)} — the old link no longer works.`);
+            },
+            onError: (err) => toast.error(err instanceof Error ? err.message : 'Resend failed.'),
+          });
+        }}
+      />
+      {undelivered && <InviteLinkBox invite={undelivered} onClose={() => setUndelivered(null)} />}
+      <ConfirmDialog
+        open={confirmRevoke !== null}
+        title="Revoke this invite?"
+        message={`The link sent to ${confirmRevoke?.recipientName ?? 'the client'} stops working. This cannot be undone; to let them connect later, send a new invite.`}
+        confirmLabel="Revoke invite"
+        variant="danger"
+        onCancel={() => setConfirmRevoke(null)}
+        onConfirm={() => {
+          const inv = confirmRevoke;
+          setConfirmRevoke(null);
+          if (inv) revoke.mutate(inv.id, {
+            onSuccess: () => toast.success('Invite revoked — the link is dead.'),
+            onError: (err) => toast.error(err instanceof Error ? err.message : 'Revoke failed.'),
+          });
+        }}
+      />
     </div>
   );
 }
@@ -205,18 +277,32 @@ function BankConnectInvitesCard() {
 function SendRepairLinkButton({ itemId }: { itemId: string }) {
   const toast = useToast();
   const sendRepair = useSendRepairInvite();
+  // The fix link could not be sent: shown once for staff to copy.
+  const [undelivered, setUndelivered] = useState<UndeliveredInvite | null>(null);
   const send = async () => {
     try {
       const r = await sendRepair.mutateAsync({ itemId });
-      toast.success(`Fix-login link sent to ${r.recipientName} (${r.channels.join(' + ')})`);
+      const link = undeliveredLink(r);
+      if (link) {
+        setUndelivered({ link, recipientName: r.recipientName, notConfigured: r.notConfigured });
+        return;
+      }
+      if (r.channels.length === 0) {
+        toast.error('The fix link was not sent: no email or text service is set up on this server.');
+        return;
+      }
+      toast.success(`Fix-login link sent to ${r.recipientName} (${r.channels.join(' + ')})${notConfiguredNote(r.notConfigured)}`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not send the fix link');
     }
   };
   return (
-    <Button size="sm" variant="secondary" onClick={send} loading={sendRepair.isPending}>
-      <Send className="h-3.5 w-3.5 mr-1" />Email fix link
-    </Button>
+    <>
+      <Button size="sm" variant="secondary" onClick={send} loading={sendRepair.isPending}>
+        <Send className="h-3.5 w-3.5 mr-1" />Email fix link
+      </Button>
+      {undelivered && <InviteLinkBox invite={undelivered} onClose={() => setUndelivered(null)} />}
+    </>
   );
 }
 
@@ -258,10 +344,15 @@ export function BankConnectionsPage() {
   const [resyncId, setResyncId] = useState<string | null>(null);
   const toast = useToast();
   const unmapCompany = useUnmapCompany();
+  const toggleSync = useTogglePlaidSync();
+  // Lines that arrived while an account was paused or not yet mapped were
+  // skipped and the bank will not resend them on a normal sync. After a
+  // resume or a late mapping, say so on that connection and offer Re-import.
+  const [replayHint, setReplayHint] = useState<{ itemId: string; reason: 'paused' | 'unmapped' } | null>(null);
   const [showImport, setShowImport] = useState(false);
   const [showInvite, setShowInvite] = useState(false);
   const invitesEnabled = useFeatureFlag('BANK_CONNECT_INVITES_V1') === true;
-  const [mappingData, setMappingData] = useState<{ accounts: PlaidAccount[]; hiddenAccountCount: number } | null>(null);
+  const [mappingData, setMappingData] = useState<{ accounts: PlaidAccount[]; hiddenAccountCount: number; hintItemId?: string } | null>(null);
   const [remapAccount, setRemapAccount] = useState<PlaidAccount | null>(null);
   const [disconnectItem, setDisconnectItem] = useState<{ id: string; name: string } | null>(null);
   const [showActivity, setShowActivity] = useState<string | null>(null);
@@ -293,12 +384,31 @@ export function BankConnectionsPage() {
         setDuplicateBlocked(message);
         return;
       }
-      throw err;
+      // Nothing above this call catches a rejection (it runs inside Plaid
+      // Link's callback), so say what the server said.
+      toast.error(message || 'The bank connection could not be saved. Try Connect Bank again.');
+      return;
     }
+
+    // The connection is saved at this point; only reading its accounts can
+    // still fail. Then the Map button on the connection does the same job.
+    const readDetail = async (itemId: string): Promise<PlaidItemDetail | null> => {
+      try {
+        return await apiClient<PlaidItemDetail>(`/plaid/items/${itemId}`);
+      } catch (err) {
+        toast.error(
+          `The bank is connected, but its accounts could not be loaded${err instanceof Error && err.message ? ` (${err.message})` : ''}. Use Map on the connection to finish.`,
+          { durationMs: 9000 },
+        );
+        refetch();
+        return null;
+      }
+    };
 
     // If existing institution was detected, show the choice dialog
     if (result.isExisting && result.item) {
-      const detail = await apiClient<PlaidItemDetail>(`/plaid/items/${result.item.id}`);
+      const detail = await readDetail(result.item.id);
+      if (!detail) return;
       setExistingInstitution({
         publicToken,
         metadata,
@@ -320,10 +430,11 @@ export function BankConnectionsPage() {
     }
 
     if (result.item?.id) {
-      const detail = await apiClient<PlaidItemDetail>(`/plaid/items/${result.item.id}`);
+      const detail = await readDetail(result.item.id);
+      if (!detail) return;
       setMappingData({ accounts: detail.accounts || [], hiddenAccountCount: detail.hiddenAccountCount || 0 });
     }
-  }, [exchangeToken, toast]);
+  }, [exchangeToken, toast, refetch]);
 
   if (legacyLoading || plaidLoading) return <LoadingSpinner className="py-12" />;
   // Both queries are surfaced independently so an admin can tell which
@@ -370,7 +481,10 @@ export function BankConnectionsPage() {
         variant="danger"
         onCancel={() => setUnmapCompanyId(null)}
         onConfirm={() => {
-          if (unmapCompanyId) unmapCompany.mutate({ itemId: unmapCompanyId });
+          if (unmapCompanyId) unmapCompany.mutate({ itemId: unmapCompanyId }, {
+            onSuccess: () => toast.success('Company disconnected from this bank connection.'),
+            onError: (e) => toast.error(e instanceof Error && e.message ? e.message : 'Could not disconnect the company.'),
+          });
           setUnmapCompanyId(null);
         }}
       />
@@ -446,7 +560,7 @@ export function BankConnectionsPage() {
                           msg += ' The bank was asked for fresh data — if transactions are still missing, sync again in a minute.';
                         }
                         if (r.skippedByStartDate) {
-                          msg += ` ${r.skippedByStartDate} older transaction${r.skippedByStartDate === 1 ? ' was' : 's were'} skipped (dated before the sync start date — use Re-import to fetch them).`;
+                          msg += ` ${r.skippedByStartDate} older transaction${r.skippedByStartDate === 1 ? ' was' : 's were'} skipped because ${r.skippedByStartDate === 1 ? 'it is' : 'they are'} dated before the account’s start date. To bring them in, move the start date earlier: click the pencil beside the account.`;
                         }
                         toast.success(msg);
                       },
@@ -454,7 +568,12 @@ export function BankConnectionsPage() {
                     })} loading={syncItem.isPending} title="Sync new transactions"><RefreshCw className="h-4 w-4" /></Button>
                     <Button variant="ghost" size="sm" onClick={() => setResyncId(item.id)} loading={resyncItem.isPending && resyncId === item.id} title="Re-import all transactions (reset sync)"><RotateCcw className="h-4 w-4" /></Button>
                     {unassigned.length > 0 && (
-                      <Button variant="secondary" size="sm" onClick={() => setMappingData({ accounts: item.accounts ?? [], hiddenAccountCount: item.hiddenAccountCount || 0 })}>Map</Button>
+                      <Button variant="secondary" size="sm" onClick={() => setMappingData({
+                        accounts: item.accounts ?? [],
+                        hiddenAccountCount: item.hiddenAccountCount || 0,
+                        // Only a connection that has synced before has skipped anything.
+                        ...(item.lastSyncAt ? { hintItemId: item.id } : {}),
+                      })}>Map</Button>
                     )}
                     <Button variant="ghost" size="sm" onClick={() => setShowActivity(showActivity === item.id ? null : item.id)} title="Activity"><Clock className="h-4 w-4" /></Button>
                     <Button variant="ghost" size="sm" onClick={() => setUnmapCompanyId(item.id)} title="Disconnect company">
@@ -472,7 +591,20 @@ export function BankConnectionsPage() {
                       <div key={acct.id} className="flex items-center justify-between text-sm py-1.5">
                         <div className="flex items-center gap-2">
                           <input type="checkbox" checked={acct.mapping?.isSyncEnabled !== false}
-                            onChange={(e) => apiClient(`/plaid/accounts/${acct.id}/sync-toggle`, { method: 'PUT', body: JSON.stringify({ enabled: e.target.checked }) }).then(() => refetch())}
+                            aria-label={`Import transactions for ${acct.name ?? 'this account'}`}
+                            title="Untick to pause importing for this account"
+                            disabled={toggleSync.isPending}
+                            onChange={(e) => {
+                              const enabled = e.target.checked;
+                              toggleSync.mutate({ accountId: acct.id, enabled }, {
+                                onSuccess: () => {
+                                  refetch();
+                                  if (enabled) setReplayHint({ itemId: item.id, reason: 'paused' });
+                                  else toast.info(`Importing is paused for ${acct.name ?? 'this account'}. Transactions that arrive while it is paused are not imported.`);
+                                },
+                                onError: (err) => toast.error(err instanceof Error && err.message ? err.message : 'Could not change the setting for this account.'),
+                              });
+                            }}
                             className="rounded border-gray-300 text-primary-600 h-3.5 w-3.5" />
                           <span className="text-gray-700">{acct.name} {acct.mask && `(****${acct.mask})`}</span>
                           {acct.mapping?.syncStartDate && <span className="text-xs text-gray-400">from {acct.mapping.syncStartDate}</span>}
@@ -511,6 +643,21 @@ export function BankConnectionsPage() {
                         <span className="text-xs text-amber-600">Not mapped</span>
                       </div>
                     ))}
+                  </div>
+                )}
+
+                {replayHint?.itemId === item.id && (
+                  <div role="status" className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    <span>
+                      {replayHint.reason === 'paused'
+                        ? 'Transactions that arrived while this account was paused were not imported.'
+                        : 'Transactions that arrived before this account was mapped were not imported.'}
+                      {' '}Run Re-import all to fetch them. Nothing is duplicated.
+                    </span>
+                    <span className="flex items-center gap-2">
+                      <Button size="sm" variant="secondary" onClick={() => { setReplayHint(null); setResyncId(item.id); }}>Re-import all</Button>
+                      <Button size="sm" variant="ghost" onClick={() => setReplayHint(null)}>Dismiss</Button>
+                    </span>
                   </div>
                 )}
 
@@ -570,7 +717,11 @@ export function BankConnectionsPage() {
 
       {showImport && <BankImportModal onClose={() => setShowImport(false)} />}
       {showInvite && <InviteClientModal onClose={() => setShowInvite(false)} />}
-      {mappingData && <PlaidMappingWizard accounts={mappingData.accounts} hiddenAccountCount={mappingData.hiddenAccountCount} onClose={() => setMappingData(null)} onComplete={() => { setMappingData(null); refetch(); }} />}
+      {mappingData && <PlaidMappingWizard accounts={mappingData.accounts} hiddenAccountCount={mappingData.hiddenAccountCount} onClose={() => setMappingData(null)} onComplete={() => {
+        if (mappingData.hintItemId) setReplayHint({ itemId: mappingData.hintItemId, reason: 'unmapped' });
+        setMappingData(null);
+        refetch();
+      }} />}
       {remapAccount && <RemapAccountModal account={remapAccount} onClose={() => setRemapAccount(null)} onSaved={() => { setRemapAccount(null); refetch(); }} />}
       {disconnectItem && <DisconnectDialog itemId={disconnectItem.id} institutionName={disconnectItem.name} onClose={() => setDisconnectItem(null)} onRemoved={() => { setDisconnectItem(null); refetch(); }} />}
       {fullDisconnect && (

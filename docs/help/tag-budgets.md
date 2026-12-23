@@ -15,31 +15,27 @@ or a consulting department.
   The Budget vs. Actuals report automatically filters actuals to that tag;
   you don't add a tag filter on top.
 
-You can run both at the same time. A company-wide 2026 plan and a
-"Project Apollo 2026" tag-scoped plan coexist without fighting — each
-reports against its own scope.
-
-You can also keep **multiple budgets** for the same tag and fiscal year
-(e.g., Conservative vs. Aggressive scenarios). Pick which one the report
-runs against at report time.
+Each client file can have **one budget per fiscal year**. That one budget
+is either company-wide or scoped to a tag. If a budget for the year already
+exists, the Budgets page opens it, and a message names it if you try to
+make a second one. Pick another year, or change the budget that exists.
 
 ## Creating a budget
 
-1. Go to **Budgets** → **New budget**.
-2. Pick a **Fiscal year start**. Use any date — non-calendar fiscal years
-   (June-end, September-end) are supported.
-3. Pick a **Period type**:
+1. Go to **Budgets** (under Reporting in the sidebar).
+2. Pick the **Fiscal Year**. If that year has no budget yet, the boxes
+   below appear.
+3. Under **Scope**, optionally pick a tag to scope the budget. Leave it
+   empty for company-wide.
+4. Pick the **Period**:
    - **Monthly** — 12 cells per account.
    - **Quarterly** — 4 cells per account.
    - **Annual** — 1 cell per account.
-4. Optionally pick a **Tag** to scope the budget. Leave empty for company-wide.
-5. Give the budget a name. Names are unique per tenant per fiscal-year start,
-   so use the name to distinguish scenarios ("2026 Plan — Conservative").
-6. Pick a status: **Draft** (planning), **Active** (in use), **Archived**
-   (historical).
-7. Save.
+5. Pick the **Status**: **Active** (in use), **Draft** (planning) or
+   **Archived** (historical).
+6. Click **Create Budget for {year}**.
 
-The editor opens on an empty grid.
+A window then asks how to start (see the next section).
 
 ## Quick-setup options
 

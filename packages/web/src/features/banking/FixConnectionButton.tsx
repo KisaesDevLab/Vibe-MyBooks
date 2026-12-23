@@ -13,6 +13,7 @@ import { usePlaidLink } from 'react-plaid-link';
 import { useCreateUpdateLinkToken } from '../../api/hooks/usePlaid';
 import { Button } from '../../components/ui/Button';
 import { apiClient } from '../../api/client';
+import { useToast } from '../../components/ui/Toaster';
 import { Wrench } from 'lucide-react';
 
 export function FixConnectionButton({ itemId, onRepaired, label = 'Fix Now' }: {
@@ -22,9 +23,15 @@ export function FixConnectionButton({ itemId, onRepaired, label = 'Fix Now' }: {
 }) {
   const createUpdateLink = useCreateUpdateLinkToken();
   const [linkToken, setLinkToken] = useState<string | null>(null);
+  const toast = useToast();
+  // A refusal is shown; the button used to just stop spinning.
   const startFix = async () => {
-    const r = await createUpdateLink.mutateAsync(itemId);
-    setLinkToken(r.linkToken);
+    try {
+      const r = await createUpdateLink.mutateAsync(itemId);
+      setLinkToken(r.linkToken);
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : 'Could not start the login repair.');
+    }
   };
   const { open, ready } = usePlaidLink({
     token: linkToken,

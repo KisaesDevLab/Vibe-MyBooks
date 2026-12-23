@@ -10,7 +10,8 @@ import { useDetailTypes } from '../../api/hooks/useDetailTypes';
 import { SortableTh } from '../../components/ui/SortableTh';
 import { useColumnView } from '../../hooks/useColumnView';
 import { booleanSetToParam } from '../../utils/columnView';
-import { useAccounts, useDeactivateAccount, useExportAccounts } from '../../api/hooks/useAccounts';
+import { useAccounts, useDeactivateAccount, useExportAccounts, useUpdateAccount } from '../../api/hooks/useAccounts';
+import { useToast } from '../../components/ui/Toaster';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
@@ -72,6 +73,8 @@ export function AccountsListPage() {
 
   const { data, isLoading, isError, refetch } = useAccounts(filters);
   const deactivateAccount = useDeactivateAccount();
+  const updateAccount = useUpdateAccount();
+  const toast = useToast();
   const exportAccounts = useExportAccounts();
 
   if (isLoading) return <LoadingSpinner className="py-12" />;
@@ -196,10 +199,33 @@ export function AccountsListPage() {
                     )}
                     {!account.isSystem && account.isActive && (
                       <button
-                        onClick={(e) => { e.stopPropagation(); deactivateAccount.mutate(account.id); }}
-                        className="text-xs text-red-600 hover:text-red-800"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          // The server refuses a system account or one with a balance: say why.
+                          deactivateAccount.mutate(account.id, {
+                            onError: (err) => toast.error(err instanceof Error ? err.message : 'Could not deactivate the account.'),
+                          });
+                        }}
+                        disabled={deactivateAccount.isPending && deactivateAccount.variables === account.id}
+                        className="text-xs text-red-600 hover:text-red-800 disabled:text-gray-400 disabled:cursor-not-allowed"
                       >
                         Deactivate
+                      </button>
+                    )}
+                    {!account.isActive && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          updateAccount.mutate({ id: account.id, isActive: true }, {
+                            onSuccess: () => toast.success(`${account.name} is active again.`),
+                            // For example a merged account, which names the account that was kept.
+                            onError: (err) => toast.error(err instanceof Error ? err.message : 'Could not reactivate the account.'),
+                          });
+                        }}
+                        disabled={updateAccount.isPending && updateAccount.variables?.id === account.id}
+                        className="text-xs text-primary-600 hover:text-primary-800 disabled:text-gray-400 disabled:cursor-not-allowed"
+                      >
+                        Reactivate
                       </button>
                     )}
                   </td>

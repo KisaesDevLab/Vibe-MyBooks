@@ -176,6 +176,10 @@ describe('Reconciliation history — undo', () => {
     expect(undo).toHaveLength(1);
     expect(screen.getByText('Locked')).toBeInTheDocument();
     fireEvent.click(undo[0]!);
+    // Undo asks first: nothing is sent until the confirmation is answered.
+    expect(undoMutate).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog').textContent).toMatch(/Every tick is removed and both sign-offs are cancelled/);
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, undo it' }));
     expect(undoMutate).toHaveBeenCalledWith({ id: 'r2', mode: 'clear_checks' }, expect.anything());
   });
 
@@ -194,6 +198,7 @@ describe('Reconciliation history — undo', () => {
     renderRoute(<ReconciliationHistoryPage />);
     fireEvent.click(screen.getByRole('button', { name: 'pick account' }));
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, undo it' }));
     fireEvent.click(screen.getByRole('button', { name: 'Undo reconciliation' }));
     expect(undoMutate).toHaveBeenLastCalledWith({ id: 'r2', mode: 'clear_checks', overrideConfirmed: true }, expect.anything());
   });

@@ -28,18 +28,29 @@ const QUICK_DATES = [
 
 export function PlaidMappingWizard({ accounts, hiddenAccountCount = 0, onClose, onComplete }: Props) {
   const [step, setStep] = useState<1 | 2>(1);
-  const [mappings, setMappings] = useState<Record<string, { tenantId: string; coaAccountId: string; syncStartDate: string; skip: boolean }>>({});
+  const [mappings, setMappings] = useState<Record<string, { coaAccountId: string; syncStartDate: string; skip: boolean }>>({});
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  // Accounts already mapped by this window (a later one may be refused), and
+  // why each refused account was refused.
+  const [done, setDone] = useState<Set<string>>(new Set());
+  const [failures, setFailures] = useState<Record<string, string>>({});
   const assignAccount = useAssignPlaidAccount();
 
-  // User's accessible companies
+  // The server maps into the client the user is signed in to, never another
+  // one, so this window names that client instead of offering a choice.
   const { data: authData } = useQuery({
     queryKey: ['auth', 'me'],
-    queryFn: () => apiClient<{ accessibleTenants?: Array<{ tenantId: string; tenantName: string }> }>('/auth/me'),
+    queryFn: () => apiClient<{
+      user?: { tenantId?: string };
+      activeTenantId?: string;
+      accessibleTenants?: Array<{ tenantId: string; tenantName: string }>;
+    }>('/auth/me'),
   });
   const accessibleTenants = authData?.accessibleTenants || [];
   const hasMultipleCompanies = accessibleTenants.length > 1;
+  const activeTenantId = authData?.activeTenantId ?? authData?.user?.tenantId;
+  const currentClientName = accessibleTenants.find((t) => t.tenantId === activeTenantId)?.tenantName ?? '';
 
   // COA accounts for the current tenant
   const { data: coaData } = useQuery({
@@ -50,30 +61,49 @@ export function PlaidMappingWizard({ accounts, hiddenAccountCount = 0, onClose, 
     isFeedableAccount(a),
   );
 
-  const unassigned = accounts.filter((a) => !a.mapping);
-  const assigned = accounts.filter((a) => a.mapping);
+  const unassigned = accounts.filter((a) => !a.mapping && !done.has(a.id));
+  const assigned = accounts.filter((a) => a.mapping || done.has(a.id));
 
-  const getMapping = (id: string) => mappings[id] || { tenantId: '', coaAccountId: '', syncStartDate: QUICK_DATES[1]!.value(), skip: false };
+  const getMapping = (id: string) => mappings[id] || { coaAccountId: '', syncStartDate: QUICK_DATES[1]!.value(), skip: false };
   const setField = (id: string, field: keyof ReturnType<typeof getMapping>, value: string | boolean) => {
     setMappings((m) => ({ ...m, [id]: { ...getMapping(id), [field]: value } }));
   };
 
+  // Each account is saved on its own: one refusal (wrong account type, an
+  // account already linked) no longer leaves the button spinning forever with
+  // the earlier accounts mapped. Refused accounts stay in the window with the
+  // server's reason so they can be fixed and saved again.
   const handleSave = async () => {
     setSaving(true);
-    for (const acct of unassigned) {
-      const m = getMapping(acct.id);
-      if (m.skip || !m.coaAccountId) continue;
-      await assignAccount.mutateAsync({
-        accountId: acct.id,
-        tenantId: m.tenantId || undefined,
-        coaAccountId: m.coaAccountId,
-        syncStartDate: m.syncStartDate || null,
-      });
+    const nextDone = new Set(done);
+    const nextFailures: Record<string, string> = {};
+    try {
+      for (const acct of unassigned) {
+        const m = getMapping(acct.id);
+        if (m.skip || !m.coaAccountId) continue;
+        try {
+          await assignAccount.mutateAsync({
+            accountId: acct.id,
+            coaAccountId: m.coaAccountId,
+            syncStartDate: m.syncStartDate || null,
+          });
+          nextDone.add(acct.id);
+        } catch (err) {
+          nextFailures[acct.id] = err instanceof Error && err.message ? err.message : 'This account could not be mapped.';
+        }
+      }
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
+    setDone(nextDone);
+    setFailures(nextFailures);
+    if (Object.keys(nextFailures).length > 0) return;
     setSaved(true);
     setTimeout(onComplete, 1000);
   };
+  const failedCount = Object.keys(failures).length;
+  // Closing after a partial save still refreshes the page behind.
+  const handleClose = () => (done.size > 0 ? onComplete() : onClose());
 
   const mappedCount = unassigned.filter((a) => !getMapping(a.id).skip && getMapping(a.id).coaAccountId).length;
 
@@ -94,6 +124,18 @@ export function PlaidMappingWizard({ accounts, hiddenAccountCount = 0, onClose, 
             <p className="text-sm text-gray-500 mb-4">
               {step === 1 ? 'Choose which accounts to import.' : 'Assign each account to a COA entry and set a sync start date.'}
             </p>
+
+            <p className="text-xs text-gray-600 mb-4">
+              Accounts are mapped to {currentClientName || 'the client you are working in'}.
+              {hasMultipleCompanies && ' Switch client to map the others.'}
+            </p>
+
+            {failedCount > 0 && (
+              <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                {failedCount} account{failedCount !== 1 ? 's were' : ' was'} not mapped. Fix {failedCount !== 1 ? 'them' : 'it'} below and save again.
+                {done.size > 0 && ` ${done.size} other account${done.size !== 1 ? 's were' : ' was'} mapped.`}
+              </p>
+            )}
 
             {hiddenAccountCount > 0 && (
               <p className="text-xs text-gray-400 mb-4">{hiddenAccountCount} other account{hiddenAccountCount > 1 ? 's' : ''} assigned to other companies</p>
@@ -133,20 +175,12 @@ export function PlaidMappingWizard({ accounts, hiddenAccountCount = 0, onClose, 
                         </label>
                       </div>
 
+                      {failures[acct.id] && (
+                        <p role="alert" className="mb-2 text-xs text-red-700">Not mapped. {failures[acct.id]}</p>
+                      )}
+
                       {!m.skip && (
                         <div className="space-y-3">
-                          {hasMultipleCompanies && (
-                            <div>
-                              <label className="block text-xs font-medium text-gray-700 mb-1">Company</label>
-                              <select className="block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
-                                value={m.tenantId} onChange={(e) => setField(acct.id, 'tenantId', e.target.value)}>
-                                <option value="">Current company</option>
-                                {accessibleTenants.map((t) => (
-                                  <option key={t.tenantId} value={t.tenantId}>{t.tenantName}</option>
-                                ))}
-                              </select>
-                            </div>
-                          )}
                           <div>
                             <label className="block text-xs font-medium text-gray-700 mb-1">Chart of Accounts</label>
                             <select className="block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
@@ -181,7 +215,7 @@ export function PlaidMappingWizard({ accounts, hiddenAccountCount = 0, onClose, 
             )}
 
             <div className="flex justify-end gap-3 mt-6">
-              <Button variant="secondary" onClick={onClose}>Cancel</Button>
+              <Button variant="secondary" onClick={handleClose}>{done.size > 0 ? 'Close' : 'Cancel'}</Button>
               <Button onClick={handleSave} loading={saving} disabled={mappedCount === 0}>
                 Save & Start Syncing ({mappedCount} account{mappedCount !== 1 ? 's' : ''})
               </Button>

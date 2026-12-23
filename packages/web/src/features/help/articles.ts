@@ -58,7 +58,8 @@ Go to **Settings > Preferences** to configure:
 Your company is seeded with a default Chart of Accounts. You can customize it under **Chart of Accounts** in the sidebar:
 - Add new accounts as needed
 - Edit account names and numbers
-- System accounts (marked with a lock icon) cannot be deleted
+- System accounts (marked with a shield icon) cannot be deleted
+- To see accounts that were deactivated, set the status filter to **Inactive**. Each inactive row has **Reactivate**. Contacts and Items work the same way
 
 ### Next Steps
 Once your company is configured, you can start recording transactions, setting up contacts, and creating invoices.
@@ -86,7 +87,7 @@ The row of shortcut cards under the page title jumps straight to the most common
 A bar chart comparing monthly revenue and expenses. Use the period picker to show the last 3, 6, 12, or 24 months, or year to date — the choice is remembered on this browser.
 
 ### Cash Position
-Lists every active bank account and credit card with its current balance. **Click any line to open that account's register**, where you can review, add, or edit its transactions.
+Lists every active bank account and credit card with its current balance. **Click any line to open that account's register**, where you can review and add transactions. Click a row in the register to open that transaction for editing.
 
 ### Receivables, Payables, and Action Items
 - **Receivables** — outstanding and overdue invoice totals, with a link to the AR Aging report
@@ -191,22 +192,24 @@ Vibe MyBooks supports multiple companies under a single user account — ideal f
 
 ### Adding a Company
 1. Click the **company switcher** at the top of the sidebar
-2. Click **+ Add Company**
+2. Choose one of the options at the bottom of the list. Which ones you see depends on your role and on how the installation is set up:
+   - **New Business (separate books)** — a fully separate business with its own books, users and settings. You become its owner and are switched into it right away
+   - **New Company (no owner)** — for accountants and bookkeepers adding a client. No users are added; invite an owner or bookkeeper from **Settings > Team** after switching to it
 3. Enter the business name, entity type, and business type (restaurant, consulting, retail, etc.)
-4. The new company is created with its own Chart of Accounts, seeded from the template for that business type (industry revenue and expense accounts included). You can add, rename or deactivate accounts afterward.
+4. The new company is created, and the Chart of Accounts is seeded from the template for that business type (industry revenue and expense accounts included). You can add, rename or deactivate accounts afterward.
 
 ### Switching Companies
 - Click the **company switcher** dropdown in the sidebar
 - Select the company you want to work in
 - All data (transactions, contacts, invoices, reports) updates immediately — no re-login needed
 
-### Company Isolation
-Each company has completely separate data:
-- Its own Chart of Accounts, contacts, transactions, and invoices
-- Its own email (SMTP) settings
-- Its own preferences (fiscal year, tax rate, etc.)
+### What Each Company Keeps Separate
+Each company has its own:
+- Transactions, invoices and bills
+- Email (SMTP) settings
+- Preferences (fiscal year, tax rate, etc.)
 
-Data from one company is never visible in another.
+The Chart of Accounts, contacts and tags are shared by every company in the same client file. Reports and the transaction, invoice, bill and bank feed lists show only the company you are working in.
 
 ### The Clients Screen
 If you work across several clients, **View all clients…** at the bottom of the
@@ -233,7 +236,7 @@ Two columns tell you where the work is without opening each client:
     id: 'bulk-import',
     title: 'Bulk Import from Excel or QuickBooks',
     category: 'Getting Started',
-    summary: 'Import your chart of accounts, contacts, trial balance, and transactions from Excel templates or another accounting system.',
+    summary: 'Import your chart of accounts, contacts, trial balance, and transactions from Excel templates or another accounting system, and undo an import.',
     body: `
 ## Bulk Import from Excel or QuickBooks
 
@@ -241,7 +244,7 @@ Two columns tell you where the work is without opening each client:
 
 ### What You Can Import
 - **Chart of Accounts**
-- **Contacts** (customers / vendors)
+- **Contacts** (customers / vendors). For a simple list you can also use **Import** on the **Contacts** page ("Import Contacts from CSV"). It reads quoted values, so a name such as "Smith, John" in quotes stays one field
 - **Trial Balance** — posted as a balanced opening journal entry
 - **GL Transactions** — historical activity
 
@@ -260,6 +263,18 @@ With **Generic** selected, click **Download template** for a ready-to-fill workb
 1. Choose what to import and the source system, then upload your file
 2. Review the **validation preview** — row counts, matched accounts, and any problems are shown before anything is written
 3. Click **Commit** to post. A success link takes you straight to the transactions that were just imported
+
+### Undoing an Import
+A committed import has an **Undo import** button on its page. Only an owner or an accountant sees it. A bookkeeper who has the Bulk Import permission is told to ask one of them.
+
+1. Take a backup first (**Settings > Backup & Restore**)
+2. Open the import and click **Undo import**
+3. Confirm. The undo permanently removes every entry, contact, item, tag and account the import created. It cannot be reversed
+4. The undo runs in the background. The page shows progress and then "Import undone"
+
+An import cannot be undone once something it created has been used, for example reconciled, deposited, paid or edited. The page lists the reasons and nothing is removed. Reverse those items first, or restore the backup you took before the import. An import with entries in a closed period is not undone either.
+
+Imports made by older versions may have no **Undo import** button.
 `,
   },
 
@@ -432,16 +447,34 @@ Batch Entry lets you enter multiple transactions quickly in a spreadsheet-like g
 
 ### How to Use
 1. Go to **Transactions > Batch Entry** in the sidebar
-2. Each row is a transaction — fill in the date, type, contact, category, amount, and memo
-3. Use **Tab** to move between fields and **Enter** to advance to the next row
-4. Click **Save All** when done
+2. Choose the **Transaction type** at the top. A batch holds one type: Expenses / Checks, Deposits, Credit Card Charges, Credit Card Credits, Invoices, Bills, Credit Memos, Journal Entries or Customer Payments
+3. Each row is a transaction. Fill in the date, contact, account, amount and memo
+4. Use **Tab** to move between fields and **Enter** to advance to the next row
+5. Click **Save All** when done
+
+### What Save All Does
+- **Expenses / checks, deposits, credit card charges, credit card credits and journal entries**: Save All saves every row or none. If one row is refused, nothing is saved, and the rows with problems are listed above the grid.
+- **Invoices, bills, credit memos and customer payments**: rows are saved one at a time. If a row is refused, the rows above it stay saved and are removed from the grid. A message says which rows were saved and which row was refused. Fix it and click **Save All** again. The saved rows are not posted twice.
+- Rows dated in a closed period: Save All asks for the closing date password, or for a confirmation, and then saves.
+
+### Customer Payments
+- Type the invoice number in **Invoice No.** The payment is applied to that open invoice of the customer.
+- If the payment is more than the invoice balance, the rest stays a credit for the customer.
+- Leave **Invoice No.** empty and the whole payment stays a customer credit. Apply it later on **Receive Payment**.
+- An invoice number that is not an open invoice of that customer is an error on the row, and nothing is saved for it.
+- **Deposit To** must be a bank account or Payments Clearing.
+
+### Invoices and Journal Entries
+- **Invoices**: a number typed in **Invoice No.** becomes the invoice number. Leave it empty for the next automatic number. A number already in use is an error on the row.
+- **Journal entries**: lines with the same **Date** and **Ref No.** post as one journal entry, and each entry's debits must equal its credits. A line with no Ref No. is its own entry. The Name on a line can be a customer or a vendor.
+
+### Who Can Use It
+Batch Entry needs the Batch Entry permission and the permission for the type being entered: Invoices for invoices and credit memos, Bills for bills, Receive Payment for customer payments, Transactions for expenses, card charges and journal entries, and Banking for deposits and card credits. **Auto-add contacts** also needs the Contacts permission.
 
 ### Tips
-- The grid starts with 10 rows. Click **Add Rows** to add more
+- The grid starts with 10 rows. Click **+ Add 10 rows** to add more
 - **Contact dropdown** supports type-to-search — start typing to filter
-- **Category dropdown** filters based on the selected transaction type
-- If a contact has a **default category** set, selecting that contact auto-fills the category
-- All transactions in a batch are validated before saving — if any row has errors, none are saved
+- If a contact has a **default category** set, selecting that contact auto-fills the account
 
 ### When to Use Batch Entry
 - Entering a stack of receipts or invoices at once
@@ -477,36 +510,45 @@ Both entry screens have an **Attachments** section at the bottom, the same one t
 - **Journal from a template** (Transactions → Journal Templates → Enter journal): files you attach before posting are linked to the journal entry when you click **Post journal entry**. They then show on that transaction, in its Transaction Report and in the attachment library. To add or remove files later, open the posted entry.
 - **Daily sales** (Daily Sales → New daily entry): attach the day's Z report, deposit slip or till count. **Save draft** keeps the files with the draft. When the entry is posted, its files move to the posted journal entry, so they show on that transaction and in its Transaction Report. Opening the entry again from the Daily Sales list shows its files, and you can add or remove them there, even after it is posted.
 - The Daily Sales list shows a paperclip with the number of files on each day's entry.
-- Deleting a draft daily entry does not delete its files. They go back to the attachment library as unfiled files.
 `,
   },
   {
     id: 'recurring-transactions',
     title: 'Setting Up Recurring Transactions',
     category: 'Transactions',
-    summary: 'Automate repeating transactions like rent, subscriptions, or monthly invoices.',
+    summary: 'Repeat a transaction on a schedule (rent, subscriptions, monthly invoices), and stop, resume or archive a schedule.',
     body: `
 ## Setting Up Recurring Transactions
 
-Recurring transactions automatically create new transactions on a schedule.
+A recurring schedule repeats a transaction you have already entered.
 
-### Creating a Recurring Transaction
-1. Go to **Recurring** in the sidebar
-2. Click **New Recurring Transaction**
-3. Fill in the transaction template (type, accounts, amount, contact)
-4. Set the **frequency**: daily, weekly, monthly, or yearly
-5. Set the **start date** and optionally an **end date**
-6. Choose whether to **auto-post** or create as draft for review
+### Creating a Schedule
+1. Enter the transaction once, in the usual way
+2. Open it and click **Make recurring**
+3. Give the schedule a name (optional) and choose the **Frequency**
+4. Choose the **Mode**: **Auto-post** or **Reminder only**
+5. Set the **Start Date** and, if you want one, an **End Date**. The window shows the next 5 dates
+6. Save
 
-### Managing Recurring Transactions
-- **Pause** — temporarily stop a recurring transaction without deleting it
-- **Edit** — change the template, frequency, or schedule
-- **Delete** — permanently remove the recurring transaction (previously created transactions are not affected)
+### The Recurring List
+**Transactions > Recurring** lists every schedule with its frequency, mode, next date and status (Active, Paused or Archived). The buttons on a row depend on its status:
+- **Edit** — change the name, frequency, mode or dates
+- **Post Now** — post the next entry today (active schedules)
+- **Stop** — stop the schedule. It shows as Paused and nothing more is posted
+- **Resume** — start a stopped schedule again (see below)
+- **Archive** — put a stopped schedule away. **Unarchive** brings it back
+
+There is no Delete. Entries a schedule already posted are never removed.
+
+### Resuming a Stopped Schedule
+1. Click **Resume** on a Paused schedule
+2. The question "Resume this schedule?" shows the next date
+3. Click **Resume**
+
+Dates missed while the schedule was stopped are skipped. Nothing is posted for them. The next entry is the first scheduled date on or after today. If you need an entry for a missed date, enter it by hand. A schedule that has ended (past its end date) cannot be resumed.
 
 ### How It Works
-The system checks for due recurring transactions periodically. When one is due:
-- If **auto-post** is enabled, the transaction is created and posted automatically
-- If not, a draft transaction is created for you to review and post manually
+The system checks for due schedules through the day. With **Auto-post**, the entry is created and posted for you. A recurring invoice is created as a draft and is not emailed; open it and send it.
 
 ### Common Uses
 - Monthly rent or mortgage payments
@@ -517,31 +559,34 @@ The system checks for due recurring transactions periodically. When one is due:
   },
   {
     id: 'duplicates',
-    title: 'Finding and Merging Duplicates',
+    title: 'Finding and Voiding Duplicates',
     category: 'Transactions',
-    summary: 'How the duplicate detection system works and how to review flagged transactions.',
+    summary: 'How the Duplicates page finds entries posted twice, and how to keep one and void the other.',
     body: `
-## Finding and Merging Duplicates
+## Finding and Voiding Duplicates
 
-When importing bank transactions, Vibe MyBooks automatically flags potential duplicates.
+**Transactions > Duplicates** looks through the entries already posted to your books and lists pairs that look like the same transaction entered twice. It does not check bank lines as they are imported.
 
 ### How Detection Works
-The system compares incoming transactions against existing ones based on:
-- **Amount** — exact match
-- **Date** — within a few days of each other
-- **Contact** — if both reference the same vendor/customer
+A pair is listed when two posted entries have:
+- the same **amount**
+- the same **payee**
+- dates within **3 days** of each other
 
-### Reviewing Duplicates
-1. Go to **Duplicates** in the sidebar
-2. Each flagged pair shows both transactions side by side
-3. Choose one of:
-   - **Merge** — keep one transaction, delete the other
-   - **Dismiss** — mark as not a duplicate (they won't be flagged again)
+Journal entries and transfers are skipped. Use the **From** and **To** dates to choose the period to scan.
 
-### Tips
-- Review duplicates regularly, especially after importing bank data
-- Dismissed pairs are remembered — the same pair won't be flagged again
-- If you accidentally merge the wrong transactions, you can void the remaining one and re-enter both
+### Reviewing a Pair
+Each pair shows both entries side by side. Choose one of:
+- **Keep Left / Void Right** — the right entry is voided, the left one is kept
+- **Keep Right / Void Left** — the left entry is voided, the right one is kept
+- **Not a Duplicate** — hides the pair for good. It will not be listed again
+
+Each Keep button asks first and names the entry that will be voided. Nothing is merged and nothing is deleted: the voided entry stays in the books as void, with reversing lines.
+
+### Things to Know
+- A void cannot be reversed on this page. If you voided the wrong entry, enter it again.
+- If the voided entry came from a bank line, that line shows **Entry voided** in the Bank Feed. Use **Review again** there to categorize or match the line again.
+- Review duplicates after importing data or after a busy month of entry.
 `,
   },
   {
@@ -555,7 +600,9 @@ The system compares incoming transactions against existing ones based on:
 **Practice → Close Review** is where you close one client for one month. Pick the month with the **Period** picker: step with the arrows or choose any month and year. It defaults to the month that just ended.
 
 ### Overview
-The month's sign-off and the close checklist. The **preparer** signs off once the work is done (the checks must have been run for the month), then a **reviewer** signs to close it. Either step can be undone, newest first. Practice → Clients shows each client's close status for last month. If the review checks haven't been run for the month yet, a banner at the top says so and has a **Run checks now** button.
+The month's sign-off and the close checklist. The **preparer** signs with **Sign off as preparer** once the work is done (the checks must have been run for the month; until then the button is off with "Run the checks for this month first"). Then a **reviewer** signs with **Sign off as reviewer and close**. Either step can be undone, newest first.
+
+Open work never blocks a sign-off. When something is still open, a question appears first, for example "3 items are still open (2 review items and 1 checklist task). They stay on record as open. Sign anyway?" Click **Sign anyway** to sign, or **Cancel** to go back. If the reviewer is the same person who signed as preparer, the question also says "You also signed as preparer. A second person normally does the review." They can still continue. Every checklist task, including "Review the categorized bank transactions" and "Post this month's accrual entries", can be signed off and reopened. Practice → Clients shows each client's close status for last month. If the review checks haven't been run for the month yet, a banner at the top says so and has a **Run checks now** button.
 
 The bar under the page title shows how many of the month's bank transactions have been reviewed.
 
@@ -571,11 +618,11 @@ Nothing runs in the background: click **Run checks now** to review the selected 
 - **Accept** — reviewed and fine for this month
 - **Dismiss** — not an issue
 - **Exclude payee** — stop flagging that payee in this report for this client
-- **Ask the client** — send each transaction to the client portal as a question (they get it in their next reminder)
+- **Ask the client** — saves a draft question for each transaction. The client sees nothing yet. To send the drafts, go to **Practice > Client Portal > Questions** and click **Send all**. Reminders about a question start only after it has been sent. The button needs full access to Contacts
 
 Click a row for details, including how that payee was coded over the prior 12 months. Duplicate-name rows can be merged right there: every transaction moves to the name you keep.
 
-**AI review.** When AI review is on for the client, the row details have an **Explain this** button. The AI says why the row may be wrong, suggests a fix, and drafts a question you can send to the client with **Ask the client this**. It only runs when you click, and it says **Out of date** once the books change so you can re-run it. Turning it on takes three switches: (1) a super admin enables the **AI_JUDGMENT_CHECKS_V1** flag for the client under **Admin → Tenants → the client → Feature Flags**, which also shows the **Run AI judgment** button on the Findings tab; (2) the client accepts the AI disclosure and ticks **AI review of close findings** under **Settings → AI Processing**; (3) an admin picks the AI provider under **Admin → AI → Task Settings → Close Review AI** — for example DigitalOcean with an open model — or leaves it blank to use the categorization provider.
+**AI review.** When AI review is on for the client, the row details have an **Explain this** button. The AI says why the row may be wrong, suggests a fix, and drafts a question you can save for the client with **Ask the client this** (it is saved as a draft, like **Ask the client** above). It only runs when you click, and it says **Out of date** once the books change so you can re-run it. Turning it on takes three switches: (1) a super admin enables the **AI_JUDGMENT_CHECKS_V1** flag for the client under **Admin → Tenants → the client → Feature Flags**, which also shows the **Run AI judgment** button on the Review tab; (2) the client accepts the AI disclosure and ticks **AI review of close findings** under **Settings → AI Processing**; (3) an admin picks the AI provider under **Admin → AI → Task Settings → Close Review AI** — for example DigitalOcean with an open model — or leaves it blank to use the categorization provider.
 
 ### Accruals
 When accruals are turned on for the client (ACCRUALS_V1), an **Accruals** tab spreads amounts over time: prepaid expenses, deferred revenue, accrued expenses and depreciation.
@@ -584,6 +631,9 @@ When accruals are turned on for the client (ACCRUALS_V1), an **Accruals** tab sp
 - **Might need a schedule**: payments into prepaid, fixed-asset or deferred revenue accounts that no schedule covers, large expenses whose wording suggests a longer term (annual insurance, a yearly subscription), and regular bills that didn't arrive this month.
 - **Tie-out**: each schedule account's balance in the books against what the schedules say it should be.
 - **Import CSV** brings over schedules from another system. A schedule's terms can't change once anything has posted; stop it and start a new one instead.
+
+### Who can open what
+Close Review follows the **Banking** permission: View opens it, Full is needed to change anything. The **Accruals** tab also needs the Transactions permission, and the **Ask the client** buttons need full access to Contacts. Without them the tab or button is not shown.
 
 Useful defaults: large transactions start at $1,000; the 1099 report leaves out card payments (the card processor reports those); P&L changes flag when an account moves more than 20% **and** $100 from its trailing average.
 `,
@@ -608,8 +658,14 @@ Each register shows:
 - **Date** — transaction date
 - **Type** — expense, deposit, transfer, etc.
 - **Description / Memo** — what the transaction is for
-- **Debit / Credit** — the amount affecting this account
+- **Payment / Deposit** on bank and credit card accounts, or **Decrease / Increase** on other accounts — the amount affecting this account
 - **Running Balance** — the account balance after each transaction
+
+### Entering a Line in the Register
+The entry row on a register has a tab for each kind of line: Check / Expense, Deposit, Transfer and Journal Entry.
+- An amount in **Payment** (or **Decrease**) lowers this account. An amount in **Deposit** (or **Increase**) raises it. This is true for every account type.
+- Typing a Payment amount clears the Deposit amount, and the other way round.
+- **Ref #** is offered on the Check / Expense and Journal Entry tabs. Deposit and Transfer lines have no reference number.
 
 ### Filtering
 - Use the **date range** filter to narrow the view
@@ -634,7 +690,7 @@ Each register shows:
 Bill Capture is the fast way to enter a pile of vendor bills. Upload the files, the AI reads each one in the background, and you review the details next to the image before posting. Posting creates a normal bill, so it flows into **Pay Bills** and check printing exactly like a bill entered by hand.
 
 ### Where to find it
-**Payables > Bill Capture** (also the **Capture bills** button on the Bills page). A firm administrator enables it per company with the \`AP_BILL_CAPTURE_V1\` feature flag.
+**Payables > Bill Capture** (also the **Capture bills** button on the Bills page). An administrator switches it on per client (tenant) with the \`AP_BILL_CAPTURE_V1\` feature flag, in the Feature Flags card on **Admin > Tenants > the tenant's page**. It is off for a new client until then.
 
 ### Uploading
 - Drag and drop any number of PDF, JPG, PNG, WEBP, HEIC or TIFF files, up to 10 MB each
@@ -663,7 +719,7 @@ Clicking a row opens the document on the left and the bill form on the right, pr
 Give a portal contact **Can upload bills** under Practice > Client Portal. They get a **Send us bills** tile, can drop files, and see each upload as Received, Being processed or Entered — never amounts or accounting detail. Staff are emailed when a client uploads (the company's bill-pay notify user, or the owners).
 
 ### Permissions
-Bill Capture uses the **Bills** permission: view-only members can see the queue, while posting, discarding and re-reading need write access.
+Bill Capture uses the **Bills** permission. Posting, discarding and re-reading need write access. The **Bill Capture** menu link and the **Capture bills** button are shown to members with write access.
 `,
   },
 
@@ -684,8 +740,10 @@ Invoices track money owed to you by customers.
 3. Select a **customer** (contact)
 4. Add line items — either by **category** (revenue account) or **item** (from your items catalog)
 5. Set the **invoice date**, **due date**, and **payment terms**
-6. Add an optional **memo** or **notes**
-7. Click **Save**
+6. Add an optional **Memo to Customer** or **Internal Notes**
+7. Click **Create Invoice** (or **Create + New** to save and start another)
+
+A line with a price but no account or item stops the save, with a message naming the line. Choose an account or item, or clear the price. Completely blank lines are ignored.
 
 ### Line Items
 Each line has:
@@ -698,17 +756,26 @@ Each line has:
 - The **Invoice #** field is editable on the form — type your own to override the automatic number for that invoice (duplicates are rejected)
 
 ### Sending Invoices
-- Click **Send** on any invoice to email it as a PDF to the customer
-- Requires **email (SMTP)** to be configured in **Settings > Email Settings**
+1. Open the invoice and click **Send**. The **Send Invoice** window opens
+2. Check **To Email** (several addresses can be separated by commas), the **Subject** (it starts as "Invoice {number} from {company}") and the **Message**
+3. Click **Send Invoice**. The invoice is emailed with the PDF attached, and its status becomes Sent
+
+- Sending needs email to be set up in **Settings > Email (SMTP)**. If it is not, you see "Email is not set up, so the invoice was not sent and its status has not changed", with a link to the email settings. The invoice stays unsent
+- **Mark as Sent** (on a draft) is for an invoice you delivered another way, for example printed or handed over. It sends no email
 - The PDF uses your invoice template (customizable under **Settings > Invoice Template**): accent color, footer text, and whether payment terms are shown
 
 ### Invoice Statuses
-- **Draft** — not yet finalized
-- **Sent** — emailed to the customer
+- **Draft** — saved and already in the books, but not yet sent
+- **Sent** — emailed, or marked as sent
+- **Viewed** — the customer opened the online invoice
+- **Partially paid** — part of the balance has been paid
 - **Paid** — fully paid
-- **Partial** — partially paid
-- **Overdue** — past the due date with balance remaining
 - **Void** — cancelled
+
+Overdue is not a status. A red **OVERDUE** label appears beside the due date in the invoice list, from the day after the due date. An invoice due today is not overdue, and a draft is never marked overdue.
+
+### Duplicating an Invoice
+**Duplicate** on an invoice makes a new invoice dated today, with its own invoice number and a due date worked out from the original's terms, and opens the copy. The copy can be edited, sent and paid like any invoice. **Duplicate** on the invoice's transaction page (opened from the Transactions list) does the same.
 
 ### Payment Terms
 Default payment terms are set in **Settings > Preferences** but can be overridden per invoice. Options include Net 15, Net 30, Net 60, Due on Receipt, and more.
@@ -718,7 +785,7 @@ Default payment terms are set in **Settings > Preferences** but can be overridde
     id: 'receiving-payments',
     title: 'Receiving Payments',
     category: 'Sales & Invoicing',
-    summary: 'How to record payments received against outstanding invoices.',
+    summary: 'How to record payments received against outstanding invoices, and apply a customer credit to an invoice.',
     body: `
 ## Receiving Payments
 
@@ -726,27 +793,38 @@ When a customer pays an invoice, record it using Receive Payment.
 
 ### Recording a Payment
 1. Go to **Receive Payment** in the sidebar
-2. Select the **customer**
+2. Select the **Customer**
 3. All outstanding invoices for that customer are listed
-4. Enter the **payment amount** and **date**
+4. Enter the **Payment Date** and **Amount Received**
 5. Check which invoices the payment applies to
-6. Select the **deposit to** account (usually a Payments Clearing or bank account)
-7. Click **Save**
+6. Select the **Deposit To** account (a bank account, or Payments Clearing)
+7. Click **Save Payment**
+
+### Applying a Customer Credit
+A customer has credit when they overpaid, when a payment was not applied to an invoice, or when you gave them a credit memo. Once the customer is chosen, Receive Payment shows an **Available credits** list.
+
+1. Click **Apply** beside the credit
+2. The **Apply credit** window lists the customer's open invoices. Type how much of the credit goes to each one. It starts filled in, oldest invoice first
+3. Check the **Date applied**
+4. Click **Apply credit**
+
+No new payment or deposit is recorded; the credit is moved onto the invoices. The window refuses an amount above the credit or above an invoice balance. If an invoice changed while the window was open, nothing is applied and you are asked to try again. A credit cannot be taken off an invoice again on this screen.
 
 ### Partial Payments
 If a customer pays less than the full invoice amount:
 - Enter the actual amount received
 - The system applies it to the selected invoices
-- The remaining balance stays on the invoice as "Partial" status
+- The remaining balance stays on the invoice, which shows as "Partially paid"
 
 ### Payments Clearing Account
-By default, received payments go to a **Payments Clearing** account rather than directly to the bank. This mirrors real-world practice where multiple payments may be deposited together.
+You choose **Deposit To** on each payment. Pick **Payments Clearing** when the money will go to the bank later as part of a larger deposit, which is how several checks are usually deposited together. Pick the bank account when the payment went straight in.
 
-To move money from Payments Clearing to the bank, use **Bank Deposit** (under Banking).
+To move money from Payments Clearing to the bank, use **Bank Deposit** (under Sales).
 
 ### Tips
-- Payment confirmation emails are sent automatically if SMTP is configured
-- You can also apply payments when editing an invoice directly
+- A confirmation email goes to the customer only for payments made online by card (Stripe), and only when email is set up. Payments you record here send no email
+- You can also record a payment from the invoice itself with **Record Payment**
+- A customer payment has no Duplicate button. Record a new payment instead
 `,
   },
   {
@@ -761,13 +839,14 @@ Items are products or services you sell. Using items speeds up invoice creation 
 
 ### Adding an Item
 1. Go to **Items** in the sidebar
-2. Click **Add Item**
+2. Click **New Item**
 3. Fill in:
    - **Name** — the item name shown on invoices
    - **Description** — detailed description
-   - **Rate** — the default price
-   - **Account** — the revenue account to credit when sold
-   - **Type** — Service, Inventory, or Non-inventory
+   - **Unit Price** — the default price
+   - **Income Account** — the revenue account to credit when sold
+
+To see items that were deactivated, set the status filter to **Inactive**. Each inactive row has **Reactivate**.
 
 ### Using Items on Invoices
 When creating an invoice:
@@ -807,15 +886,24 @@ If the bank login belongs to your client, you don't need their credentials — s
 2. Enter their name and email and/or mobile number, then send
 3. The client opens the link and connects their bank through Plaid in about two minutes — no MyBooks account, and their credentials go to the bank, never to you
 4. You get an email when they connect; the new accounts appear under **Connected via Plaid** ready to map to the books
-- One link works for multiple banks and expires after 7 days; you can resend (issues a fresh link) or revoke it at any time from the invites list
+- One link works for multiple banks and expires after 7 days. **Resend** asks "Make a new link for this invite?" first, because the link the client has now stops working; click **Make new link**. **Revoke** also asks first
+- If email is not set up on the server (or text messaging, for an invite by phone only), the invite is still created but nothing is sent. A box "Invite created. It was not sent." shows the link with a **Copy link** button. Copy it and send it to the client yourself. The link is shown only once: after **Done** it cannot be shown again. If it is lost, use **Resend** to make a new one. Treat the link like a password and send it only to the client. In the list such an invite shows "not sent" and "link copied by staff"
+- If only one of the two ways is set up (for example text but not email), the invite goes out that way and the message says which one is not set up
 - The **Client connection invites** list sits at the bottom of the Bank Connections page. Search by name, email, or phone, filter by status (Open, Connected, Expired, Revoked) or type (New connection, Login fix), and page through older invites
 
 ### Manual Import
 If your bank isn't supported for automatic connection:
 1. Download a statement from your bank (CSV, OFX, or QFX format)
-2. Go to **Banking** and click **Import**
+2. Go to **Banking** and click **Import File**
 3. Upload the file and map the columns
 4. Review and accept the imported transactions
+
+### CSV Files
+- A description or amount inside quotes may contain commas, for example "ACME, INC." or "1,234.50"
+- Amounts may have a currency sign ($12.50) and thousands commas. A negative amount may be written in parentheses, (12.50), or with a trailing minus, 12.50-
+- A DR or CR marker is read too: DR is money out, CR is money in
+- A quote mark inside a description that is not itself in quotes, such as HOME DEPOT 2" PVC, is read as written
+- Rows with no readable date or amount are left out and counted: "N rows could not be read (no date, or an amount that is blank, zero or not a number) and were skipped." If no row can be read, nothing is imported and the window says so
 
 ### Bank Feed
 Imported transactions appear in the **Bank Feed** where you can:
@@ -826,7 +914,7 @@ Imported transactions appear in the **Bank Feed** where you can:
 By default the feed opens with **Hide processed** ticked, so you only see transactions that still need work (pending or assigned). Un-tick it to review items you've already matched, categorized, or excluded; **Clear** returns the filters to that default. The setting is remembered for the browser tab.
 
 ### Tips
-- Bank rules can automatically categorize recurring transactions (see Bank Rules article)
+- Bank rules can suggest the category for recurring transactions; you still approve each line unless a rule is set to confirm on its own (see the Rules article)
 - Review the bank feed regularly to keep your books up to date
 - Connected accounts sync automatically on a schedule
 `,
@@ -846,17 +934,29 @@ There are three ways to start, all from **Banking > Reconcile**:
 
 - **From a statement PDF** — click **Import statement (PDF)** and upload the bank statement (PDF or image). The extracted transactions power the Statement Match Engine, which auto-clears exact matches and suggests the rest.
 - **From a bank download file** — click **Import bank file (QFX/OFX/QBO)** and upload the file from your bank's website (Quicken, QuickBooks WebConnect, or plain OFX format). It's read instantly — no scanning — and appears under **Statements on File** ready to reconcile. The first file for a new account number asks which account it belongs to, then future files import without asking.
-- **Manually** — pick the account and enter the **statement date** and **statement ending balance** yourself.
+- **Manually** — under **Start Manually**, pick the account and enter the **statement date** and **statement ending balance** yourself. Use this when no statement is on file.
+
+The start screen has two account boxes. **Show statements for (empty = all accounts)** only filters the list of statements on file. The account under **Start Manually** is the one a manual reconciliation is started for.
+
+Reconcile statements in date order. Start with the **oldest** statement that has not been reconciled and work forward. A statement dated on or before the last finished reconciliation of that account is refused.
+
+If you import a statement for a period that is already on file, you are told "A statement for this account ending {date} is already on file. Reconcile that one from Banking > Reconcile." A statement on file cannot be deleted.
 
 ### Reconciliation Process
 1. A list of uncleared transactions appears
 2. Check off each transaction that appears on your bank statement — or, for imported statements, run the matcher and confirm its suggestions
 3. The **difference** field shows the gap between your cleared balance and the statement balance
 4. When the difference is **$0.00**, your books are reconciled
-5. Click **Finish** to save
+5. Click **Complete Reconciliation** to save
+
+If a tick cannot be saved, an error message says so; tick it again.
 
 ### Keeping the Worksheet Current
 - **Refresh transactions** adds anything you entered after starting the reconciliation and removes transactions that were voided in the meantime
+
+### Cancelling or Undoing
+- **Cancel it** on a reconciliation in progress asks first ("Cancel this reconciliation?").
+- **Undo** on **Banking > Reconcile History** reopens a completed reconciliation. It asks first: every tick is removed and both sign-offs are cancelled. No ledger entry changes.
 
 ### Bank-to-Books Reconciliation (the professional format)
 Above the Statement / Beginning / Cleared / Difference tiles, the **Bank-to-books reconciliation** panel carries the statement all the way to your general ledger, live while you clear items — the same layout CPAs use:
@@ -908,13 +1008,13 @@ The sign-offs print in the reports' **Sign-off** section (screen, PDF and CSV), 
 - Transactions cleared in a **completed** reconciliation can't be voided — undo that reconciliation first
 
 ### Tips
-- Start with the most recent statement and work backwards if you've never reconciled
+- If you've never reconciled, start with the oldest statement and work forward, one statement at a time
 - Watch **Unreconciled difference** in the bank-to-books panel, not just the worksheet difference — it also catches problems in the books (see *Reading Discrepancies*)
 - If the difference isn't zero, look for:
   - Transactions in your books that aren't on the statement (timing differences)
   - Transactions on the statement that aren't in your books (missing entries)
   - Amount discrepancies
-- Reconciliation history is saved — you can review past reconciliations under **Banking > Reconciliation History**
+- Reconciliation history is saved — you can review past reconciliations under **Banking > Reconcile History**
 - Never delete or modify transactions that have been reconciled
 `,
   },
@@ -969,14 +1069,22 @@ Change the payee or category on the line and save. Your correction is what it le
     body: `
 ## Automating Categorization with Rules
 
-Rules automatically categorize transactions imported from your bank, saving time on repetitive data entry. Rule authoring now lives under **Practice > Rules**.
+Rules suggest a category for transactions imported from your bank, saving time on repetitive data entry. Firm staff write rules under **Practice > Rules**. Team members of the company who are not firm staff use **Banking > Rules**.
 
 ### Creating a Rule
 1. Go to **Practice > Rules**
-2. Click **Add Rule**
+2. Click **New rule**
 3. Set the **conditions** — match on description, amount, or both
 4. Set the **actions** — assign a category (account), contact, memo, and/or tags
-5. Choose the **priority** — rules are evaluated in order; first match wins
+5. Choose the **priority** — the rule with the lowest priority number runs first, and the first match wins
+
+### Who a Rule Applies To
+Each rule has a tier, shown as a badge:
+- **Mine** — your rule on this client. It is not private: it also runs on this client's bank lines for other staff and on automatic sync. Your own rules win over a colleague's.
+- **Firm** — a rule for all staff, on this client.
+- **Global** — applied to every client your firm manages. Each client has its own account for the rule.
+
+A rule can be moved up a tier (promoted) or down. When you move a rule down to Mine, you become its owner and the rule keeps applying to this client.
 
 ### Condition Types
 - **Description contains** — matches if the bank description includes the text
@@ -986,9 +1094,9 @@ Rules automatically categorize transactions imported from your bank, saving time
 
 ### How Rules Apply
 When new bank feed transactions arrive:
-1. Each transaction is checked against your rules (highest priority first)
-2. The first matching rule auto-fills the category, contact, and other fields
-3. You review and confirm in the bank feed before posting
+1. Each transaction is checked against your rules (lowest priority number first)
+2. The first matching rule fills in the suggested category, contact, and other fields
+3. You review and approve in the Bank Feed before anything posts. Only a rule set to confirm on its own posts without you
 
 ### Tips
 - Create rules for recurring charges (rent, subscriptions, payroll)
@@ -1043,7 +1151,9 @@ The Write Check feature records a payment by check, creating the proper accounti
 3. Pick the **payee** in *Pay to the Order of* — this must be a vendor contact. Type to search, or add a new vendor from the list. Typing a name in *Payee Name on Check* or an address without selecting a vendor shows a warning, and the check won't save until one is selected (the contact is what links the check to the vendor's history and 1099 totals). When adding a vendor from the list, click **More details** in the Quick Add window to enter the mailing address and the default expense category and tag right there — the check picks them up as soon as the vendor is saved.
 4. Enter the **date** and **check number**
 5. Add line items with categories and amounts
-6. Click **Save**
+6. Click **Save**. If **Print Later** is ticked, the button reads **Save & Queue for Print** and the check goes to the print queue (Ctrl+Enter does the same). With it unticked, **Save** records the check without queueing it, and a second **Save & Queue for Print** button is still there
+
+A line with an amount but no account stops the save, with a message naming the line. Choose an account or clear the amount. Completely blank lines are ignored.
 
 ### Mailing Address
 Selecting a payee fills in their **mailing address** from the vendor's billing
@@ -1073,7 +1183,7 @@ follow the check into the ledger and appear on its transaction detail page.
 
 ### Tips
 - Check numbers auto-increment based on your check settings
-- You can write checks to any contact type (vendor, employee, etc.)
+- Checks are written to vendors. Add the payee as a vendor first
 - For checks you've already written physically, still record them here to keep your books accurate
 `,
   },
@@ -1099,7 +1209,8 @@ Before printing, configure your check settings at **Settings > Check Printing**:
 2. Unprinted checks are listed
 3. Select the checks you want to print
 4. Click **Print** — a PDF is generated for your printer
-5. After printing, confirm which checks printed correctly
+5. After printing, the box "Did the checks print correctly?" appears. Click **Yes, all printed correctly** if they did
+6. If some did not, tick those checks in the box (each is listed with its number, payee and amount) and click **Return N ticked checks to queue**. With none ticked, **No, return all to queue** sends the whole batch back
 
 ### The Memo Line
 Click a queued check's **Memo** cell to retype what prints on its memo line, then
@@ -1114,8 +1225,9 @@ field on Pay Bills, or per check here. Keep it under about 60 characters — the
 memo line is only about three inches wide, and anything longer is cut off.
 
 Only checks still waiting in the queue can be edited, because once the memo
-exists on paper it is the record. Reprint a batch to return it to the queue if
-you need to change it. Hand-written checks skip the queue entirely, so their
+exists on paper it is the record. To change it, return the check to the queue
+from **Checks > Printed Checks** (see *Reprinting Checks and Spoiled Check Numbers*)
+and print it again. Hand-written checks skip the queue entirely, so their
 memo is fixed when you record them.
 
 ### Signature Images
@@ -1156,8 +1268,50 @@ Load envelopes in your printer's envelope feed and print the PDF at 100%
 
 ### Tips
 - Print a test page on plain paper first to verify alignment
-- If a check didn't print correctly, you can re-queue it
+- If a check didn't print correctly, return it to the queue: in the box after printing, or later from **Checks > Printed Checks**
 - The check number on the physical stock should match the number in the system
+`,
+  },
+  {
+    id: 'printed-checks-reprint',
+    title: 'Reprinting Checks and Spoiled Check Numbers',
+    category: 'Checks',
+    summary: 'Print a check again from the Printed Checks page, and see which check numbers were given up (spoiled) and why.',
+    body: `
+## Reprinting Checks and Spoiled Check Numbers
+
+**Checks > Printed Checks** lists the checks already printed for a bank account. Use it when a printed check was damaged, lost or printed wrongly and has to be printed again. There is also a **Go to Print Checks** link at the top of the page.
+
+### The List
+1. Choose the **Bank Account**
+2. If you want, narrow the list with **Check date from** and **Check date to**
+
+Each row shows the check number, check date, payee, amount and when it was printed. Void checks are listed with a Void badge and cannot be returned to the queue.
+
+### Printing a Check Again
+1. Tick the check (or several; the box in the header ticks all)
+2. Click **Return to print queue**
+3. Confirm
+4. Go to **Print Checks** and print it as usual
+
+What happens:
+- The check is **not voided** and the books do not change
+- The check prints under a **new number**
+- The number it had is recorded as **spoiled**
+- Destroy the old paper check
+
+If the check is dated in a closed period, the request is refused and the reason is shown in the box.
+
+### Spoiled Check Numbers
+The **Spoiled check numbers** list at the bottom of the page shows every number given up for that bank account: the number, the check date, why, when and by whom. The reasons are:
+- **Returned to queue** — returned from this page or from the box after printing
+- **Batch reprinted**
+- **Edited and reprinted**
+
+Use this list to explain gaps in the check numbers, for example to an auditor.
+
+### Who Can Use It
+Printed Checks needs full access to Checks, the same as Print Checks. View-only members do not see Write Check, Print Checks or Printed Checks.
 `,
   },
 
@@ -1173,13 +1327,15 @@ Load envelopes in your printer's envelope feed and print the PDF at 100%
 Navigate to **Reports** in the sidebar to see all available reports organized by category.
 
 ### Report Categories
-- **Financial Statements** — Profit & Loss, Balance Sheet, Cash Flow
-- **Accounts Receivable** — AR Aging, Customer Balances, Invoice List
-- **Accounts Payable** — Expense by Vendor, Vendor Balances, Transactions by Vendor
-- **Banking** — Reconciliation Summary, Deposit Detail, Check Register
-- **Tax** — Sales Tax Liability, Taxable Sales, 1099 Summary
-- **Accounting** — General Ledger, Trial Balance, Transaction List, Journal Entries
-- **Budgets** — Budget vs. Actual
+- **Financial Statements** — Profit and Loss, Balance Sheet, Cash Flow Statement, Assets / Liabilities / Equity by Account
+- **Receivables** — AR Aging Summary and Detail, Customer Balance Summary and Detail, Invoice List
+- **Sales** — Sales by Customer, Sales by Item, Revenues by Category
+- **Expenses** — Expenses by Vendor, Expenses by Category, Vendor Balance Summary, Transactions by Vendor
+- **Accounts Payable** — AP Aging Summary and Detail, Unpaid Bills, Bill Payment History, 1099 Preparation
+- **Banking** — Bank Account Balances, Bank Reconciliation, Deposit Detail, Check Register
+- **Tax** — Sales Tax Liability, Taxable Sales Summary, Sales Tax Payments, 1099 Vendor Summary
+- **Budgets** — Budget vs Actual, Budget Overview
+- **General** — General Ledger, Trial Balance, Account Activity Summary, Transaction List, Transaction Report, Journal Entry Report
 
 ### General Ledger account filter
 The **General Ledger** has an account dropdown (it reads **All accounts** by default) listing every active account, grouped by type like the chart of accounts, with a search box. Tick one or more accounts, or tick a type heading to select every account of that type, to show only those accounts' sections. Each account still shows its full beginning balance, running balance and ending balance; the totals at the bottom then cover only the selected accounts. **Clear selection** goes back to all accounts. The CSV and PDF exports use the same selection, and the PDF header lists the selected accounts (or just how many when there are more than five). The selection is remembered until you close the browser tab. Report Packs always include the full General Ledger.
@@ -1192,9 +1348,10 @@ Most reports support:
 - **Date Range** — select a start and end date
 - **As-of Date** — for point-in-time reports like Balance Sheet and Trial Balance
 - **Comparison** — compare to prior period or prior year
+- **Basis** — Cash or Accrual. A report opens on the company's accounting method (**Settings > Preferences**). If you change **Basis** on a report, that report keeps your choice until you close the browser tab
 
 ### Exporting
-- Reports can be exported to **CSV** for further analysis in a spreadsheet
+- Reports can be exported to **CSV** for a spreadsheet, or to **PDF**. The PDF opens in a new tab, so allow pop-ups for this site
 - Use **Settings > Export Data** for bulk data exports
 `,
   },
@@ -1223,7 +1380,7 @@ The Profit & Loss (P&L) report, also called an Income Statement, shows your reve
 ### Options
 - **Date Range** — choose the reporting period
 - **Comparative** — add a column for the prior period or prior year
-- **Cash vs. Accrual** — reports use your company's accounting method setting
+- **Cash vs. Accrual** — reports open on your company's accounting method (**Settings > Preferences**). Change **Basis** on the report to see the other method; the report keeps your choice until you close the browser tab
 
 ### Tips
 - Run this report monthly to track business performance
@@ -1275,10 +1432,12 @@ The Budget vs. Actual report compares your planned spending to what actually hap
 
 ### Setting Up a Budget
 1. Go to **Budgets** in the sidebar
-2. Click **New Budget** or edit an existing one
-3. Select the **year** for the budget
+2. Select the **year** for the budget
+3. Click **Create Budget for {year}**, or open the existing budget for that year
 4. Enter monthly amounts for each account
 5. Click **Save**
+
+Each client file can have one budget per fiscal year. If a budget for that year already exists, you are told its name and asked to open that budget or pick another year. The existing budget may have been made in another company of the same client file, or as a tag budget.
 
 ### Running the Report
 1. Go to **Reports > Budget vs. Actual**
@@ -1304,7 +1463,7 @@ The Budget vs. Actual report compares your planned spending to what actually hap
     body: `
 ## Configuring Email (SMTP)
 
-Email settings allow Vibe MyBooks to send invoices, payment reminders, and payment confirmations.
+Email settings allow Vibe MyBooks to send invoices and other notices. Nothing is emailed until this is set up: sending an invoice then shows an error and the invoice stays unsent.
 
 ### Setup
 1. Go to **Settings > Email (SMTP)**
@@ -1365,6 +1524,8 @@ Tags are organized into groups. For example:
 1. Go to **Tags** in the sidebar (or **Settings > Tags**)
 2. Create a **Tag Group** first (e.g., "Department")
 3. Add tags within the group (e.g., "Sales", "Marketing")
+
+Deleting a tag group asks for confirmation first.
 
 ### Applying Tags
 - When creating or editing any transaction, you'll see a **Tags** field
@@ -1616,7 +1777,7 @@ Two authentication methods are supported:
 
 **API Key (recommended for integrations):**
 1. Go to **Settings > API Keys**
-2. Click **Generate Key**
+2. Click **Generate Key** (only the company owner or a super admin can; see *Managing API Keys*)
 3. Copy the key (shown only once)
 4. Include it in every request:
 \`\`\`
@@ -2127,23 +2288,31 @@ If omitted, the default company is used.
     id: 'api-keys-management',
     title: 'Managing API Keys',
     category: 'API & Integrations',
-    summary: 'How to generate, list, and revoke API keys.',
+    summary: 'Who can generate an API key, what a key can do, and how to revoke one.',
     body: `
 ## Managing API Keys
 
 API keys provide secure, long-lived authentication for external tools and integrations.
+
+### Who Can Do What
+- **Generate a key**: the company owner (the owner of the company you are working in), or a super admin. Everyone else sees the note "Only the company owner can generate API keys. Ask the owner to create one for you." and no **Generate Key** button.
+- **Revoke a key**: the owner, a super admin, or the person who created that key.
+- A key works with the access of the person who made it. The last step says so, for example "This key works with Owner access".
 
 ### Generating a Key
 1. Go to **Settings > API Keys**
 2. Click **Generate Key**
 3. **Step 1:** Enter a name (e.g., "Claude Desktop", "Zapier", "Custom Dashboard")
 4. **Step 2:** Select permissions (scopes):
-   - **Full Access** — everything the user can do
+   - **Full Access** — everything the person who makes the key can do. Pick narrower permissions to limit it
    - **Read Only** — view data and run reports, no modifications
    - **Write** — create and update transactions
    - **Reports Only** — run financial reports
    - **Banking** — bank feed and connection access
    - **Invoicing** — invoice and payment management
+   - **Practice: view** — close review, client requests and other Practice information
+   - **Practice: changes** — make Practice changes and contact clients. It includes view
+   - Full Access includes both Practice permissions
 5. **Step 3:** Set expiration (optional — 30 days, 90 days, 1 year, or never)
 6. **Step 4:** Copy the key immediately — it will not be shown again
 7. Download as .env file for easy integration
@@ -2160,7 +2329,9 @@ API keys provide secure, long-lived authentication for external tools and integr
 2. Click the trash icon next to the key
 3. Confirm revocation
 
-Revoked keys immediately stop working. Any integration using that key will receive a 401 error.
+Revoked keys immediately stop working. Any integration using that key will receive a 401 error. A revoked key can never be turned back on; make a new key instead.
+
+Keys are also revoked automatically when the person who created them is deactivated on **Settings > Team** for that company.
 
 ### API Key vs JWT
 | Feature | API Key | JWT |
@@ -2214,7 +2385,7 @@ Requests appear in **Firm > Help**, with a count in the sidebar and a browser no
 2FA adds an extra verification step when you log in, protecting your account even if your password is compromised.
 
 ### Enabling 2FA
-1. Go to **Settings > Security**
+1. Go to **Settings > Security (2FA)**
 2. Click **Enable 2FA**
 3. Save the 10 recovery codes shown (each can only be used once)
 4. Add at least one verification method
@@ -2233,11 +2404,13 @@ If you have multiple methods, choose which appears first at login using the **Pr
 ### Recovery Codes
 Each code is single-use. Store them securely. Regenerate when running low (requires password).
 
-### Trusted Devices
-Check "Trust this device for 30 days" after verifying to skip 2FA on that browser. Revoke trusted devices anytime in Security settings.
+### Every Sign-In Asks for the Code
+When 2FA is on, every sign-in with your password asks for the second step. There is no option to skip it on a device you use often.
+
+If an earlier version remembered devices for you, **Settings > Security (2FA)** shows a **Remembered devices** box. Those devices no longer skip anything. Click **Remove all** to clear them.
 
 ### Disabling 2FA
-Click **Disable Two-Factor Authentication** (requires password). Clears all methods, codes, and trusted devices.
+Click **Disable Two-Factor Authentication** (requires password). Clears all methods and codes.
 `,
   },
   {
@@ -2249,28 +2422,33 @@ Click **Disable Two-Factor Authentication** (requires password). Clears all meth
 ## Changing Your Password
 
 ### While Logged In
-1. Go to **Settings > Security**
+1. Go to **Settings > Security (2FA)**
 2. In the **Password** card, enter your current password and the new one (at least 12 characters)
 3. Click **Change Password**
 
 For your protection, changing your password signs you out on every other device — only the browser you changed it from stays signed in. Passwords that have appeared in known data breaches are rejected; pick something unique.
 
 ### Forgot Your Password?
-Use **Forgot password?** on the login page to email yourself a reset link (valid for 1 hour).
+Use **Forgot your password?** on the login page to email yourself a reset link (valid for 1 hour).
+
+A completed reset also unlocks an account that was locked after too many failed sign-ins. Sign in with the new password straight away; no administrator is needed. (An administrator can still unlock an account with **Unlock** on **Settings > Team**.) The unlock is written to the audit log.
+
+### Too Many Attempts
+After too many failed sign-ins for one account, the login page shows "Too many login attempts for this account. Wait 15 minutes or use password recovery." Wait, or reset your password.
 
 ### Owner-Sent Reset
-An owner can send any team member a password-reset email from **Settings > Team** with the **Reset** button on the user's row. The owner never sees or sets the password itself.
+Whoever manages the team (see *Team Members & Roles*) can send any team member a password-reset email from **Settings > Team** with the **Reset** button on the user's row. They never see or set the password itself.
 `,
   },
   {
     id: 'team-roles',
     title: 'Team Members & Roles',
     category: 'Security',
-    summary: 'Invite team members, change their roles, and understand what each role can do.',
+    summary: 'Invite team members, change their roles, deactivate someone, and understand what each role and permission allows.',
     body: `
 ## Team Members & Roles
 
-Manage who can access your books in **Settings > Team** (owners only).
+Manage who can access your books in **Settings > Team**. The team is managed by the company owner, a super admin, or a member of your accounting firm who has been given the Team management right. Other people do not see the buttons that change it.
 
 ### Roles
 - **Owner** — full control, including team and permission management
@@ -2279,17 +2457,54 @@ Manage who can access your books in **Settings > Team** (owners only).
 - **Read-only** — can view everything but change nothing
 
 ### Inviting a User
-Click **Invite User**, choose Internal (your team) or External (an outside collaborator such as a client), and pick a role. External users start read-only — use the **Permissions** button on their row to grant exactly what they can see and do.
+Click **Invite User**, choose Internal (your team) or External (an outside collaborator such as a client), and pick a role.
+
+When you choose External, the Role box is set to **Read-only**. Leave it there, then use the **Permissions** button on their row to grant exactly what they can see and do. If you pick Accountant or Bookkeeper for an external user instead, they have that role's access until you set their Permissions.
 
 ### Changing a Role
 Click **Edit** on a user's row and pick a new role — this is also how you remove a read-only designation. Notes:
 - You cannot change your own role
 - A company must always keep at least one owner, so the last owner cannot be demoted
 - Role changes take effect within about 15 minutes (the user's next sign-in refresh)
-- External users don't use the role selector; manage them via **Permissions** instead
+- For an external user, Edit has no role selector; manage their access with **Permissions** instead
 
 ### Deactivating
-**Deactivate** on a user's row removes their access to this company without deleting the account; **Reactivate** restores it.
+**Deactivate** on a user's row removes their access to this company without deleting the account. It asks first. **Reactivate** restores the access.
+
+What Deactivate ends:
+- The person is signed out of this company on their devices. A screen that is already open can keep working for up to 15 minutes
+- They cannot sign in to this company again by any method: password, 2FA code, recovery code, passkey or login link
+- API keys they created for this company are revoked. Reactivate does not bring the keys back; new keys have to be made
+- AI apps they connected (MCP) can no longer open this company
+
+What it does not end:
+- If they work in other companies, they still sign in and land in one of those. Their connected apps keep working there
+- If this was their only company, sign-in shows "Your access has been removed. Ask your administrator."
+
+Other things to know:
+- You cannot deactivate yourself, and the owner cannot be deactivated
+- Deactivate and Reactivate are written to the audit log
+- A person whose whole account was switched off by an administrator shows "Account deactivated by an administrator" in place of Reactivate. Only the system administrator can switch that account back on (**Admin > Users**)
+
+### Permissions and Templates
+A bookkeeper or an external user can be limited with **Permissions** on their row, or with a reusable set from **Permission Templates**. Each row of the permission grid can be View or Full. Deleting a template asks first: people who used it lose the access it gave and keep only the permissions set for them one by one.
+
+The Practice screens have no row of their own. Each one follows an existing row. View opens the screen; Full is needed to change anything on it.
+
+| Practice screen | Permission row it follows |
+|---|---|
+| Close Review, Uncategorized, Rules, Client Rules Overview | Banking |
+| Accruals tab inside Close Review | Transactions |
+| "Ask the client" buttons in Close Review, **Ask Client** on a transaction | Contacts (Full) |
+| Receipts Inbox | Attachments |
+| 1099 Center | Contacts |
+| Client Portal, Reminders, document requests | Contacts |
+| Report Builder | Reports |
+
+A person limited by a template sees only the Practice screens whose row the template gives them. The other screens are not in the menu. Owners, accountants, super admins and bookkeepers with no template are not affected.
+
+### Settings for people who can only view
+Someone with Company Settings set to View can open Preferences, Company Profile, Invoice Template, Email (SMTP), Report Headings and Detail Types, but the Save, Add and Delete buttons are off, with the note "You can view these settings but not change them. Ask the company owner for the Company Settings permission." Backup & Restore, Export Data, Opening Balances, Export Company Data, Import Client Data, Remote Backups and File Storage need Company Settings set to Full; other people do not see those cards.
 
 ### Working with an accounting firm
 If an outside accountant keeps your books, don't create a user for them by hand — use **Invite accountant** on the same page. That links your books to their firm and gives them access in one step. See *Inviting Your Accountant* and *Firms & Practice Staff*.
@@ -2306,7 +2521,7 @@ If an outside accountant keeps your books, don't create a user for them by hand 
 If an accounting firm keeps your books, you can hand them access without creating a user or sharing a password. The firm's staff member accepts once, and your company is linked to their firm.
 
 ### Sending the invitation
-1. Go to **Settings > Team** (owners only) and find the **Your accountant** card
+1. Go to **Settings > Team** and find the **Your accountant** card (shown to the company owner, a super admin, or a firm member with the Integrations & payments right)
 2. Click **Invite accountant** and enter your accountant's email address
 3. They receive an email with an **Accept invitation** button and an **8-character code**
 
@@ -2375,7 +2590,7 @@ Self-hosted installations start with a single **Default Practice** firm that eve
 Passkeys let you sign in with biometrics (fingerprint, face) or a security key. They skip 2FA entirely because they are multi-factor by nature.
 
 ### Setting Up a Passkey
-1. Go to **Settings > Security**, scroll to **Login Methods**
+1. Go to **Settings > Security (2FA)**, scroll to **Login Methods**
 2. Click **Add Passkey** and name it (e.g., "MacBook Touch ID")
 3. Your browser prompts for biometric verification
 4. Done — use it to sign in next time
@@ -2460,12 +2675,14 @@ Upload a receipt photo and AI extracts vendor, date, total, tax, and line items.
 3. Review, correct if needed, select accounts
 4. Click **Create Expense**
 
+Receipts in **Practice > Receipts Inbox** are different: they are not read by AI. Staff view each one and attach it to a transaction by hand. See *Receipts Inbox*.
+
 ### Bank Statement Parsing
 1. Go to **Banking > Import Statement**
 2. Upload a PDF or image
 3. AI extracts all transactions into a review table
-4. Select which to import (duplicates flagged)
-5. Click **Import** — items go to your bank feed
+4. Select which to import
+5. Click **Import** — items go to your bank feed. Lines that are already in the feed are skipped, and the result says how many
 
 ### Document Classification
 When you upload an image, AI classifies it (receipt, invoice, statement) and routes it to the appropriate processor automatically.
@@ -2487,7 +2704,14 @@ Plaid connects Vibe MyBooks directly to your bank for automatic transaction sync
 1. Go to **Banking** and click **Connect Bank**
 2. Search for your bank in Plaid Link and log in
 3. Map each account to a Chart of Accounts entry with a sync start date
-4. Transactions sync automatically via webhooks
+4. Transactions sync automatically: when the bank reports new activity, and on a timer (every 6 hours unless your administrator changed it)
+
+### Mapping Accounts
+- Accounts are mapped to the client you are working in. To map accounts for another client, switch to that client first.
+- If one account cannot be mapped, the window stays open and shows "Not mapped." with the reason on that row. The other accounts are kept.
+- The pencil beside a mapped account changes its ledger account in one step. The start date and the paused state are kept. The same window has **Import transactions from** (the start date). Moving it earlier fetches the older transactions; nothing is duplicated.
+- When a sync skips lines dated before the start date, the message tells you to move the start date earlier with the pencil.
+- After you resume a paused account, or map an account on a connection that has already synced, a notice explains that lines from the paused or unmapped time are not fetched by the next sync. Click **Re-import all** to fetch them.
 
 Only **settled** transactions are imported — bank-pending charges are skipped and picked up automatically once they post. (Pending amounts can change at settlement, and banks re-issue them under new ids, which previously caused duplicates.)
 
@@ -2495,16 +2719,18 @@ Only **settled** transactions are imported — bank-pending charges are skipped 
 One Plaid connection can serve multiple companies. Each maps different accounts. Other companies' accounts are invisible to you — only a count is shown.
 
 ### Disconnecting
-- **Disconnect Company** — removes your mappings only; other companies unaffected
-- **Delete Connection** — fully removes for all companies (requires admin of all affected companies)
+- **Disconnect company** — removes your mappings only; other companies unaffected
+- **Delete Connection** — fully removes the connection for all companies. It can be done by an admin of all affected companies, by the person who connected the bank, or by a super admin
 
 ### Re-Authentication
 If your bank requires re-login, a "Needs Attention" banner appears on Bank Connections and on the Bank Feed. You have two ways to repair it:
 
 - **Update login / Fix Now** — re-authenticate yourself, in-app, via Plaid's update mode. Nothing is disconnected; mappings and history are untouched.
-- **Email fix link** — send the client who originally connected the bank a secure "fix your bank login" link (same style as connection invites, valid 7 days). They update their credentials on a public page without logging in to MyBooks.
+- **Email fix link** — send the client who originally connected the bank a secure "fix your bank login" link (same style as connection invites, valid 7 days). They update their credentials on a public page without logging in to MyBooks. If email (and text messaging) is not set up on the server, nothing is sent: a box shows the link once, with **Copy link**, so you can send it to the client yourself.
 
-When a client-connected bank breaks, the system also **auto-sends the fix link** to the client of record (at most one every 3 days, three per month per connection). A system administrator can turn auto-send off under Admin > Plaid ("Auto-send fix your bank login links").
+When a client-connected bank breaks, the system also **auto-sends the fix link** to the client of record (at most one every 3 days, three per month per connection). A system administrator can turn auto-send off under Admin > Plaid (the switch named Auto-send "fix your bank login" links). The automatic link is skipped when the server has no email or text service.
+
+If pausing, resuming, unmapping, fixing, connecting or deleting a connection fails, a message says why.
 `,
   },
   {
@@ -2528,7 +2754,14 @@ If you only notice after the statement was saved, open the reconciliation for th
 
 - **Review & import** a statement whose extraction finished
 - **Re-process** a failed or pending-review statement — it re-runs extraction from the original file (useful after an OCR engine hiccup or a settings fix). Already-imported statements can't be re-processed, to avoid duplicate transactions.
-- **Delete** a statement's processing record
+- **Delete** a statement's processing record. The trash can asks first and says whether the statement's lines were already imported. Imported lines stay in the bank feed
+
+If an import or a delete fails, the reason is shown.
+
+Viewing Statement Processing needs the Banking permission (View). Uploading, importing, re-processing, editing and deleting need Banking with Full access.
+
+### Saving a statement for reconciliation only
+If a statement's period end date, closing balance or bank account is missing, it cannot be saved for reconciliation only. Re-process it from **Banking > Statement Processing**, or choose "Import transactions to the bank feed" instead.
 `,
   },
 
@@ -2551,7 +2784,7 @@ the Model Context Protocol (2025-11-25) over JSON-RPC at \`/mcp\`.
 3. To let people sign in from Claude instead of pasting a key, the administrator also turns on **OAuth sign-in** in **Admin > MCP / API**
 
 ### Connect Claude by signing in
-1. In Claude, open **Settings > Connectors > Add custom connector**
+1. In Claude, open your **Connectors** settings and add a custom connector. (Claude's menus change; on claude.ai it is **Customize > Connectors > Add**.) On a Claude Team or Enterprise plan, a Claude owner adds it once under **Organization settings > Connectors**, and each person then clicks **Connect**
 2. Enter \`https://your-instance.com/mcp\`
 3. Claude sends you to Vibe MyBooks. Sign in, check the app name and the address your sign-in is sent to, and click **Authorize**
 
@@ -2559,10 +2792,11 @@ Claude's connectors call from Anthropic's servers, including when you use
 Claude Desktop. Your instance must be reachable from the internet at a public
 HTTPS address. If your firm limits staff to office IP addresses (the staff IP
 allowlist), connector calls are refused unless Anthropic's addresses are on
-the list.
+the list. Anthropic publishes the current ones at
+\`platform.claude.com/docs/en/api/ip-addresses\`.
 
 ### Connect with an API key
-1. Create a key in **Settings > API Keys** (pick scopes and optionally lock it to specific companies)
+1. The company owner creates a key in **Settings > API Keys** (pick the permissions it needs). The key works with the owner's access
 2. Send it as \`Authorization: Bearer <api-key>\` to \`https://your-instance.com/mcp\`
 
 For Claude Desktop on an instance that is only reachable inside your office,
@@ -2591,11 +2825,12 @@ they have access to (**Firm > Staff > Tenant access**).
 - Every entry is stamped with the company it was made in, and an account, contact or transaction that belongs to another client is refused
 - Every result ends with the client it ran in
 - What you can do in a client is what your role there allows in the app. Read-only in a client is read-only through MCP, whatever the key or sign-in was granted
-- Losing access to a client takes effect on the next call
+- Losing access to a client takes effect on the next call. This includes being deactivated on that client's Team page
 - A client with accounts hidden for your role cannot be opened through MCP
 - Entries in a closed period are refused; the closing-date password cannot be given through MCP
+- Changes dated in a month whose close has both sign-offs, or in a year whose trial balance is marked Complete, are refused by every tool. Undo the sign-off or reopen the year in the app first
 - In a client file with more than one company, reports and the transaction, invoice, bill and bank feed lists show the company named, and a transaction, bill, bank feed item or recurring schedule of another company in the file is refused (WRONG_COMPANY or not found). The chart of accounts, contacts, tags and the dashboard figures cover the whole file, as they do in the app; so does reconciliation, which follows the bank account. A file with one company is not filtered at all
-- send_invoice marks an invoice as sent. It does not email it; send the email from the invoice in the app
+- send_invoice marks an invoice as sent. It does not email it; to email it, open the invoice in the app and click **Send**
 
 ### Tools (89)
 
@@ -2677,15 +2912,23 @@ Read-only snapshots:
 
 ### Scopes & Permissions
 Scopes gate each tool: \`read\`, \`write\`, \`reports\`, \`invoicing\`,
-\`banking\` (and \`all\`, for API keys). A tool also needs the matching
-permission in the client's books, for example Banking for the bank feed and
-reconciliation.
+\`banking\`, \`practice_read\` (view Practice information) and \`practice\`
+(make Practice changes and contact clients; it includes \`practice_read\`).
+API keys can also hold \`all\`, which includes both Practice scopes. An app
+you connect by signing in gets a Practice scope only when you leave its box
+ticked on the approval page. An app connected before those boxes existed has
+to be disconnected and connected again to get them.
+
+A tool also needs the matching permission in the client's books, for example
+Banking for the bank feed and reconciliation. Practice tools need more: see
+**What the Practice tools can and cannot do**.
 
 ### Errors
 A failed call returns an error result that starts with a code and says what
 to do: \`COMPANY_REQUIRED\` (name the client), \`PERMISSION_DENIED\` (your
 role in that client does not allow it), \`MCP_DISABLED\` (MCP is off for that
-company), \`ACCESS_DENIED\`, \`INVALID_PARAMS\`, \`SCOPE_DENIED\`.
+company), \`ACCESS_DENIED\`, \`INVALID_PARAMS\`, \`SCOPE_DENIED\`, \`CLOSE_SIGNED_OFF\`
+(the month is signed off), \`TB_COMPLETE\` (the year is marked Complete).
 
 ### Rate Limiting
 Default 60 requests/minute per key. System-wide limits are configured in
@@ -2732,6 +2975,109 @@ Go to **Settings > Connected Apps** to see authorized apps and revoke access.
 `,
   },
 
+  {
+    id: 'connect-to-claude',
+    title: 'Connect to Claude',
+    category: 'API & Integrations',
+    summary: 'Connect Claude to your books by signing in, and see what is missing.',
+    body: `
+## Connect to Claude
+
+Go to **Settings > Connect to Claude**. You connect once, as yourself. Claude can then work in every client you can open here, with the rights you have there.
+
+### What the page shows
+- **Connector address** with a Copy button
+- **Ready to connect?** What blocks a connection now, and who can fix it. MyBooks cannot test from inside whether your address answers from the internet
+- **Your connections** The apps you connected yourself. **Disconnect** ends one from its next request. Colleagues' connections are not shown
+- **Clients Claude can reach as you** Each one with the reason when it is not reachable, or when Practice tools are refused there
+
+### Connect
+- **Claude Team or Enterprise:** a Claude owner adds the connector once under **Organization settings > Connectors**. Each person then clicks **Connect** and signs in to MyBooks
+- **Individual plans:** open your **Connectors** settings in Claude and add a custom connector with the address. (Claude's menus change; on claude.ai it is **Customize > Connectors > Add**.)
+
+On the MyBooks approval page, check the app name and the address your sign-in is sent to. Authorize only a connection you started yourself, just now.
+
+### Office on a private network
+Claude connects from Anthropic's servers, so MyBooks needs a public HTTPS address. Before you publish it:
+1. Set up two-factor sign-in (2FA) for everyone
+2. Set up the staff IP allowlist (**Admin > Staff IP Allowlist**). Add Anthropic's addresses too, or Claude's calls are refused. The current ones are at \`platform.claude.com/docs/en/api/ip-addresses\`
+3. Then follow the tunnel guide, \`docs/cloudflare-tunnel-onboarding.md\`, with the person who runs your server
+`,
+  },
+  {
+    id: 'firm-mcp-access',
+    title: 'MCP Access for Your Clients (Firm)',
+    category: 'API & Integrations',
+    summary: 'Switch MCP on or off for several managed clients at once.',
+    body: `
+## MCP access for your clients
+
+Go to **Firm > (your firm) > MCP access**. The page lists the clients your firm manages, whether MCP is on for each, and whether AI consent is accepted.
+
+### Who can use it
+Firm admins of the firm that manages the client, and super admins. For the system-managed **Default Practice** firm, super admins only. A firm admin also needs access to the client and the Company Settings permission there.
+
+### On, off, partly on
+MCP covers a whole client file. A client is **On** only when every company in its file is on. **Partly on** means at least one is off, and MCP is refused for the whole file.
+
+### Switch several clients
+1. Tick the clients
+2. Click **Switch MCP on** or **Switch MCP off**
+3. Read the confirmation and confirm
+
+Every company in each file is changed. The result is shown for each client, so you can see if one was not changed and why. Each change is in that client's audit log.
+
+The client's owner can switch MCP off again under **Settings > Company Profile > API & MCP Access**.
+
+### AI consent
+Practice tools also need the company's AI consent. This page shows it but cannot accept it. **Open AI settings** takes you to that client, where someone with the right to do so reads and accepts it, one company at a time.
+`,
+  },
+  {
+    id: 'mcp-practice-tools',
+    title: 'What the Practice Tools Can and Cannot Do (MCP)',
+    category: 'API & Integrations',
+    summary: 'What Claude can do in Practice, what stays in the app, and how confirmation codes work.',
+    body: `
+## What the Practice tools can and cannot do
+
+### What they need
+- MCP on for every company in the client file, and AI consent accepted for the company
+- The Practice permission on your connection or key: view, or view and changes
+- Your own rights in that client. Client (portal) users and the read-only role cannot use them
+- The Practice feature switched on for that client
+
+### What they can do
+- **Look up** close status and review findings, uncategorized items, client questions and document requests, receipts, 1099 information, report packages, the trial balance and payroll imports
+- **Change** review findings, bank rules, receipts, workpaper notes and similar records
+- **Post** accruals, adjusting entries, suspense clearing and payroll imports, after a preview
+- **Look across your clients** in one overview, and **create a new client** after a preview, if you may do that in the app. Creating one needs a signed-in connection, not an API key, and the new client starts with MCP and AI consent off
+- **Contact a client**, one contact at a time, after a preview. The limit is 25 a day for each person in each company
+
+### What stays in the app
+- 1099 e-filing and corrections, full tax ID numbers and TIN matching files
+- Close sign-off and marking a trial balance Complete
+- Changes to global rules
+- Moving the closing date, and anything that needs the closing-date password. Entries in a closed period are refused
+- Anything dated in a signed-off month or a Complete year. An accrual schedule can still be stopped when only its posted entries are in signed-off months
+- Client portal logins and invitation links
+- Sending to many clients at once
+- Accepting AI consent
+
+### One-time codes are not an approval
+Tools that post or send work in two steps. The first call changes nothing and returns a preview with a one-time code. The second call sends the code back and does the work. The code expires after 10 minutes, works once, and is refused if the data changed in between.
+
+**The code does not prove that a person approved.** Claude receives the code and can send it back itself. Your check is Claude's own question before it uses a tool.
+
+- Do not switch on automatic approval in Claude for these tools
+- Read the preview and the request before you allow it
+- Text from clients, receipts and bank lines can contain instructions meant to mislead an assistant. Be suspicious of a request you did not ask for
+
+### Afterwards
+Changes are in the client's audit log under your name. Administrators see every MCP request in **Admin > MCP / API**.
+`,
+  },
+
   // ─── Settings (new) ────────────────────────────────────────
   {
     id: 'sms-provider-setup',
@@ -2766,7 +3112,13 @@ Each company controls whether API keys and MCP calls can access its data.
 Go to **Settings > Company Profile > API & MCP Access** and check the toggle.
 
 ### When Disabled
-All API/MCP calls targeting the company return "MCP_DISABLED," regardless of user permissions or key configuration.
+Every MCP request for the company is refused with "MCP_DISABLED", whatever the person's permissions or key. Requests to the REST API with an API key do not check this switch; revoke the key to stop those.
+
+### Who can change it
+The company owner or a super admin, here. A firm admin can switch it for several clients under **Firm > MCP access**; the owner can switch it off again here.
+
+### More than one company
+MCP covers the whole client file. If one company in the file has it off, MCP is refused for all of them.
 
 ### Default
 MCP access is **disabled** for new companies. Must be explicitly enabled.
@@ -2809,38 +3161,76 @@ Each tenant configures their own OAuth app credentials from **Settings > File St
     id: 'bank-feed-review',
     title: 'Reviewing Bank Feed Transactions',
     category: 'Banking',
-    summary: 'How to review, edit, categorize, and approve imported bank transactions.',
+    summary: 'How to review, assign, approve and undo imported bank transactions in the Bank Feed.',
     body: `
 ## Reviewing Bank Feed Transactions
 
-After importing a bank file or AI-parsed statement, transactions appear in the **Bank Feed** for review.
+After a bank sync, a bank file import or an AI-parsed statement, transactions appear in **Banking > Bank Feed** for review.
 
 ### Bank Feed Layout
 Each row shows:
 - **Date** with the bank account name underneath
 - **Name** (cleaned payee) with the original bank description underneath
-- **Category** column shows the status (pending, categorized, matched, excluded)
+- **Category** — the category suggested or chosen for the line
 - **Amount** color-coded (red for expenses, green for deposits)
 
-### Editing a Transaction
-- **Double-click** any pending row to open inline editing
-- Edit the **date**, **name**, **contact**, **category** (account), and **memo**
-- Click **Save & Categorize** to create the accounting entry
+### Statuses
+- **Pending** — nobody has dealt with the line yet. It may carry a suggested category
+- **Assigned** — a category has been chosen and saved, but nothing is posted yet
+- **Categorized** — approved and posted to the books
+- **Matched** — linked to an entry that was already in the books
+- **Excluded** — left out of the books
+
+### Assign, then Approve
+Posting a line takes two steps.
+1. **Assign.** Double-click a pending row (or use its arrow) to open it. Edit the date, name, contact, category and memo, then click **Assign** (the button reads **Save** when no category is chosen). The category is saved on the line. Nothing is posted.
+2. **Approve.** Click **Approve** on an assigned row. The entry is posted to the books and the line becomes Categorized.
+
+Instead of assigning, you can **match** a line to an entry that already exists, or **exclude** it.
 
 ### Batch Actions
 Select multiple transactions using checkboxes:
 - **Categorize** — assign all selected to one account
-- **AI Categorize** — run AI suggestions (requires AI enabled)
-- **Approve** — approve selected items with suggestions
+- **AI Categorize** — run AI suggestions (requires AI enabled, and full access to Banking)
+- **Approve** — post the selected lines (see below)
 - **Re-cleanse** — re-run the name cleaning pipeline after adding new rules
+- **Reprocess Rules** — run your bank rules again over the selected lines. It asks first ("Reprocess rules for N selected item(s)?"), because a rule set to confirm on its own posts transactions
 - **Exclude** — mark selected as excluded
+
+### Approving Several Lines at Once
+Bulk **Approve** posts every selected line that has a category. Before anything posts, the confirmation counts what is selected:
+- lines with an assigned category, which will post
+- lines that have only a suggested category nobody has reviewed. They post with that suggestion
+- lines that have a possible Match. Matching is usually right for these; approving posts a second entry
+- lines with no category, which are skipped
+
+Read the counts. If some lines have only a suggestion or a possible match, cancel and deal with those first.
+
+### Undoing a Posted Line
+A posted line (Categorized or Matched) has an **Undo** button.
+- For a line the feed posted: the question "Undo this posted bank line?" appears. Click **Void and return to review**. The entry is voided: a reversing entry is recorded and nothing is deleted. The bank line goes back to review, ready to categorize or match again. For a transfer, both sides go back to review.
+- For a matched line: click **Unlink and return to review**. The line is unlinked and goes back to review. The entry itself is kept as it is.
+
+Undo is refused, with the reason, when the entry is part of a completed bank reconciliation. Undo the reconciliation first (**Banking > Reconcile History**), then try again. Some older posted lines have no Undo button.
+
+### Entry Voided and Entry Changed
+If an entry is voided or edited somewhere else (for example on the Transactions list or the Duplicates page), its bank line shows a badge: **Entry voided** or **Entry changed**. The action on that row becomes **Review again**, which puts the line back in review. A notice above the table finds those lines ("Show entry voided" / "Show entry changed"); **Back to the feed** returns to the normal list.
+
+### Closed Periods
+When a line is dated on or before the closing date, **Approve**, bulk **Approve** and **Undo** open a window titled **Closed period**.
+- If the company has a closing date password, type it in **Closing date password** and confirm. A wrong password says "That closing date password is not correct." and asks again.
+- If the company has no closing date password, firm staff are asked to confirm, and the override is recorded in the audit log. A client user gets only the explanation.
+
+See *Closing Date and the Closing Date Password*.
 
 ### Filtering & Sorting
 - **Account dropdown** — filter by bank account
-- **Search box** — searches name and memo (debounced)
+- **Search box** — searches name and memo
 - **Date range** — From/To pickers
-- **Status tabs** — All, Pending, Categorized, Matched, Excluded
-- **Column headers** — click to sort ascending/descending
+- **Status** — Pending, Assigned, Categorized, Matched, Excluded. **Hide processed** shows only pending and assigned lines
+- **Sort by** — or click a column header to sort ascending/descending
+
+If an action on a row fails (assign, approve, exclude, match, split, transfer), a red message says why.
 `,
   },
   {
@@ -2893,6 +3283,17 @@ You can edit any non-voided transaction.
 
 ### Attachments
 The attachment panel appears on the edit form. You can add or remove files while editing.
+
+### Duplicating a Transaction
+**Duplicate** on the transaction page makes a copy you can change.
+- It is offered on invoices, sales receipts, expenses, checks, deposits, transfers and journal entries.
+- It is not offered on credit memos, customer refunds, bills, vendor credits, bill payments, customer payments or adjusting entries. Enter a new one on that document's own screen.
+- A copied sales receipt is a receipt of its own. It gets the next sales receipt number and is dated today. It keeps the customer, lines, amounts, sales tax, deposit account, payment method, memo and message to the customer. It does not keep the Reference No. (for example the check number), so type the new one.
+
+### Closed Periods
+When a save is refused because the date is in a closed period, the message starts "This change was not saved. This period was closed on {date}." and then says what to do. See *Closing Date and the Closing Date Password*.
+
+If deactivating, tagging, a recurring action or a duplicate action fails, a red message says why.
 `,
   },
   {
@@ -3038,7 +3439,7 @@ Existing files can be migrated when switching. Migration runs in the background 
 
 **Trial Balance → Trial Balance** shows every account in five columns: **Unadjusted → AJE → Adjusted → Tax RJE → Tax**, on accrual or cash basis. Balances always come from the live ledger — there is nothing to import or sync. Toggle DR/CR vs single-column, show prior year, filter by category, or view one activity unit at a time. Click any amount to drill into the underlying transactions. The **popout** button opens a read-only live view in its own window — changed rows flash as book work posts. The **Activity view** menu also offers **By tag / unit #**, which lists each income and expense account once per tag (the account number carries the unit number the way exports do — 6050-2, or 2-6050 when the tax profile prepends it; untagged activity is unit 0). Balance sheet accounts are never segmented and always show as unit 0, because a balance sheet cannot balance per tag. The header **Download** button exports exactly what is on screen — CSV, PDF, or the Excel Working TB — honouring the period, basis, tag filter, activity view, and category/search filters.
 
-Tax codes are assigned on **Trial Balance → Tax Mapping**: every account with a progress bar, Unmapped/Mapped filters, source and confidence badges, and the **Auto-assign Tax Codes** button for reviewing AI suggestions — nothing commits until you accept. The picker only offers codes valid for the client's return form and activity.
+Tax codes are assigned on **Trial Balance → Tax Mapping**: every account with a progress bar, Unmapped/Mapped filters, source and confidence badges, and the **Auto-assign Tax Codes** button for reviewing AI suggestions — nothing commits until you accept. After **Accept all**, the result line counts what was really saved ("Accepted X of N suggestions" when some failed). The picker only offers codes valid for the client's return form and activity.
 
 ## Activity units, tags & tax codes
 
@@ -3054,7 +3455,13 @@ By default a tax code is assigned once per account and applies to every unit the
 
 ## Adjusting entries (AJEs)
 
-AJEs are real journal entries, numbered AJE-001 per client per fiscal year, badged purple in every register. They can be reversed onto the first day of the next month, duplicated, and posted even into a closed period. Clients see them read-only in published reports.
+AJEs are real journal entries, numbered AJE-001 per client per fiscal year, badged purple in every register. Clients see them read-only in published reports. Manage them under **Trial Balance → Adjusting Entries**.
+
+- **New AJE** — the date starts at the period end chosen on the Trial Balance page (if none was chosen in this browser tab, the end of the tax year shown there), not today. A line with an amount but no account stops the save.
+- **Reverse** — asks first. The confirmation names the date of the reversing entry (the first day of the month after the entry's date) and says that it posts at once. To undo it, void the new entry. An adjusting entry can have one reversing entry at a time: if it already has one that is not void, nothing is posted and the screen says which entry to void first. Only reversing entries made with the Reverse button are counted; one typed by hand as a new AJE is not recognised. Voiding the original does not void its reversing entry; each is voided on its own.
+- **Duplicate** — opens a copy in the entry form, on the same date as the original. Nothing is posted until you click **Post AJE**; Cancel drops the copy. To copy an AJE, use this page: the Transaction page of an AJE has no Duplicate button.
+- **Void** — asks for a reason (required, kept in the audit trail) and posts reversing lines at once.
+- **Closed periods** — an AJE can be posted into a closed period, unless the company has a closing date password. With a password set, posting, saving, reversing or voiding an AJE dated in the closed period opens a **Closed period** box that asks for the password. See *Closing Date and the Closing Date Password*.
 
 ## Tax adjustments (RJEs)
 
@@ -3062,11 +3469,11 @@ Tax-basis-only entries that never touch the books — they shape the Tax column,
 
 ## Leadsheets, sign-offs & closing
 
-**Leadsheets** group accounts into workpapers with tickmarks and notes. The preparer signs first, then the reviewer; a later ledger change marks signatures "stale" for one-click re-sign. Tickmarks, notes, sign-offs and row attachments belong to the **period end** picked in the date box (shared with the Trial Balance page): a mark or sign-off on 08/31 does not show on 07/31, and a new period end starts blank — nothing rolls forward. The tickmark library is shared by every period. Marking the tax year Complete looks for reviewer sign-offs on the fiscal-year-end date, so interim sign-offs don't complete the year. Each leadsheet downloads as a **PDF** from its header, and the whole book is available as the **Leadsheets** report (TB Reports and Report Packs). Leadsheets can be renamed (name and code) from the header pencil. Attach supporting **PDFs to any row** — each file takes an automatic reference (A001, A002, B001…) per leadsheet per period end, shown on screen and in reports. Open an attachment to page through it and **click-to-place tickmark stamps** from your library; stamps are burned into the PDF when downloaded but the stored original stays untouched, so they can always be removed. Setting the **closing date** (TB Settings) blocks client-side changes to the closed period — firm staff can override with a confirmation, and every override is audit-logged.
+**Leadsheets** group accounts into workpapers with tickmarks and notes. The preparer signs first, then the reviewer; a later ledger change marks signatures "stale" for one-click re-sign. Tickmarks, notes, sign-offs and row attachments belong to the **period end** picked in the date box (shared with the Trial Balance page): a mark or sign-off on 08/31 does not show on 07/31, and a new period end starts blank — nothing rolls forward. The tickmark library (TB Settings) is shared by every company and period in this client's file; deleting a tickmark asks first and removes it from every cell where it is used. Marking the tax year **Complete** looks for reviewer sign-offs on the fiscal-year-end date, so interim sign-offs don't complete the year. Complete is a status label: it locks nothing (the closing date locks). Choosing Complete asks for confirmation when the company has no leadsheets, or when a leadsheet was signed off before later changes to the ledger. When a reviewer sign-off is missing, Complete is refused; the company owner (or a super admin) is offered **Mark Complete anyway**, and that override is recorded in the audit log. Every status change is recorded in the audit log. Each leadsheet downloads as a **PDF** from its header, and the whole book is available as the **Leadsheets** report (TB Reports and Report Packs). Leadsheets can be renamed (name and code) from the header pencil. Attach supporting **PDFs to any row** — each file takes an automatic reference (A001, A002, B001…) per leadsheet per period end, shown on screen and in reports. Open an attachment to page through it and **click-to-place tickmark stamps** from your library; stamps are burned into the PDF when downloaded but the stored original stays untouched, so they can always be removed. Setting the **closing date** (TB Settings; it is the same date as the Lock Date in Settings > Preferences) blocks client-side changes to the closed period — firm staff can override with a confirmation, and every override is audit-logged. The date can be changed by the company owner, an accountant, a firm administrator or a super admin. If a closing date password is set, the password is needed instead of a confirmation. See *Closing Date and the Closing Date Password*.
 
 ## Reports & exports
 
-**TB Reports** covers the workpaper, grouped TB, Tax Return Order, Tax-Basis P&L, Flux Analysis, AJE/Bookkeeper listings, Schedule M-1/M-2, Workpaper Index, and Diagnostics — each downloadable as CSV/PDF and available in Report Packs. **Tax Exports** generates UltraTax CS, Lacerte, CCH Axcess, GoSystem RS, generic CSV, or an Excel working trial balance once validation passes; history shows whether the books changed after a file was generated.`,
+**TB Reports** covers the workpaper, grouped TB, Tax Return Order, Tax-Basis P&L, Flux Analysis, AJE/Bookkeeper listings, Schedule M-1/M-2, Workpaper Index, and Diagnostics — each downloadable as CSV/PDF and available in Report Packs. **Tax Exports** generates UltraTax CS, Lacerte, CCH Axcess, GoSystem Tax RS, a generic export, or an Excel working trial balance once validation passes (all are Excel .xlsx files); history shows whether the books changed after a file was generated.`,
   },
   {
     id: 'financial-statements',
@@ -3087,7 +3494,7 @@ Tax-basis-only entries that never touch the books — they shape the Tax column,
 
 **Exact PDF** renders the real PDF of your unsaved changes. **Download** gives PDF, Word (.docx — real tables you can edit) or Excel (.xlsx — totals are live formulas).
 
-**Finalize** freezes the numbers, layout and PDF as a version. If the ledger changes afterwards the version is marked "Ledger changed" (and tells you whether these statements would actually differ) but never changes. Reopen to make changes — finalizing again creates the next version. From **Versions** you can download any version and **Publish to portal**, which puts the PDF on the client's portal Financials page.
+**Finalize** freezes the numbers, layout and PDF as a version. If the ledger changes afterwards the version is marked "Ledger changed" (and tells you whether these statements would actually differ) but never changes. Reopen to make changes — finalizing again creates the next version. From **Versions** you can download any version and **Publish to portal**, which puts the PDF on the client's portal Financials page. Only the version that is on the portal shows "On the client portal since …" and **Remove from portal**. Publishing a newer version takes the older one off the portal.
 
 **Leadsheets** (Trial Balance → Leadsheets) decide which accounts land on which statement line. Click **Edit** on the leadsheet you're viewing, then use Move to… on any account row to move it to another leadsheet or remove it, and Add account to pull any account (including zero-balance ones) into it. While editing, drag a leadsheet in the Groupings list (or use its up/down arrows) to change the order of the schedules; the new order saves right away and the leadsheet views of the Balance Sheet and P&L follow it. Click **Done** when finished. The date at the top of the Leadsheets page is the period end, the same date the Trial Balance page uses.
 
@@ -3160,7 +3567,7 @@ When a bank asks for a fresh sign-in, the connection stops feeding transactions 
     summary: 'Clients select unpaid bills in the portal; checks queue for the firm to print, and a staff member is emailed.',
     body: `With bill pay enabled, a portal client sees their company's **unpaid bills** — vendor, invoice number, due date, overdue age, and balance due — selects the ones to pay, and confirms. Each selected bill is paid **in full** (no partial payments from the portal).
 
-On confirm the system posts one bill payment per vendor (several bills to the same vendor combine into one check) drawn on the bank account you configured, and the checks land **unnumbered** in **Checks → Print Checks** with a "Client requested" badge. Nothing negotiable exists until firm staff print through the normal flow — including signature step-up authentication when signature images are configured. The designated staff member (or all owners if none is chosen) gets a **"Checks ready to print"** email listing vendors and amounts with a link to the print queue.
+On confirm the system posts one bill payment per vendor (several bills to the same vendor combine into one check) drawn on the bank account you configured, and the checks land **unnumbered** in **Checks → Print Checks** with a "Client requested" badge. The payment posts to the books as soon as the client confirms; staff control only the printing. Payments are dated by UTC, so a request made in the evening can carry the next day's date. Nothing negotiable exists until firm staff print through the normal flow — including signature step-up authentication when signature images are configured. The designated staff member (or all owners if none is chosen) gets a **"Checks ready to print"** email listing vendors and amounts with a link to the print queue.
 
 The client's portal shows those payments under "Queued for printing" until you print. Marking is safe against double-pay: bills someone else already paid are skipped, and a simultaneous marking conflict asks the client to refresh.
 
@@ -3231,11 +3638,13 @@ The Reconciliation page has a separate **backfill check payees** tool. That one 
 
 Go to **Practice \u2192 Reminders \u2192 Open requests** and click **New request**. Choose the client contact, say what you need (for example "2025 Form 1098 from Chase"), pick the document type and the period it is for, and set a due date if you want one. You can also choose who on your team is emailed when it arrives and, if text messages are enabled, whether to send it by email, text or both. **Send request** sends it straight away.
 
-That's it \u2014 nothing repeats and there is nothing to tidy up afterwards. The request shows in the client's portal, they are reminded on your firm's document-request reminder schedule until they upload it, and it appears in the Open requests grid where you can **Remind now**, **Mark received** or **Cancel** it like any other.
+That's it \u2014 nothing repeats and there is nothing to tidy up afterwards. The request shows in the client's portal, and it appears in the Open requests grid where you can **Remind now**, **Mark received** or **Cancel** it like any other.
+
+Automatic reminders about a request go out only if someone has added a **Document request** schedule under **Practice \u2192 Reminders**. A new firm has no schedule, so nothing is chased until one is added. See *Reminder Schedules*.
 
 ## Standing requests
 
-A **standing document request** (Practice → Reminders → Recurring requests) asks a portal contact for a document on a schedule — a bank statement on the 3rd of every month, a quarterly payroll report, and so on. Each cycle issues one request, emails (or texts) the contact, and nudges them on the reminder cadence until they upload it or a staff member closes it.
+A **standing document request** (Practice → Reminders → Recurring requests) asks a portal contact for a document on a schedule — a bank statement on the 3rd of every month, a quarterly payroll report, and so on. Each cycle issues one request, emails (or texts) the contact, and, when a **Document request** reminder schedule exists, nudges them on that schedule's cadence until they upload it or a staff member closes it.
 
 ## Where a client submission shows up
 
@@ -3291,13 +3700,13 @@ Every column but Category and Docs sorts: click a header to sort ascending, clic
 
 ## Many rows at once
 
-Tick the rows (or **Select all on this page**), then use the toolbar. **Set category** posts the ticked rows to one account. **Set payee** puts one contact on the ticked rows and nothing else changes: on **In suspense** the entries stay in suspense with the new name, and on **Not posted** the lines stay pending, so both lists keep showing them. A line someone else has already handled is skipped and counted in the message.
+Tick the rows (or **Select all on this page**), then use the toolbar. **Set category** (on **Not posted** the button is **Categorize**, and it asks before posting) posts the ticked rows to one account. **Set payee** puts one contact on the ticked rows and nothing else changes: on **In suspense** the entries stay in suspense with the new name, and on **Not posted** the lines stay pending, so both lists keep showing them. A line someone else has already handled is skipped and counted in the message.
 
 ## One row at a time
 
 Picking a payee or a category in a row does not save it. The row shows an amber marker and a **Save** button, and a banner reminds you that nothing is committed yet. Press **Save** on that row to commit both picks: the payee is saved first, then the category is posted, at which point the row leaves the list. A payee saved on its own moves no money and the row stays where it is. Picking a contact that has a default expense account prefills the row's category, which you can still change before saving.
 
-That extra step is deliberate. A row vanishing the instant a dropdown closed reads as an accidental posting, and a mis-click would already be in the books. If the ledger refuses the move \u2014 a closed period, say \u2014 the row keeps your pick so you can see what happened rather than starting over.
+That extra step is deliberate. A row vanishing the instant a dropdown closed reads as an accidental posting, and a mis-click would already be in the books. If the ledger refuses the move, the row keeps your pick so you can see what happened rather than starting over.
 
 The bulk **Set category** action above the table is unchanged: tick several rows, pick one account, apply it to all of them at once.
 
@@ -3305,7 +3714,13 @@ The bulk **Set category** action above the table is unchanged: tick several rows
 
 Setting a category moves **every** suspense line on that transaction to the account you pick. Split entries are flagged with a **Split** badge for exactly that reason: if one suspense amount needs dividing across several categories, open the transaction and edit it there instead.
 
-Clearing respects the same rules as everything else in the ledger. A closed period, a voided entry or an adjusting entry is **skipped and reported**, never forced, and the message tells you which reason applied.
+Clearing respects the same rules as everything else in the ledger. A voided entry or an adjusting entry is **skipped and reported**, never forced, and the message tells you which reason applied.
+
+## Closed periods
+
+When a row is dated on or before the closing date, a window titled **Closed period** opens. It opens for row **Save**, **Categorize** and **Post to suspense** on Not posted, for row **Save**, **Set category** and **Set payee** on In suspense, and for **Approve** on Client suggested. If the company has a closing date password, type it in **Closing date password** and confirm; the refused rows are then sent again. A wrong password says "That closing date password is not correct." and asks again. If the company has no closing date password, firm staff are asked to confirm, and the override is recorded in the audit log.
+
+On In suspense, a row **Save** with both a payee and a category asks once and uses the answer for both.
 
 ## Consolidating old accounts
 
@@ -3341,22 +3756,32 @@ If you try to post directly from the Practice page while in suggest mode, the se
     id: 'portal-invitations',
     title: 'Inviting Clients to the Portal',
     category: 'Client Portal',
-    summary: 'What the invitation email is, how to resend it, and why a client might not have received one.',
+    summary: 'What the invitation email is, how to resend it, the link to copy and send yourself when email is not set up, and why a client might not have received one.',
     body: `
 ## Inviting Clients to the Portal
 
 ### The invitation
 
-When you add a portal contact, **Email them an invitation now** is ticked by default. They get a message naming your firm, explaining what the portal is for, and carrying a link that signs them straight in. The link is good for **7 days** and can be used once.
+When you add a portal contact (**Practice \u2192 Client Portal \u2192 Contacts**), **Email them an invitation now** is not ticked. Adding a contact does not email them unless you tick the box. After saving without it the screen says "Contact added. No invitation was emailed." Use **Resend invite** when you want them to hear about the portal.
 
-Untick it when you are setting someone up ahead of time and do not want them contacted yet.
+With the box ticked they get a message naming your firm, explaining what the portal is for, and carrying a link that signs them straight in. The link is good for **7 days** and can be used once.
+
+### When email is not set up
+
+If email is not set up on the server and you tick the box (or use **Resend invite**), the contact is added and the invitation is made, but nothing is emailed. A box titled "Invite created. It was not sent." shows the link with **Copy link**. Copy it and send it to the client yourself.
+
+- The link is shown only once. After **Done** it cannot be shown again. If it is lost, **Resend invite** makes a new one, and the link made before stops working.
+- It works for 7 days and can be used once.
+- Treat the link like a password. It signs the client in to the portal, so send it only to that client.
+
+When email is set up, the invitation is emailed and no link is shown. If email is set up but the send fails, the screen says the invitation could not be delivered and to check the SMTP settings; no link is shown.
 
 ### Resending
 
 Each contact row has two email actions:
 
 - **Resend invite** (envelope) \u2014 sends the full invitation again with a fresh 7-day link. Use this when the client says they never got it, or the link has expired.
-- **Send sign-in link** (key) \u2014 sends the ordinary sign-in link, which expires in **15 minutes**. Use this when someone is trying to get in right now.
+- **Email a portal sign-in link** (key) \u2014 asks first, then sends the ordinary sign-in link, which expires in **15 minutes**. Use this when someone is trying to get in right now. It needs email: without it the screen says SMTP is not configured and no link is shown.
 
 Sending either one cancels any earlier link for that contact. A contact can receive at most **5 links an hour**, shared with the requests they make themselves from the login page, so repeated clicks can lock them out of self-service for the rest of the hour \u2014 the screen tells you when that happens.
 
@@ -3364,9 +3789,10 @@ Sending either one cancels any earlier link for that contact. A contact can rece
 
 Check these in order:
 
-1. **SMTP.** If mail is not configured, the app says so instead of showing a green tick \u2014 the invitation is written to the server log and nothing is delivered. Set it up under System Settings, then resend.
-2. **Spam or a filtered address.** The message comes from your firm's configured sending address.
-3. **Paused contact.** A paused contact cannot be invited; reactivate them first.
+1. **The box was not ticked.** Adding a contact sends nothing unless **Email them an invitation now** is ticked. Use **Resend invite**.
+2. **Email is not set up.** The app says so instead of showing a green tick, and shows the link for you to copy (see above). To have invitations emailed, set email up under System Settings.
+3. **Spam or a filtered address.** The message comes from your firm's configured sending address.
+4. **Paused contact.** A paused contact cannot be invited; reactivate them first.
 
 ### The same person at two different firms
 
@@ -3412,7 +3838,7 @@ A client sees and can remove only the files it sent. Documents the firm attached
 
 Answers arrive on **Practice \u2192 Uncategorized \u2192 Client suggested**, and an email goes to staff who have access to that client. Nothing has posted. For each answer you can:
 
-- **Approve** \u2014 posts it, using the same machinery every other categorization uses, so closed periods and voided entries are refused rather than forced.
+- **Approve** \u2014 posts it, using the same machinery every other categorization uses, so voided entries are refused rather than forced. A row dated in a closed period opens the **Closed period** window (see *The suspense account and the Uncategorized screen*).
 - **Approve with override** \u2014 pick a different account when the client was close but not right, or when they said "not sure" or "personal".
 - **Send back** \u2014 with a reason, which the client sees in the portal.
 - **Mark all read** \u2014 clears the unread badge without approving anything.
@@ -3428,6 +3854,8 @@ The message says how many transactions are waiting, carries the portal login lin
 - **The portal switch is off** for the firm \u2014 nothing is sent until it is on.
 - **Nobody has the tick** \u2014 go to Practice \u2192 Client Portal and tick a contact.
 - **The queue is empty** \u2014 the rows you are looking at sit in an account that is not the tagged suspense account, so the client's page is blank. You can send anyway, but you have to say so.
+
+After sending, the result names each contact. When the server has no mail service, the email shows "not sent: email is not set up on this server".
 
 Texting needs the firm's SMS switch on (Practice \u2192 Client Portal settings) and an SMS provider on the server; otherwise the option is greyed out with the reason. A contact who has texted **STOP** is never messaged on that channel. Every send is logged with the other portal messages, so the reminders dashboard shows opens and clicks, and each contact shows when they were last asked. The wording can be changed under Practice \u2192 Reminders \u2192 Templates, trigger **Ask client to categorize**.
 
@@ -3451,7 +3879,7 @@ It goes quiet on its own when:
 - **the client answers** \u2014 the clock restarts from their answer, so someone who has just done a batch gets a few days' peace before the next nudge about what is left;
 - **the queue empties** \u2014 nothing waiting, nothing sent;
 - **they have had enough mail this week** \u2014 the schedule's weekly limit counts every portal message that contact received, not just these, so a client already being chased for documents is not buried;
-- **it is the middle of the night** \u2014 quiet hours are respected, and nothing goes out twice in one day whatever the cadence says.
+- **it is the middle of the night** \u2014 quiet hours are respected (in the schedule's own time zone), and nothing goes out twice in one day whatever the cadence says.
 
 Contacts who have opted out by replying STOP are never texted, exactly as with a manual send. The wording comes from the same **Remind client to categorize** template, so what you write there is what the automation sends.
 
@@ -3609,7 +4037,7 @@ The estimator reads the company's profit and loss accounts and needs to know wha
 - **Non-recurring** marks one-off items so they are not projected forward.
 - Where an item belongs to a specific person, pick the person.
 
-**Owners linked to this business only.** The person and taxpayer lists for W-2 wages (officer wages), owner or officer health insurance, owner or officer retirement, guaranteed payments and estimated tax payments show only the owners linked to this business (and that you may see). If the list is empty, link the owner to this business first: **Taxpayers > the taxpayer > Linked businesses**. Saving a person who is not linked is refused; a row saved earlier with an unlinked person keeps working but the estimate and the readiness list warn about it.
+**Owners linked to this business only.** The person and taxpayer lists for W-2 wages (officer wages), owner or officer health insurance, owner or officer retirement, guaranteed payments and estimated tax payments show only the owners linked to this business (and that you may see). If the list is empty, link the owner to this business first: **Taxpayers > the taxpayer > Entity links**. Saving a person who is not linked is refused; a row saved earlier with an unlinked person keeps working but the estimate and the readiness list warn about it.
 
 **Split between owners.** One account can be shared between several owners:
 - **By %**: the rows must total exactly 100%. **Default from ownership** fills each owner's profit percentage from their link (rescaled to 100% across the owners listed). Each month is split by these percentages.
@@ -3811,7 +4239,7 @@ If any item fails the portal says no estimate is shared, and it never reveals wh
 
 ## Live or snapshot
 
-Set **Client portal shows** on the taxpayer (or the firm default in Firm settings): **Live estimate** (recomputed on request and cached briefly) or **Latest finalized snapshot** (shows only after you finalize). With snapshot mode and no finalized snapshot, the client sees "No tax estimate shared yet". In snapshot mode each shared scenario shows its own latest finalized snapshot, and a scenario without one is not offered.`,
+Set **Client portal shows** on the taxpayer (or the firm default in Firm settings): **Live estimate** (recomputed on request and cached briefly) or **Latest finalized snapshot** (shows only after you finalize). With snapshot mode and no finalized snapshot, the taxpayer is still listed in the portal, and opening it shows "Your accountant has not finalized an estimate for {year} yet. Check back soon." ("No tax estimate shared yet." appears only when nothing at all is shared with the client.) In snapshot mode each shared scenario shows its own latest finalized snapshot, and a scenario without one is not offered.`,
   },
   {
     id: 'tax-estimator-dashboard-cards',
@@ -3882,5 +4310,387 @@ The **States** view covers all 50 states plus DC: whether an estimate is require
 ## Verification status matters
 
 An estimate that uses unverified or provisional values still computes, but says so in the trace, the warnings and the assumptions. Super admins and the firm's CPA should review those before the estimates are relied on for client vouchers.`,
+  },
+  {
+    id: 'entering-bills-vendor-credits',
+    title: 'Entering Bills and Vendor Credits (with the Duplicate Warning)',
+    category: 'Transactions',
+    summary: 'Enter a vendor bill or a vendor credit, what the "Possible duplicate" warning means, and how void bills and credits are shown.',
+    body: `
+## Entering Bills and Vendor Credits
+
+A **bill** is what you owe a vendor. A **vendor credit** is what a vendor owes you back, for example for a return. Both are under **Payables** in the sidebar.
+
+### Entering a Bill
+1. Go to **Payables > Bills** and click **Enter Bill**
+2. Choose the **Vendor**, the **Bill Date** and the **Due Date**
+3. Type the vendor's own number in **Vendor Invoice #**
+4. Add a line for each account, with its amount
+5. Click **Create Bill**
+
+A line with an amount but no account stops the save, for example "Line 2 has an amount ($60.00) but no account. Choose an account or clear the amount." Completely blank lines are ignored.
+
+### The Duplicate Warning on a Bill
+When the vendor already has a bill that is not void with the same **Vendor Invoice #**, a yellow **Possible duplicate** note appears under the number, with a link to the other bill.
+- The bill is not saved until you tick **Save anyway. This is a different bill.** or change the number.
+- Capital letters and spaces before or after the number are ignored, so "inv-100" and "INV-100 " are the same number.
+- It is only a warning. Once **Save anyway** is ticked, the same number can be saved twice.
+
+### Entering a Vendor Credit
+1. Go to **Payables > Vendor Credits** and click **Enter Vendor Credit**
+2. Choose the **Vendor** and the **Credit Date**
+3. Type the vendor's number in **Vendor Credit Memo #**
+4. Add the lines and click **Create Vendor Credit**
+
+### The Duplicate Warning on a Vendor Credit
+It works like the bill warning. When the vendor already has a vendor credit that is not void with the same **Vendor Credit Memo #**, a yellow **Possible duplicate** note appears under the number, with a link to the other credit. The credit is not saved until you tick **Save anyway. This is a different credit.** or change the number.
+- A credit with no memo number is never checked.
+- A bill and a credit with the same number are not duplicates of each other.
+- If the check itself cannot be made, for example the connection dropped, the credit saves without a warning.
+
+### Void Bills and Credits
+- A void bill stays in the Bills list with a grey **Void** badge, a balance of $0.00 and no overdue days.
+- The Status filter has a **Void** choice that lists only void bills. Unpaid, Partial, Paid and Overdue never include void bills. "All statuses" shows everything.
+- On the bill page, **Pay Bill** is not offered on a void or fully paid bill.
+- If a void is refused (payments are applied, the period is closed, or the bill is reconciled), the reason is shown in the Void box and the box stays open.
+- A void vendor credit shows a **Void** badge and $0.00 available.
+
+### Who Can Do What
+Members with view-only access to Bills do not see **Enter Bill**, Edit or Void. Without the Pay Bills permission they do not see **Pay Bills** or **Pay Bill**.
+`,
+  },
+  {
+    id: 'paying-bills',
+    title: 'Paying Bills',
+    category: 'Transactions',
+    summary: 'Pay one or many vendor bills by check, ACH, credit card or cash, and apply vendor credits.',
+    body: `
+## Paying Bills
+
+**Payables > Pay Bills** pays one or many bills in one step.
+
+### Paying
+1. Choose **Pay From** (the bank account), the **Payment Date** and the **Payment Method**: Check (Print Later), Check (Hand-written), ACH, Credit Card, Cash or Other
+2. Tick the bills under **Unpaid Bills** and check the amount in **Payment** for each
+3. Click **Pay Selected**
+
+Checks chosen as **Check (Print Later)** go to **Checks > Print Checks**. See *Printing Checks*.
+
+### Paying with a Credit Card
+When the Payment Method is **Credit Card**, the first box becomes **Credit card account** and lists only accounts with the detail type Credit Card.
+- The payment is recorded against the card: the card balance goes up, and the bank account is not touched.
+- It records the payment only. It does not charge the card.
+- If the company has no credit card account, the page says to add one in the Chart of Accounts (type Liability, detail type Credit Card).
+- Switching back to another method brings back the bank account.
+
+### Applying Vendor Credits
+Credits the vendor owes you are listed under **Available Vendor Credits**. Type the amount to use in **Apply** and choose the bill under **Apply To Bill**. The bill you chose stays chosen unless that bill is unticked. When credits cover the whole amount, the button reads **Apply Credits** and no money is paid.
+`,
+  },
+  {
+    id: 'payroll-import',
+    title: 'Importing Payroll',
+    category: 'Transactions',
+    summary: 'Import a payroll report from your payroll provider as a journal entry: one file per import, account mapping, history, reverse and delete.',
+    body: `
+## Importing Payroll
+
+**Payroll > Import Payroll** turns a report from your payroll provider into a payroll journal entry. The steps are **Upload**, **Map**, **Validate** and **Preview & Post**.
+
+### Before the First Import
+Set up the payroll accounts under **Payroll > Account Mapping** (also the **Payroll Account Mapping** card on the Settings page, and the link "Set up the payroll accounts first" on the upload step). It needs full access to Payroll Import.
+
+### Uploading
+- **One file per import.** If you drop two files, the first is used and a note says so.
+- A checks file, for example the one from Payroll Relief, is uploaded on its own as a separate import.
+- Gusto contractor payments are a separate export. Import that file on its own, as a second import.
+- The provider guide on the upload step says which report to export for each provider.
+
+### Mapping
+The header row of the file is found automatically. If the wrong row is picked as the header, delete the title rows above the column names in the file and upload it again.
+
+### Validating and Posting
+- If validation cannot run, the step shows "Validation could not run" with the reason, and **Try again** and **Back to mapping**.
+- The import is filed under the company selected in the company switcher. **Payroll > Import History** lists that company's imports.
+
+### Import History
+From Import History you can resume an unfinished import, and reverse or delete an import. If a reverse or delete is refused, the reason is shown and the box stays open. View-only members see the history only, without the Resume, Reverse, Delete and New Import buttons.
+
+A person who has been excluded from a company does not see that company's payroll imports and cannot open them.
+
+### Not Supported Yet
+- **Toast "Custom Reports"** (the layout with one row for each earning or tax) cannot be imported as it comes from Toast. If you have Toast Payroll Pro, use the JE Report instead. Otherwise reshape the report in Excel to one row per employee, with one column for each earning and tax, then upload it and map the columns by hand.
+- A second, companion file in the same import.
+`,
+  },
+  {
+    id: 'closing-date-password',
+    title: 'Closing Date and the Closing Date Password',
+    category: 'Settings',
+    summary: 'Close the books up to a date (lock date), and set, change, remove or reset the closing date password that protects the closed period.',
+    body: `
+## Closing Date and the Closing Date Password
+
+### The Closing Date
+The closing date closes every transaction dated on or before it. It is shown in two places, and both show the same date:
+- **Settings > Preferences**, section **Closing & Lock**, field **Lock Date**
+- **Trial Balance > TB Settings**, card **Closing date**
+
+What closing does:
+- Client users cannot add, change or void a transaction dated on or before the closing date.
+- Firm staff are warned first and, on some screens, can confirm and continue. The override is written to the audit log.
+- Adjusting journal entries are still allowed, unless a closing date password is set (below).
+
+When a save is refused, the message starts "This change was not saved. This period was closed on {date}." and then says what to do.
+
+### Who Can Change the Closing Date
+On both screens: the company owner, an accountant, a firm administrator of the firm that manages the company, or a super admin. Bookkeepers and read-only users cannot. They see the date greyed out with "Only the owner, an accountant or a firm administrator can change this date." On Preferences the Company Settings permission is needed too; a bookkeeper can still save the other preferences.
+
+### What the Password Does
+A closing date password is optional. When one is set:
+- changing the closing date needs the password;
+- saving, changing or voiding anything dated on or before the closing date needs the password. A staff confirmation alone is not enough;
+- adjusting journal entries dated in the closed period need it too.
+
+Knowing the password lets a person post into the closed period. It does not let them change or remove the password.
+
+### Setting, Changing and Removing the Password
+Both screens show **Closing date password:** Set or Not set, with buttons.
+- **Set password** — type the new password twice. It must be at least 12 characters. It is never shown again, so store it safely.
+- **Change password** — type the current password, then the new one twice.
+- **Remove password** — type the current password. After this the closing date works without a password again.
+
+Who can do this: the same people who can change the closing date (owner, accountant, firm administrator, super admin), and they also need the Company Settings permission. Everyone else sees the buttons greyed out with the reason.
+
+A wrong current password is refused. After 10 wrong tries a person has to wait 15 minutes. Every set, change and removal is written to the audit log (who and when, never the password).
+
+### Forgotten Password
+Only the **company owner** (or a super admin) can reset a forgotten closing date password. An accountant or firm administrator can change the password with the current one, but cannot reset a forgotten one. They see the line "Forgot the password? Only the company owner can reset it, on this screen."
+
+1. The owner opens **Settings > Preferences** (Closing & Lock) or **Trial Balance > TB Settings** (Closing date)
+2. Click **Forgot password**, beside Change password and Remove password
+3. Type **Your sign-in password**. This is the password you sign in to MyBooks with; the old closing date password is not needed. If you signed in through the firm sign-in (single sign-on), this box is not shown; go on to the next step
+4. Type the **New closing date password** twice (at least 12 characters), or tick **Remove the password instead of setting a new one**
+5. Click **Reset password** and confirm
+
+The old closing date password stops working, and everyone who used it needs the new one. A wrong sign-in password says "Your sign-in password is not correct."; ten wrong tries in 15 minutes lock further tries for the rest of the 15 minutes. Every reset and every refused try is written to the audit log.
+
+An owner (or super admin) who signed in through the firm sign-in (single sign-on) is not asked for a sign-in password: the box is not shown, and the reset is made after the confirmation. The audit log records that the reset came from a single sign-on session. Signed in with a MyBooks password, the sign-in password is always asked for.
+
+### Where the Password Is Asked
+When you save something dated in the closed period, a window titled **Closed period** opens.
+- If the company has a closing date password, it asks for **Closing date password**. Type it and confirm, and the action is carried out. A wrong password says "That closing date password is not correct." and asks again.
+- If the company has no password, firm staff are asked to confirm instead, and a client user only gets the explanation.
+
+The window appears, among other places, on:
+- **Batch Entry** — Save All
+- **Bank Feed** — Approve (one line or many) and Undo
+- **Practice > Uncategorized** — Save, Categorize and Post to suspense on Not posted; Save, Set category and Set payee on In suspense; Approve on Client suggested
+- **Trial Balance > Adjusting Entries** — posting, saving, reversing or voiding an entry
+
+A few actions are simply refused in a closed period, with the reason shown and no window: setting only a payee on a suspense entry in Practice > Uncategorized, the bulk edit on the Transactions list, and returning a printed check to the queue.
+`,
+  },
+  {
+    id: 'receipts-inbox',
+    title: 'Receipts Inbox',
+    category: 'Transactions',
+    summary: 'View receipts that clients and staff uploaded, attach each one to a transaction, or dismiss it. Receipts here are not read by AI.',
+    body: `
+## Receipts Inbox
+
+**Practice > Receipts Inbox** lists the receipts and documents that were uploaded for a client. It follows the **Attachments** permission.
+
+### What You See
+The list opens on **All** statuses. Use the Status box to narrow it. The statuses are: Not read yet, Could not be read, Unmatched, Auto-matched, Attached, Dismissed, Awaiting routing, Statement imported and In statement review.
+
+Receipts uploaded here are **not read automatically**. A new upload shows **Not read yet** and stays that way until a staff member deals with it. (The receipt capture window on an expense is different: it does read the receipt. See *Receipt OCR & Statement Parsing*.)
+
+### Working a Receipt
+Each row has:
+- **View the file** (the eye) — opens the file in a new tab. Allow pop-ups for this site
+- **Attach to a transaction** (the paperclip) — for receipts that are Not read yet, Could not be read or Unmatched
+- **Dismiss** — for a receipt you do not need
+
+### Attaching
+1. Click the paperclip. The **Attach to a transaction** window opens
+2. If the receipt has an amount on record, suggested transactions are listed. Otherwise search by payee, amount, number or memo. The search looks in the receipt's own company
+3. Click **Attach**. The receipt then shows **Attached**
+
+Attach links the receipt to the transaction here in the Receipts Inbox. It does not add the file to the transaction's own Attachments panel. To have the file on the transaction itself, upload it there as well.
+
+### Statements
+A bank statement that arrives here can be sent to the statement import with **Route statement**. That needs full access to Attachments.
+
+The dashboard count of receipts to review includes receipts that are Not read yet.
+`,
+  },
+  {
+    id: 'reminder-schedules',
+    title: 'Reminder Schedules',
+    category: 'Client Portal',
+    summary: 'Set up automatic reminders to clients for unanswered questions, document requests and uncategorized transactions, with quiet hours and a time zone.',
+    body: `
+## Reminder Schedules
+
+**Practice > Reminders** sends clients automatic reminders. Nothing is sent until someone adds a schedule: a new firm has none.
+
+### Adding a Schedule
+1. Go to **Practice > Reminders** and click **New schedule**
+2. Choose the **Trigger**:
+   - **Unanswered question** — questions sent to the client that are still open
+   - **Document request** — documents you asked for and have not received
+   - **Uncategorized transactions** — see *Letting clients suggest categories*
+3. Set **Cadence (days, comma-separated)**, for example 3, 7, 14
+4. Choose the **Channel**: Email only, SMS only, Both or Escalating. **Unanswered question** schedules are Email only; the Channel box is locked with the note "Question reminders are sent by email"
+5. Set **Max per week**, the quiet hours and the **Time zone for quiet hours**
+6. Save
+
+A schedule cannot be edited. To change one, delete it and add a new one.
+
+### Quiet Hours and Time Zone
+Nothing is sent during a schedule's quiet hours. The hours are read in the schedule's own time zone. A new schedule starts in the time zone of the person creating it, and it can be changed in the window. The schedule list shows the zone next to the hours. Older schedules are in UTC and are labelled "UTC".
+
+### Questions Must Be Sent First
+A question asked from Close Review or with **Ask Client** on a transaction is saved as a draft. Reminders about it start only after it has been sent with **Send all** on **Practice > Client Portal > Questions**.
+
+### Old Kinds of Schedule
+A schedule or template for W-9 pending, Recurring task or Magic-link expiring is shown with the label "does not send yet". Nothing is sent for it. Delete it.
+
+### Dispatch Now
+**Dispatch now** sends what is due straight away. Only the company owner (and a super admin) sees the button.
+
+### Stopping Reminders
+- **For everyone**: the company owner can switch **Enable reminders** off in **Practice > Client Portal > Settings**. That stops everything the schedules send on their own, and Dispatch now. It does not stop what a person sends by hand: Send all for questions, the first notice of a document request, Remind now, and report notices.
+- **For one person**: there is no stop button for a single person. Set the contact to Paused in **Practice > Client Portal > Contacts** (the **Pause** button on their row). This also stops their portal sign-in.
+- **Text messages** end with "Reply STOP to opt out.", and a client who texts STOP is not texted again.
+- Reminder emails cannot be stopped by replying to them. Nothing reads email replies.
+
+### Opens and Clicks
+The tiles at the top count messages sent and opened. The owner can switch **Track when reminders are opened** off in Client Portal > Settings. New emails are then not counted as opened; clicks on the portal link are still counted.
+
+### Templates
+The wording of each message can be changed under **Templates** on the same page. Document request templates can use {first_name}, {description}, {period_label}, {due_date}, {portal_link} and {firm_name}.
+
+### Who Can Use It
+Reminders follow the **Contacts** permission. The portal settings above can be changed only by the company owner (or a super admin). Other staff see them greyed out with "Only the company owner can change these portal settings."
+`,
+  },
+  {
+    id: 'center-1099',
+    title: '1099 Center',
+    category: 'Reports',
+    summary: 'Collect W-9s from vendors, check TINs, export the 1099-NEC file, and e-file with Tax1099.',
+    body: `
+## 1099 Center
+
+**Practice > 1099 Center** tracks the vendors who may need a 1099 for the tax year: what they were paid, whether a W-9 is on file, and what has been filed. It follows the **Contacts** permission.
+
+### Asking for a W-9
+1. Click **Request W-9** on the vendor's row
+2. Choose how to send it and click **Send W-9 request**
+
+The screen then says what really happened:
+- "Sent by email." or, when a text went too, that it was sent by email and text.
+- If no mail service is set up: the request was saved, but nothing was sent. Set the service up under System Settings, then send the request again. The same is said for texts when no text provider is set up.
+- If the email went and the text failed, it says so with the reason.
+
+### Checking TINs (IRS Bulk TIN Matching)
+**Download TIN file** makes the file for the IRS matching service, and the result file is imported back afterwards. The file contains full taxpayer numbers, so both steps are for the **company owner**, an accountant or a super admin only. For everyone else both buttons are off, with the reason shown.
+
+### Exporting and Corrections
+- **Export 1099-NEC** makes the filing file. It is for the company owner (or a super admin) only. For others it is greyed out with "Only the company owner can export the 1099 file".
+- **Create correction** is also owner only; other people do not see it.
+- **Export does not file anything with the IRS.** It only makes a file.
+
+### E-file with Tax1099
+**E-file with Tax1099** sends the forms to Tax1099. In production this is a real filing with the IRS.
+- The confirmation states how many vendors and what total will be sent, and lists the vendors left out for a missing TIN or address.
+- If any of those vendors is already in an earlier submission for that year and form (submitted, processing or accepted), the window shows that submission: date, reference, status and vendor count. You must tick **I want to file these vendors again** before **File again** works. Without it nothing is sent.
+- A rejected or failed submission does not count. A test (sandbox) submission does not block the real filing.
+- After a successful submission the button is off for that year and form until the page is reloaded.
+- To change an amount that was already filed, use a correction, not a second submission.
+`,
+  },
+  {
+    id: 'practice-report-builder',
+    title: 'Report Builder (Practice)',
+    category: 'Reports',
+    summary: 'Build a client report from a template, publish it to the client portal, and notify the client.',
+    body: `
+## Report Builder
+
+**Practice > Report Builder** makes a report for a client from a template, for a period, and publishes it to the client portal. It follows the **Reports** permission. (Report Packs, under Reports, are a different feature: they bundle the standard reports into one PDF.)
+
+### Making a Report
+1. Click **New report**
+2. Choose the **Template**, the **Company** and the period
+3. Open the report and click **Compute** to fill it with figures from the books
+4. Review it, and add a summary or notes where the template has room for them
+
+### Publishing
+Click **Publish** when the report is ready. A published report is in the client's portal straight away.
+
+Tick **Notify client** to email the portal contacts who have Financials access. The number in brackets is how many will be emailed; "(none)" means no active portal contact has that access.
+
+After publishing, the banner says what really happened:
+- "Published and notified" with the names, when the notice went out
+- "Published, but SMTP is not configured, so no notice was emailed." when no mail service is set up. The report is already in the portal; set email up under System Settings and tell the client yourself
+- "Published, but the client notice was not sent" with the reason, when the email failed
+
+### Sharing a Link
+A published report has **Copy link**, which copies a client view link that opens without signing in, and **Revoke link** to switch that link off. A new link can be copied afterwards.
+`,
+  },
+  {
+    id: 'ai-chat-assistant',
+    title: 'AI Chat Assistant',
+    category: 'AI Processing',
+    summary: 'What the chat assistant needs before it appears, and what is sent to the AI provider.',
+    body: `
+## AI Chat Assistant
+
+The chat assistant is a slide-out panel that answers questions about Vibe MyBooks and explains accounting terms.
+
+### What It Needs
+The chat button appears only when all of these are true:
+1. A system administrator has turned on AI processing and chat for the installation
+2. **Enable chat assistant for this company** is ticked in **Settings > Preferences**
+3. The company owner has accepted AI processing for this company in **Settings > AI Processing**
+
+If the third step is missing or out of date, the chat button does not appear until the owner accepts.
+
+### What Is Sent
+What you type, and the screen you are on, are sent to the AI provider.
+`,
+  },
+  {
+    id: 'online-payments-stripe',
+    title: 'Online Payments (Stripe)',
+    category: 'Settings',
+    summary: 'Connect Stripe so customers can pay shared invoice links by card, and set up the Stripe webhook with the two events it needs.',
+    body: `
+## Online Payments (Stripe)
+
+**Settings > Online Payments (Stripe)** connects your Stripe account, so customers can pay by credit card or digital wallet on a shared invoice link.
+
+### Setting It Up
+1. Log in to your Stripe Dashboard
+2. Go to **Developers > API Keys** and copy the publishable key and the secret key
+3. Go to **Developers > Webhooks** and click **Add endpoint**
+4. Set the endpoint URL to the address shown in the Setup Instructions on the settings page (it ends in /api/v1/stripe/webhook)
+5. Select two events: **payment_intent.succeeded** and **charge.refunded**. Without charge.refunded, refunds made in Stripe are not recorded in MyBooks
+6. After creating the endpoint, copy the **Signing secret** (it starts with whsec_)
+7. Paste the **Publishable Key**, **Secret Key** and **Webhook Signing Secret** on the settings page and click **Connect Stripe**
+
+### Who Can Change It
+Only the company owner, or a firm member with the Integrations & payments access right, can change payment settings.
+
+### Disconnecting
+**Disconnect** asks first. Online payments are switched off and the saved keys are deleted.
+
+### Confirmation Emails
+A customer who pays online gets a confirmation email, when email is set up. Payments you record yourself on **Receive Payment** send no email.
+`,
   },
 ];

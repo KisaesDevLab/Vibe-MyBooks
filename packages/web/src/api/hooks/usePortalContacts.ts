@@ -56,6 +56,20 @@ export interface PortalInviteResult {
   sent: boolean;
   viaStub: boolean;
   rateLimited: boolean;
+  /** A real email went out (absent on an older server). */
+  delivered?: boolean;
+  channels?: string[];
+  notConfigured?: Array<'email' | 'sms'>;
+  /**
+   * Only when no mail server is set up: the invitation link, answered once
+   * for staff to pass on by hand. Keep it in screen state only.
+   */
+  link?: string;
+}
+
+/** The link an invitation answer carries when nothing could be emailed, or null. */
+export function portalInviteLink(res: { link?: string; delivered?: boolean } | null | undefined): string | null {
+  return res && res.delivered !== true && typeof res.link === 'string' && res.link.length > 0 ? res.link : null;
 }
 
 export interface CreatePortalContactInput {

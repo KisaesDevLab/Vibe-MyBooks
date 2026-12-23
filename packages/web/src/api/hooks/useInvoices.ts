@@ -5,6 +5,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import type { Transaction, CreateInvoiceInput, RecordPaymentInput, TransactionFilters } from '@kis-books/shared';
 import { apiClient } from '../client';
+import { todayLocalISO } from '../../utils/date';
 
 export function useInvoices(filters?: TransactionFilters) {
   const params = new URLSearchParams();
@@ -51,10 +52,32 @@ export function useCreateInvoice() {
   });
 }
 
-export function useSendInvoice() {
+export interface EmailInvoiceInput {
+  id: string;
+  to: string[];
+  subject: string;
+  body: string;
+  pdfFileName: string;
+  pdfBase64: string;
+  /** One key per attempt: a repeat of the same request sends nothing more. */
+  idempotencyKey?: string;
+}
+
+/**
+ * Emails the invoice with its PDF attached (POST /invoices/:id/email). The
+ * server marks a draft as sent only when the mail server accepts the
+ * message; with no mail server it answers 400 SMTP_NOT_CONFIGURED and the
+ * invoice is left as it was.
+ */
+export function useEmailInvoice() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => apiClient(`/invoices/${id}/send`, { method: 'POST' }),
+    mutationFn: ({ id, idempotencyKey, ...message }: EmailInvoiceInput) =>
+      apiClient<{ invoice: Transaction }>(`/invoices/${id}/email`, {
+        method: 'POST',
+        body: JSON.stringify(message),
+        ...(idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : {}),
+      }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['invoices'] }),
   });
 }
@@ -86,7 +109,10 @@ export function useVoidInvoice() {
 export function useDuplicateInvoice() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => apiClient(`/invoices/${id}/duplicate`, { method: 'POST' }),
+    // The copy is dated with the user's local day (the server's default is the UTC day).
+    mutationFn: (id: string) => apiClient<{ invoice: Transaction }>(`/invoices/${id}/duplicate`, {
+      method: 'POST', body: JSON.stringify({ txnDate: todayLocalISO() }),
+    }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['invoices'] }),
   });
 }

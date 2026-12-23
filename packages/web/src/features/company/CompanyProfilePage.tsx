@@ -4,17 +4,26 @@
 
 import { useState, useEffect, type FormEvent } from 'react';
 import { useCompany, useUpdateCompany, useUploadLogo } from '../../api/hooks/useCompany';
+import { useMe } from '../../api/hooks/useAuth';
+import { useSetCompanyMcpAccess } from '../../api/hooks/useMcpAccess';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { ErrorMessage } from '../../components/ui/ErrorMessage';
 import { entityTypes } from '@kis-books/shared';
 import type { EntityType } from '@kis-books/shared';
+import { useCanEditCompanySettings, ViewOnlyNotice } from '../settings/ViewOnlyNotice';
 
 export function CompanyProfilePage() {
   const { data, isLoading, isError, refetch } = useCompany();
   const updateCompany = useUpdateCompany();
   const uploadLogo = useUploadLogo();
+  const canEdit = useCanEditCompanySettings();
+  // The owner's decision; the role that counts is the one in this company's client file.
+  const setMcp = useSetCompanyMcpAccess();
+  const { data: me } = useMe();
+  const roleHere = me?.accessibleTenants?.find((t) => t.tenantId === me.activeTenantId)?.role ?? me?.user?.role;
+  const canSetMcp = me?.user?.isSuperAdmin === true || roleHere === 'owner';
 
   const [form, setForm] = useState({
     businessName: '',
@@ -132,21 +141,24 @@ export function CompanyProfilePage() {
           <h2 className="text-lg font-semibold text-gray-800">API & MCP Access</h2>
           <label className="flex items-center gap-3 cursor-pointer">
             <input type="checkbox" checked={data?.company?.mcpEnabled ?? false}
-              onChange={async (e) => {
-                updateCompany.mutate({ mcpEnabled: e.target.checked });
-              }}
+              disabled={!canSetMcp || setMcp.isPending}
+              onChange={(e) => setMcp.mutate(e.target.checked)}
               className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 h-5 w-5" />
             <div>
-              <span className="text-sm font-medium text-gray-700">Allow API & MCP access to this company</span>
-              <p className="text-xs text-gray-500">When disabled, all API keys and MCP calls targeting this company will be rejected.</p>
+              <span className="text-sm font-medium text-gray-700">Allow MCP access to this company</span>
+              <p className="text-xs text-gray-500">When off, AI assistants connected through MCP are refused for this company. Requests to the REST API with an API key do not check this switch.</p>
+              {!canSetMcp && <p className="text-xs text-gray-500">Only the company owner or a super admin can change this here. A firm admin can under Firm &gt; MCP access.</p>}
             </div>
           </label>
+          {setMcp.isError && <p role="alert" className="text-sm text-red-600">{setMcp.error.message}</p>}
+          {setMcp.isSuccess && <p className="text-sm text-green-600">MCP access is {setMcp.data.mcpEnabled ? 'on' : 'off'} for this company</p>}
         </div>
 
         {updateCompany.error && <p className="text-sm text-red-600">{updateCompany.error.message}</p>}
         {updateCompany.isSuccess && <p className="text-sm text-green-600">Saved successfully</p>}
 
-        <Button type="submit" loading={updateCompany.isPending}>Save Changes</Button>
+        {!canEdit && <ViewOnlyNotice />}
+        <Button type="submit" loading={updateCompany.isPending} disabled={!canEdit}>Save Changes</Button>
       </form>
     </div>
   );

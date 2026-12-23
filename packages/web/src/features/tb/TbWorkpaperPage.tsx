@@ -28,6 +28,8 @@ import {
   useTbYearOverride, useWorkpaper,
 } from './workpaperShared';
 import { CommitInput } from '../../components/forms/CommitInput';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { completionWarning, type CompletionWarning, type GateSignoff } from './tbStatusGate';
 
 // Per-user prefs (6.7) ride users.displayPreferences.tb via the
 // merge-patch preferences endpoint.
@@ -102,12 +104,46 @@ export function TbWorkpaperPage() {
     queryFn: () => apiClient<{ status: { workflowState: string } }>(`/tb/status?taxYear=${taxYear}`),
   });
 
+  // Reviewer sign-offs missing and the caller may override (owner / super
+  // admin): the server's reason, shown in a confirmation.
+  const [gateOverride, setGateOverride] = useState<string | null>(null);
   const setStatus = useMutation({
-    mutationFn: (workflowState: string) =>
-      apiClient('/tb/status', { method: 'PUT', body: JSON.stringify({ taxYear, workflowState }) }),
+    mutationFn: ({ workflowState, overrideConfirmed }: { workflowState: string; overrideConfirmed?: boolean }) =>
+      apiClient('/tb/status', { method: 'PUT', body: JSON.stringify({ taxYear, workflowState, ...(overrideConfirmed ? { overrideConfirmed: true } : {}) }) }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['tb', 'status'] }),
-    onError: (e) => toast.error(isApiError(e) ? e.message : 'Status change failed'),
+    onError: (e, vars) => {
+      const canOverride = isApiError(e) && e.code === 'TB_STATUS_GATE' && !vars.overrideConfirmed
+        && (e.details as { canOverride?: unknown } | undefined)?.canOverride === true;
+      if (canOverride && isApiError(e)) { setGateOverride(e.message); return; }
+      toast.error(isApiError(e) ? e.message : 'Status change failed');
+    },
   });
+
+  // Complete: ask first when no leadsheet exists or a sign-off is older than
+  // later ledger changes (the server gate lets both through). The sign-offs
+  // read are those of the tax year's fiscal-year end, the ones the gate uses.
+  const [completeWarning, setCompleteWarning] = useState<CompletionWarning | null>(null);
+  const [checkingComplete, setCheckingComplete] = useState(false);
+  const requestStatus = async (next: string) => {
+    if (next !== 'complete') { setStatus.mutate({ workflowState: next }); return; }
+    setCheckingComplete(true);
+    let warning: CompletionWarning | null = null;
+    try {
+      const fyEnd = fiscalYearEndFor(taxYear, profileData?.fiscal.fiscalYearStartMonth ?? 1);
+      const [g, s] = await Promise.all([
+        apiClient<{ groupings: Array<{ id: string }> }>('/tb/groupings'),
+        apiClient<{ signoffs: GateSignoff[] }>(`/tb/signoffs?periodEnd=${fyEnd}`),
+      ]);
+      warning = completionWarning(g.groupings.map((x) => x.id), s.signoffs, fyEnd);
+    } catch (e) {
+      toast.error(isApiError(e) ? e.message : 'Could not check the sign-offs. Nothing was changed. Try again.');
+      return;
+    } finally {
+      setCheckingComplete(false);
+    }
+    if (warning) setCompleteWarning(warning);
+    else setStatus.mutate({ workflowState: 'complete' });
+  };
 
   const unitNames = useMemo(() => new Map(
     (unitsData?.units ?? []).map((u) => [u.id, `${u.displayName}`]),
@@ -229,6 +265,23 @@ export function TbWorkpaperPage() {
 
   return (
     <div className="p-6">
+      <ConfirmDialog
+        open={completeWarning !== null}
+        title={completeWarning?.title ?? ''}
+        message={completeWarning?.message}
+        confirmLabel="Mark Complete"
+        onConfirm={() => { setCompleteWarning(null); setStatus.mutate({ workflowState: 'complete' }); }}
+        onCancel={() => setCompleteWarning(null)}
+      />
+      <ConfirmDialog
+        open={gateOverride !== null}
+        title="Mark Complete without every reviewer sign-off?"
+        message={`${gateOverride ?? ''}. Mark Complete anyway? This is recorded in the audit log.`}
+        confirmLabel="Mark Complete anyway"
+        variant="danger"
+        onConfirm={() => { setGateOverride(null); setStatus.mutate({ workflowState: 'complete', overrideConfirmed: true }); }}
+        onCancel={() => setGateOverride(null)}
+      />
       {/* ── Header ─────────────────────────────────────────── */}
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
@@ -239,7 +292,9 @@ export function TbWorkpaperPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <select value={workflowState} aria-label="Workflow status"
-            onChange={(e) => setStatus.mutate(e.target.value)}
+            onChange={(e) => { void requestStatus(e.target.value); }}
+            disabled={checkingComplete || setStatus.isPending}
+            title="A status label for this tax year. Complete does not lock the books; the closing date does."
             className="rounded-lg border border-gray-300 px-2 py-1.5 text-sm">
             <option value="open">Open</option>
             <option value="in_review">In review</option>

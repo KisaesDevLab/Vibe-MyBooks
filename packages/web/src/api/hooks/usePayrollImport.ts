@@ -64,6 +64,20 @@ export function usePayrollPreview(id: string) {
 
 // ── Upload ──
 
+/**
+ * Headers for the raw multipart upload. It does not go through apiClient,
+ * so it must name the active company itself: without X-Company-Id the
+ * server files the import under the client's oldest company.
+ */
+export function payrollUploadHeaders(): Record<string, string> {
+  const headers: Record<string, string> = {};
+  const token = localStorage.getItem('accessToken');
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  const activeCompanyId = localStorage.getItem('activeCompanyId');
+  if (activeCompanyId) headers['X-Company-Id'] = activeCompanyId;
+  return headers;
+}
+
 export function usePayrollUpload() {
   const qc = useQueryClient();
   return useMutation({
@@ -87,10 +101,9 @@ export function usePayrollUpload() {
       if (data.payPeriodEnd) formData.append('payPeriodEnd', data.payPeriodEnd);
       if (data.checkDate) formData.append('checkDate', data.checkDate);
 
-      const token = localStorage.getItem('accessToken');
       const res = await fetch(`${API_BASE}/payroll-import/upload`, {
         method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        headers: payrollUploadHeaders(),
         body: formData,
       });
       if (!res.ok) {

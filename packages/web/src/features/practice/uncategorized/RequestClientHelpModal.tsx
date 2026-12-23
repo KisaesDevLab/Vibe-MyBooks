@@ -45,6 +45,7 @@ const OUTCOME_COPY: Record<HelpOutcome, string> = {
   suppressed: 'opted out (STOP)',
   no_phone: 'no phone number',
   sms_disabled: 'texts unavailable',
+  email_not_configured: 'not sent: email is not set up on this server',
   error: 'failed',
 };
 

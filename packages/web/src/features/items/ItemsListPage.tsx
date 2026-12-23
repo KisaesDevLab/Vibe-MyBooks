@@ -3,7 +3,8 @@
 // Free for small businesses; see LICENSE for terms.
 
 import { useEffect, useState } from 'react';
-import { useItems, useDeactivateItem, useExportItems } from '../../api/hooks/useItems';
+import { useItems, useDeactivateItem, useExportItems, useUpdateItem } from '../../api/hooks/useItems';
+import { useToast } from '../../components/ui/Toaster';
 import type { ItemSortKey } from '@kis-books/shared';
 import { SortableTh } from '../../components/ui/SortableTh';
 import { useColumnView } from '../../hooks/useColumnView';
@@ -58,6 +59,8 @@ export function ItemsListPage() {
 
   const { data, isLoading, isError, refetch } = useItems(filters);
   const deactivateItem = useDeactivateItem();
+  const updateItem = useUpdateItem();
+  const toast = useToast();
   const exportItems = useExportItems();
 
   if (isLoading) return <LoadingSpinner className="py-12" />;
@@ -165,13 +168,34 @@ export function ItemsListPage() {
                     </span>
                   </td>
                   <td className="px-6 py-3 text-right">
-                    {item.isActive && (
+                    {item.isActive ? (
                       <button
-                        onClick={(e) => { e.stopPropagation(); deactivateItem.mutate(item.id); }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          deactivateItem.mutate(item.id, {
+                            onError: (err) => toast.error(err instanceof Error ? err.message : 'Could not deactivate the item.'),
+                          });
+                        }}
                         disabled={deactivateItem.isPending && deactivateItem.variables === item.id}
                         className="text-xs text-red-600 hover:text-red-800 disabled:text-gray-400 disabled:cursor-not-allowed"
                       >
                         Deactivate
+                      </button>
+                    ) : (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          // expectedUpdatedAt: the server refuses (409) when someone
+                          // else changed the item since this list was loaded.
+                          updateItem.mutate({ id: item.id, isActive: true, ...(item.updatedAt ? { expectedUpdatedAt: item.updatedAt } : {}) }, {
+                            onSuccess: () => toast.success(`${item.name} is active again.`),
+                            onError: (err) => toast.error(err instanceof Error ? err.message : 'Could not reactivate the item.'),
+                          });
+                        }}
+                        disabled={updateItem.isPending && updateItem.variables?.id === item.id}
+                        className="text-xs text-primary-600 hover:text-primary-800 disabled:text-gray-400 disabled:cursor-not-allowed"
+                      >
+                        Reactivate
                       </button>
                     )}
                   </td>

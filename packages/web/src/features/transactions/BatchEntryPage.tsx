@@ -15,34 +15,17 @@ import { Check, X as XIcon, AlertTriangle, Upload, Trash2, CheckCircle, Columns 
 import { dateShortcut } from '../../utils/date';
 
 import { formatMoney } from '../../utils/money';
+import { isApiError } from '../../api/client';
+import { useClosedPeriodPrompt, type ClosedPeriodAnswer } from '../../components/ui/ClosedPeriodDialog';
+import { newIdempotencyKey } from '../../utils/idempotencyKey';
+import {
+  buildBatchPayload, dropSavedRows, hasContent, isGroupedBatchType, partialSaveOf, rowErrorsOf, rowRanges,
+  type GridRow, type GridStringField,
+} from './batchPayload';
 // The string-valued fields are the ones the grid cells edit directly via
 // CSV paste / keyed updates. `status` / `errors` hold the server-supplied
-// validation result and are never written by a cell callback.
-type GridStringField =
-  | 'date'
-  | 'refNo'
-  | 'contactName'
-  | 'contactId'
-  | 'accountName'
-  | 'accountId'
-  | 'memo'
-  | 'amount'
-  | 'debit'
-  | 'credit'
-  | 'description'
-  | 'dueDate'
-  | 'invoiceNo'
-  // Build-plan Phase 8 — per-user-toggleable tag column. Stored as a
-  // string so the grid keeps its uniform string-cell contract; an
-  // empty string means "no tag", a UUID means "tag selected".
-  | 'tagId';
-
-type GridRow = {
-  rowNumber: number;
-  status?: 'valid' | 'invalid' | 'warning';
-  errors?: Array<{ field: string; message: string }>;
-} & Record<GridStringField, string>;
-
+// validation result and are never written by a cell callback. The row types
+// and the request builders live in batchPayload.ts.
 const txnTypes = [
   { value: 'expense', label: 'Expenses / Checks', needsAccount: true },
   { value: 'deposit', label: 'Deposits', needsAccount: true },
@@ -144,14 +127,6 @@ function previousDate(rows: GridRow[], rowIdx: number): string {
   return '';
 }
 
-// A row is real entry data when anything besides its date is filled — a
-// date alone is just the inherited default and must not be validated or
-// saved (it would fail "Amount is required").
-function hasContent(r: GridRow): boolean {
-  return !!(r.refNo || r.contactId || r.contactName || r.accountId || r.accountName || r.memo
-    || r.amount || r.debit || r.credit || r.description || r.dueDate || r.invoiceNo || r.tagId);
-}
-
 function emptyRow(n: number): GridRow {
   return { rowNumber: n, date: '', refNo: '', contactName: '', contactId: '', accountName: '', accountId: '', memo: '', amount: '', debit: '', credit: '', description: '', dueDate: '', invoiceNo: '', tagId: '' };
 }
@@ -190,6 +165,13 @@ export function BatchEntryPage() {
   const [autoCreateContacts, setAutoCreateContacts] = useState(true);
   const [rows, setRows] = useState<GridRow[]>(() => Array.from({ length: 10 }, (_, i) => emptyRow(i + 1)));
   const [showResult, setShowResult] = useState<{ savedCount: number; createdContacts: Array<{ displayName: string }> } | null>(null);
+  // What a save that stopped part way left behind (single-type shape only).
+  const [partialNotice, setPartialNotice] = useState<string | null>(null);
+  const closedPeriod = useClosedPeriodPrompt('Save All');
+  // One Idempotency-Key per grouped request: kept only while a request with
+  // the same body got no answer (a dropped connection), so the retry cannot
+  // post the batch twice.
+  const idemRef = useRef<{ body: string; key: string } | null>(null);
 
   const validateBatch = useValidateBatch();
   const saveBatch = useSaveBatch();
@@ -386,60 +368,69 @@ export function BatchEntryPage() {
     });
   }, [columns]);
 
-  // Convert grid rows to batch API format, resolving IDs to names
-  const prepareRows = (sourceRows: GridRow[]) =>
-    sourceRows.filter(hasContent)
-      .map((r) => ({
-        rowNumber: r.rowNumber,
-        date: r.date,
-        refNo: r.refNo,
-        contactName: r.contactId ? (contactNameMap.get(r.contactId) || r.contactName) : r.contactName,
-        accountName: r.accountId ? (accountNameMap.get(r.accountId) || r.accountName) : r.accountName,
-        // Picked ids are authoritative server-side; the names above are
-        // display / CSV fallbacks only.
-        contactId: r.contactId || null,
-        accountId: r.accountId || null,
-        memo: r.memo,
-        amount: parseFloat(r.amount) || undefined,
-        debit: parseFloat(r.debit) || undefined,
-        credit: parseFloat(r.credit) || undefined,
-        description: r.description,
-        dueDate: r.dueDate,
-        invoiceNo: r.invoiceNo,
-        // Empty string means "no tag" — don't shadow the service-layer
-        // default resolver; only forward a real UUID.
-        tagId: r.tagId || null,
-      }));
+  // Expenses, deposits, card rows and journal entries are saved all or
+  // nothing (the server's grouped shape); invoices, bills, credit memos and
+  // customer payments are saved row by row.
+  const grouped = isGroupedBatchType(txnType);
+  const names = { contactNames: contactNameMap, accountNames: accountNameMap };
 
-  const handleValidate = () => {
-    validateBatch.mutate({
-      txn_type: txnType,
-      context_account_id: contextAccountId || null,
-      rows: prepareRows(rows),
-    }, {
-      onSuccess: (result) => {
-        setRows((prev) => prev.map((row) => {
-          const vr = result.rows.find((r) => r.rowNumber === row.rowNumber);
-          if (!vr) return row;
-          return { ...row, status: vr.status, errors: vr.errors };
-        }));
+  const markRows = (results: Array<{ rowNumber: number; status?: 'valid' | 'invalid' | 'warning'; errors: Array<{ field: string; message: string }> }>) => {
+    setRows((prev) => prev.map((row) => {
+      const vr = results.find((r) => r.rowNumber === row.rowNumber);
+      if (!vr) return row;
+      return { ...row, status: vr.status ?? (vr.errors.length > 0 ? 'invalid' : row.status), errors: vr.errors };
+    }));
+  };
+
+  const runValidate = (sourceRows: GridRow[]) => {
+    if (sourceRows.filter(hasContent).length === 0) return;
+    validateBatch.mutate(buildBatchPayload({ txnType, contextAccountId, rows: sourceRows, names }), {
+      onSuccess: (result) => markRows(result.rows),
+    });
+  };
+  const handleValidate = () => runValidate(rows);
+
+  const runSave = (sourceRows: GridRow[], answer?: ClosedPeriodAnswer) => {
+    const payload = buildBatchPayload({
+      txnType, contextAccountId, rows: sourceRows, names, autoCreateContacts, closedPeriod: answer,
+    });
+    let idempotencyKey: string | undefined;
+    if (grouped) {
+      const body = JSON.stringify(payload);
+      if (idemRef.current?.body !== body) idemRef.current = { body, key: newIdempotencyKey() };
+      idempotencyKey = idemRef.current.key;
+    }
+    saveBatch.mutate({ payload, idempotencyKey }, {
+      onSuccess: (result) => { idemRef.current = null; setPartialNotice(null); setShowResult(result); },
+      onError: (err) => {
+        // The server answered: the next attempt is a new request.
+        if (isApiError(err)) idemRef.current = null;
+        let current = sourceRows;
+        // Row-by-row types: rows before the refused one are already in the
+        // books. Take them out of the grid so Save All cannot post them twice.
+        const partial = isApiError(err) ? partialSaveOf(err.details) : null;
+        if (partial) {
+          const kept = dropSavedRows(sourceRows, partial);
+          current = kept.rows.length > 0 ? kept.rows : [emptyRow(1)];
+          setRows(current);
+          const n = partial.savedRowNumbers.length;
+          setPartialNotice(
+            `${n === 1 ? 'Row' : 'Rows'} ${rowRanges(partial.savedRowNumbers)} ${n === 1 ? 'was' : 'were'} saved and removed from the grid. `
+            + (kept.failedRowNow ? `The row that was refused is now row ${kept.failedRowNow}. ` : '')
+            + 'The rows still in the grid are not saved. Fix the problem below, then choose Save All again.',
+          );
+        }
+        // A closed-period question: ask, then save what is left with the answer.
+        if (closedPeriod.handle(err, (a) => runSave(current, a))) return;
+        // Row errors the refusal carries are marked at once; otherwise
+        // re-run validation so the offending rows / cells are marked.
+        const rowErrors = isApiError(err) ? rowErrorsOf(err.details) : [];
+        if (rowErrors.length > 0 && !partial) markRows(rowErrors);
+        else runValidate(current);
       },
     });
   };
-
-  const handleSave = () => {
-    saveBatch.mutate({
-      txn_type: txnType,
-      context_account_id: contextAccountId || null,
-      auto_create_contacts: autoCreateContacts,
-      rows: prepareRows(rows),
-    }, {
-      onSuccess: (result) => setShowResult(result),
-      // The server rejects the whole batch when any row is invalid; re-run
-      // validation so the offending rows / cells are marked in the grid.
-      onError: () => handleValidate(),
-    });
-  };
+  const handleSave = () => { setPartialNotice(null); runSave(rows); };
 
   const handleCsvImport = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -457,6 +448,9 @@ export function BatchEntryPage() {
           debit: String(r.debit || ''),
           credit: String(r.credit || ''),
           description: r.description || '',
+          // Due Date and Invoice No. columns of the file were dropped here.
+          dueDate: r.dueDate || '',
+          invoiceNo: r.invoiceNo || '',
         }));
         imported.push(emptyRow(imported.length + 1));
         setRows(imported);
@@ -466,6 +460,7 @@ export function BatchEntryPage() {
 
   const filledRows = rows.filter(hasContent);
   const validCount = filledRows.filter((r) => r.status === 'valid' || r.status === 'warning').length;
+  const invalidRows = filledRows.filter((r) => r.status === 'invalid' && (r.errors || []).length > 0);
   const invalidCount = filledRows.filter((r) => r.status === 'invalid').length;
   const batchTotal = filledRows.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0);
   const isJE = txnType === 'journal_entry';
@@ -480,7 +475,7 @@ export function BatchEntryPage() {
       <div className="bg-white rounded-lg border border-gray-200 p-4 flex items-end gap-4 flex-wrap">
         <div>
           <label htmlFor="batch-txn-type" className="block text-xs font-medium text-gray-600 mb-1">Transaction type</label>
-          <select id="batch-txn-type" value={txnType} onChange={(e) => { setTxnType(e.target.value); setRows(Array.from({ length: 10 }, (_, i) => emptyRow(i + 1))); }}
+          <select id="batch-txn-type" value={txnType} onChange={(e) => { setTxnType(e.target.value); setPartialNotice(null); setRows(Array.from({ length: 10 }, (_, i) => emptyRow(i + 1))); }}
             className="block h-[38px] w-56 rounded-lg border border-gray-300 px-3 py-2 text-sm">
             {txnTypes.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
           </select>
@@ -569,14 +564,50 @@ export function BatchEntryPage() {
       )}
 
       {/* Validation errors */}
+      {txnType === 'customer_payment' && (
+        <p className="text-sm text-gray-600">
+          A payment is applied to the invoice typed in <span className="font-medium">Invoice No.</span> If the payment is more than
+          the invoice balance, the rest stays a credit for the customer. Leave Invoice No. empty to keep the whole payment as a
+          customer credit; you can apply it later on Receive Payment.
+        </p>
+      )}
+      {txnType === 'invoice' && (
+        <p className="text-sm text-gray-600">
+          Leave <span className="font-medium">Invoice No.</span> empty to use the next automatic number.
+        </p>
+      )}
+      <p className="text-xs text-gray-500">
+        {grouped
+          ? 'Save All saves every row or none: if one row is refused, nothing is saved.'
+          : 'These rows are saved one at a time. If a row is refused, the rows above it stay saved and are removed from the grid.'}
+      </p>
+
+      {partialNotice && (
+        <div role="alert" className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-3 text-sm text-amber-800">
+          {partialNotice}
+        </div>
+      )}
+
       {validateBatch.error && (
         <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-3 text-sm text-red-700">
           {validateBatch.error.message}
         </div>
       )}
       {saveBatch.error && (
-        <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-3 text-sm text-red-700">
+        <div role="alert" className="bg-red-50 border border-red-200 rounded-lg px-4 py-3 text-sm text-red-700">
           {saveBatch.error.message}
+        </div>
+      )}
+      {/* The row problems in words: a cell only turns red, and a problem in
+          a hidden column would otherwise not show at all. */}
+      {invalidRows.length > 0 && (
+        <div className="bg-red-50 border border-red-200 rounded-lg px-4 py-3 text-sm text-red-700">
+          <ul className="space-y-0.5">
+            {invalidRows.slice(0, 10).map((r) => (
+              <li key={r.rowNumber}>Row {r.rowNumber}: {(r.errors || []).map((e) => e.message).join(' ')}</li>
+            ))}
+          </ul>
+          {invalidRows.length > 10 && <p className="mt-1">and {invalidRows.length - 10} more rows with problems.</p>}
         </div>
       )}
 
@@ -613,8 +644,10 @@ export function BatchEntryPage() {
                     {row.status === 'warning' && <AlertTriangle className="h-3 w-3 text-amber-500 inline" />}
                   </td>
                   {columns.map((col, colIdx) => {
-                    const hasError = errorFields.has(col.key) || errorFields.has(col.key.replace(/([A-Z])/g, '_$1').toLowerCase());
-                    const cellError = rowErrors.find((e) => e.field === col.key || e.field === col.key.replace(/([A-Z])/g, '_$1').toLowerCase());
+                    // The server names fields in snake_case (account_name, ref_no, invoice_no); the tag is 'tag'.
+                    const fieldNames = [col.key, col.key.replace(/([A-Z])/g, '_$1').toLowerCase(), ...(col.key === 'tagId' ? ['tag'] : [])];
+                    const hasError = fieldNames.some((f) => errorFields.has(f));
+                    const cellError = rowErrors.find((e) => fieldNames.includes(e.field));
                     const cellBorder = hasError ? 'border-red-400 bg-red-50' : 'border-gray-300';
 
                     // Tag picker cell — single-select, empty string
@@ -642,7 +675,8 @@ export function BatchEntryPage() {
                             value={row.contactId}
                             onChange={(id) => { updateCell(rowIdx, 'contactId', id); }}
                             onSelect={(c) => autofillAccountForContact(rowIdx, c)}
-                            contactTypeFilter={isCustomer ? 'customer' : 'vendor'}
+                            // A journal entry Name can be a customer (A/R) or a vendor (A/P).
+                            contactTypeFilter={txnType === 'journal_entry' ? undefined : isCustomer ? 'customer' : 'vendor'}
                             compact
                             dataCell={`${rowIdx}-${colIdx}`}
                             onNavigate={(dir) => moveFocus(rowIdx, colIdx, dir)}
@@ -771,6 +805,8 @@ export function BatchEntryPage() {
         </button>
         <span className="text-xs text-gray-400">{rows.length} rows</span>
       </div>
+
+      {closedPeriod.dialog}
 
       {/* Save Result Modal */}
       {showResult && (

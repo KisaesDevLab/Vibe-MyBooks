@@ -8,7 +8,7 @@ import { Link } from 'react-router-dom';
 // admin pages. Shared rather than per-page so the active-tab
 // styling stays consistent. Phases 2-5 add `Rules` and
 // `Settings` tabs as those surfaces ship.
-type FirmTabKey = 'staff' | 'tenants' | 'rules' | 'help' | 'settings';
+type FirmTabKey = 'staff' | 'tenants' | 'rules' | 'mcp' | 'help' | 'settings';
 
 interface FirmTabsProps {
   firmId: string;
@@ -19,13 +19,14 @@ const TABS: Array<{ key: FirmTabKey; label: string; path: string }> = [
   { key: 'staff', label: 'Staff', path: 'staff' },
   { key: 'tenants', label: 'Managed tenants', path: 'tenants' },
   { key: 'rules', label: 'Rules', path: 'rules' },
+  { key: 'mcp', label: 'MCP access', path: 'mcp' },
   { key: 'help', label: 'Help', path: 'help' },
   { key: 'settings', label: 'Settings', path: 'settings' },
 ];
 
 export function FirmTabs({ firmId, active }: FirmTabsProps) {
   return (
-    <nav className="flex items-center gap-1 border-b border-gray-200 mt-3">
+    <nav className="flex items-center gap-1 overflow-x-auto whitespace-nowrap border-b border-gray-200 mt-3">
       {TABS.map((t) => {
         const isActive = active === t.key;
         return (

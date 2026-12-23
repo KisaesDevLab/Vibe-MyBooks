@@ -5,6 +5,9 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../../api/client';
+import { useMe } from '../../api/hooks/useAuth';
+import { useToast } from '../../components/ui/Toaster';
+import { buildCreateKeyInput, type CreateApiKeyInput } from './apiKeyInput';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
@@ -26,14 +29,6 @@ interface ApiKeyRow {
   createdAt?: string;
 }
 
-interface CreateApiKeyInput {
-  name: string;
-  role?: string;
-  scopes?: string;
-  expiresAt?: string | null;
-  expiresInDays?: number | null;
-}
-
 const SCOPES = [
   { key: 'all', label: 'Full Access', desc: 'Everything the user can do' },
   { key: 'read', label: 'Read Only', desc: 'View data, run reports' },
@@ -41,10 +36,22 @@ const SCOPES = [
   { key: 'reports', label: 'Reports Only', desc: 'Run financial reports' },
   { key: 'banking', label: 'Banking', desc: 'Bank feed and connections' },
   { key: 'invoicing', label: 'Invoicing', desc: 'Invoices and payments' },
+  { key: 'practice_read', label: 'Practice: view', desc: 'Close review, client requests and other Practice information' },
+  { key: 'practice', label: 'Practice: changes', desc: 'Make Practice changes and contact clients (includes view)' },
 ];
+
+const ROLE_LABELS: Record<string, string> = { owner: 'Owner', accountant: 'Accountant', readonly: 'Read-only' };
 
 export function ApiKeysPage() {
   const queryClient = useQueryClient();
+  const toast = useToast();
+  // Making a key is for the owner of this company or a super admin. The
+  // role that counts is the one in the company being worked in (the session's
+  // client), not the role on the person's own home company.
+  const { data: me } = useMe();
+  const roleHere = me?.accessibleTenants?.find((t) => t.tenantId === me.activeTenantId)?.role ?? me?.user?.role;
+  const canCreate = me?.user?.isSuperAdmin === true || roleHere === 'owner';
+  const [createdRole, setCreatedRole] = useState('');
   const [showCreate, setShowCreate] = useState(false);
   const [step, setStep] = useState(1);
   const [newKeyName, setNewKeyName] = useState('');
@@ -62,12 +69,21 @@ export function ApiKeysPage() {
   const createKey = useMutation({
     mutationFn: (input: CreateApiKeyInput) =>
       apiClient<{ key: ApiKeyRow; apiKey: string }>('/api-keys', { method: 'POST', body: JSON.stringify(input) }),
-    onSuccess: (result) => { setGeneratedKey(result.apiKey); setStep(4); queryClient.invalidateQueries({ queryKey: ['api-keys'] }); },
+    onSuccess: (result) => {
+      setGeneratedKey(result.apiKey);
+      setCreatedRole(result.key?.role ?? '');
+      setStep(4);
+      queryClient.invalidateQueries({ queryKey: ['api-keys'] });
+    },
   });
 
   const revokeKey = useMutation({
     mutationFn: (id: string) => apiClient(`/api-keys/${id}`, { method: 'DELETE' }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['api-keys'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['api-keys'] });
+      toast.success('API key revoked');
+    },
+    onError: (e: Error) => toast.error('The API key was not revoked', { detail: e.message }),
   });
 
   const toggleScope = (s: string) => {
@@ -85,11 +101,12 @@ export function ApiKeysPage() {
       d.setDate(d.getDate() + parseInt(expiresIn));
       expiresAt = d.toISOString();
     }
-    createKey.mutate({ name: newKeyName, role: 'owner', scopes: selectedScopes.join(','), expiresAt });
+    createKey.mutate(buildCreateKeyInput(newKeyName, selectedScopes, expiresAt));
   };
 
   const handleClose = () => {
     setShowCreate(false); setGeneratedKey(''); setNewKeyName(''); setSelectedScopes(['all']); setExpiresIn(''); setStep(1);
+    setCreatedRole(''); createKey.reset();
   };
 
   if (isLoading) return <LoadingSpinner className="py-12" />;
@@ -103,8 +120,16 @@ export function ApiKeysPage() {
           <h1 className="text-2xl font-bold text-gray-900">API Keys</h1>
           <p className="text-sm text-gray-500 mt-1">Generate keys for AI assistants, automation, and integrations.</p>
         </div>
-        <Button onClick={() => { setShowCreate(true); setStep(1); }}><Plus className="h-4 w-4 mr-1" /> Generate Key</Button>
+        {canCreate && (
+          <Button onClick={() => { setShowCreate(true); setStep(1); }}><Plus className="h-4 w-4 mr-1" /> Generate Key</Button>
+        )}
       </div>
+
+      {me && !canCreate && (
+        <div className="mb-6 rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm text-gray-600">
+          Only the company owner can generate API keys. Ask the owner to create one for you. You can still revoke a key you created.
+        </div>
+      )}
 
       {/* Create Wizard */}
       {showCreate && (
@@ -159,6 +184,11 @@ export function ApiKeysPage() {
                   <Button variant="secondary" onClick={() => setStep(2)}>Back</Button>
                   <Button onClick={handleCreate} loading={createKey.isPending}>Generate Key</Button>
                 </div>
+                {createKey.isError && (
+                  <p role="alert" className="text-sm text-red-600">
+                    The key was not created. {(createKey.error as Error).message}
+                  </p>
+                )}
               </div>
             )}
 
@@ -169,6 +199,9 @@ export function ApiKeysPage() {
                   This key will not be shown again. Copy it now and store it securely.
                 </div>
                 <div className="bg-gray-50 rounded-lg p-3 font-mono text-xs break-all select-all">{generatedKey}</div>
+                {createdRole && (
+                  <p className="text-xs text-gray-500">This key works with {ROLE_LABELS[createdRole] ?? createdRole} access.</p>
+                )}
                 <div className="flex gap-2">
                   <Button variant="secondary" size="sm" onClick={() => { navigator.clipboard.writeText(generatedKey); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>
                     {copied ? <><CheckCircle className="h-4 w-4 mr-1" /> Copied</> : <><Copy className="h-4 w-4 mr-1" /> Copy</>}
@@ -215,11 +248,11 @@ export function ApiKeysPage() {
                   <td className="px-4 py-3 text-xs text-gray-500">{key.expiresAt ? new Date(key.expiresAt).toLocaleDateString() : 'Never'}</td>
                   <td className="px-4 py-3">
                     <span className={`text-xs px-2 py-0.5 rounded-full ${
-                      key.revokedAt ? 'bg-red-100 text-red-700' :
+                      key.revokedAt || key.isActive === false ? 'bg-red-100 text-red-700' :
                       key.expiresAt && new Date(key.expiresAt) < new Date() ? 'bg-gray-100 text-gray-500' :
                       key.isActive ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'
                     }`}>
-                      {key.revokedAt ? 'Revoked' : key.expiresAt && new Date(key.expiresAt) < new Date() ? 'Expired' : 'Active'}
+                      {key.revokedAt || key.isActive === false ? 'Revoked' : key.expiresAt && new Date(key.expiresAt) < new Date() ? 'Expired' : 'Active'}
                     </span>
                   </td>
                   <td className="px-4 py-3">
@@ -227,6 +260,8 @@ export function ApiKeysPage() {
                       <button
                         onClick={() => setRevokeId(key.id)}
                         className="text-red-400 hover:text-red-600"
+                        title="Revoke this key"
+                        aria-label={`Revoke ${key.name}`}
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>

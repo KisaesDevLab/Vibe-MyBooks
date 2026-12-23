@@ -111,6 +111,11 @@ describe('BankFeedPage — Reprocess Rules', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /reprocess rules/i }));
 
+    // Asks first: an auto-confirm rule posts.
+    expect(screen.getByText(/Reprocess rules for 1 selected item\?/)).toBeTruthy();
+    expect(reprocessMutate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /^reprocess$/i }));
+
     expect(reprocessMutate).toHaveBeenCalledTimes(1);
     expect(reprocessMutate.mock.calls[0]![0]).toEqual({ feedItemIds: ['item-1'] });
 

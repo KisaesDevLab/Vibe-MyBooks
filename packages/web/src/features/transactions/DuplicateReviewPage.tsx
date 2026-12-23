@@ -8,6 +8,8 @@ import { apiClient } from '../../api/client';
 import { Button } from '../../components/ui/Button';
 import { DatePicker } from '../../components/forms/DatePicker';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { useToast } from '../../components/ui/Toaster';
 import { ArrowLeft, ArrowRight, XCircle } from 'lucide-react';
 import { formatMoney as formatSharedMoney } from '../../utils/money';
 
@@ -142,6 +144,19 @@ export function DuplicateReviewPage() {
   const { data, isLoading, error, refetch } = useDuplicates(startDate, endDate);
   const merge = useMergeDuplicate();
   const dismiss = useDismissDuplicate();
+  const toast = useToast();
+  // Keep Left / Keep Right void an entry, so they ask first and name it.
+  const [confirmMerge, setConfirmMerge] = useState<{ keep: DuplicateTxn; gone: DuplicateTxn } | null>(null);
+  const describeTxn = (t: DuplicateTxn) =>
+    `${t.txnType.replace(/_/g, ' ')}${t.txnNumber ? ` #${t.txnNumber}` : ''} of ${t.txnDate} (${formatMoney(t.total)}${t.payee ? `, ${t.payee}` : ''})`;
+  const doMerge = () => {
+    const target = confirmMerge;
+    setConfirmMerge(null);
+    if (!target) return;
+    merge.mutate({ keepId: target.keep.id, voidId: target.gone.id }, {
+      onSuccess: () => toast.success(`Voided the ${describeTxn(target.gone)}. The other entry was kept.`),
+    });
+  };
 
   const pairs = data?.pairs ?? [];
   const capped = !!data && data.count >= data.limit;
@@ -208,7 +223,7 @@ export function DuplicateReviewPage() {
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => merge.mutate({ keepId: pair.a.id, voidId: pair.b.id })}
+                  onClick={() => setConfirmMerge({ keep: pair.a, gone: pair.b })}
                   loading={merge.isPending}
                 >
                   <ArrowLeft className="h-4 w-4 mr-1" />
@@ -217,7 +232,7 @@ export function DuplicateReviewPage() {
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => merge.mutate({ keepId: pair.b.id, voidId: pair.a.id })}
+                  onClick={() => setConfirmMerge({ keep: pair.b, gone: pair.a })}
                   loading={merge.isPending}
                 >
                   Keep Right / Void Left
@@ -242,6 +257,17 @@ export function DuplicateReviewPage() {
           ))}
         </div>
       )}
+      <ConfirmDialog
+        open={confirmMerge !== null}
+        title="Void the duplicate?"
+        message={confirmMerge
+          ? `The ${describeTxn(confirmMerge.gone)} will be voided. The ${describeTxn(confirmMerge.keep)} is kept. A void cannot be reversed here.`
+          : undefined}
+        confirmLabel="Void it"
+        variant="danger"
+        onConfirm={doMerge}
+        onCancel={() => setConfirmMerge(null)}
+      />
     </div>
   );
 }

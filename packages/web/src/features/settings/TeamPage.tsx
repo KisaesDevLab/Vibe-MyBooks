@@ -26,6 +26,9 @@ interface TeamUser {
   role: string;
   userType?: 'staff' | 'client';
   isActive: boolean;
+  // Access to this client alone. True while isActive is false: the account
+  // itself was switched off (Admin > Users). Absent on an older server.
+  tenantActive?: boolean;
   lastLoginAt: string | null;
   createdAt: string;
   // Login lockout after too many failed sign-ins. Lockouts never expire
@@ -61,7 +64,8 @@ export function TeamPage() {
     try {
       const res = await apiClient<{ accessToken: string }>(`/admin/impersonate/${u.id}`, { method: 'POST' });
       startImpersonation(res.accessToken, { id: u.id, name: u.displayName || u.email });
-      window.location.assign('/');
+      // The app may be installed under a sub-path (BASE_URL), not the site root.
+      window.location.assign(import.meta.env.BASE_URL);
     } catch (e) {
       toast.error('Could not view as this user', { detail: (e as Error).message });
     }
@@ -137,13 +141,21 @@ export function TeamPage() {
   const deactivateUser = useMutation({
     mutationFn: (userId: string) =>
       apiClient(`/company/users/${userId}/deactivate`, { method: 'POST' }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['company', 'users'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['company', 'users'] });
+      toast.success('Access removed');
+    },
+    onError: (e: Error) => toast.error('Could not deactivate this person', { detail: e.message }),
   });
 
   const reactivateUser = useMutation({
     mutationFn: (userId: string) =>
       apiClient(`/company/users/${userId}/reactivate`, { method: 'POST' }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['company', 'users'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['company', 'users'] });
+      toast.success('Access restored');
+    },
+    onError: (e: Error) => toast.error('Could not reactivate this person', { detail: e.message }),
   });
 
   const sendPasswordReset = useMutation({
@@ -490,8 +502,9 @@ export function TeamPage() {
                     </select>
                     {inviteUserType === 'client' ? (
                       <p className="text-xs text-gray-500 mt-1">
-                        External users start view-only. After inviting, click <strong>Permissions</strong> on
-                        their row to grant exactly what they can see and do.
+                        External users are set to Read-only here. After inviting, click <strong>Permissions</strong> on
+                        their row to grant exactly what they can see and do. If you pick another role, they have
+                        that role&apos;s access until you set their Permissions.
                       </p>
                     ) : (
                       <p className="text-xs text-gray-500 mt-1">
@@ -603,18 +616,24 @@ export function TeamPage() {
                         <SlidersHorizontal className="h-3.5 w-3.5" /> Permissions
                       </button>
                     )}
-                    {u.role !== 'owner' && (
+                    {isOwner && u.role !== 'owner' && u.id !== currentUserId && (
                       u.isActive ? (
                         <button
                           onClick={() => setDeactivateTarget(u)}
-                          className="text-xs text-red-600 hover:text-red-700"
+                          disabled={deactivateUser.isPending}
+                          className="text-xs text-red-600 hover:text-red-700 disabled:opacity-50"
                         >
                           Deactivate
                         </button>
+                      ) : u.tenantActive === true ? (
+                        // Access to this client is on; the account itself is
+                        // off, so Reactivate here would change nothing.
+                        <span className="text-xs text-gray-500">Account deactivated by an administrator</span>
                       ) : (
                         <button
                           onClick={() => reactivateUser.mutate(u.id)}
-                          className="text-xs text-green-600 hover:text-green-700"
+                          disabled={reactivateUser.isPending}
+                          className="text-xs text-green-600 hover:text-green-700 disabled:opacity-50"
                         >
                           Reactivate
                         </button>

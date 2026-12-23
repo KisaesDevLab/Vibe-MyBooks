@@ -83,7 +83,53 @@ export function lineRequiredIds(err: unknown): string[] | null {
 const LOCK_CODES = new Set(['TB_PERIOD_LOCKED', 'TB_FS_FINAL_LOCKED']);
 
 /** A bulk response's `failures[]` entry as the error a single request
- *  would have thrown, so it reads the same. */
-export function bulkFailureError(f: { error: string; code?: string }): ApiError {
-  return new ApiError(f.error, f.code, undefined, f.code && LOCK_CODES.has(f.code) ? 423 : undefined);
+ *  would have thrown, so it reads the same. `details` (sent for a closed
+ *  period) is kept, so the closed-period prompt can read it. */
+export function bulkFailureError(f: { error: string; code?: string; details?: unknown }): ApiError {
+  return new ApiError(f.error, f.code, f.details, f.code && LOCK_CODES.has(f.code) ? 423 : undefined);
+}
+
+/**
+ * The closed-period refusals among a bulk response's `failures[]`: the ones
+ * the closing date password (or a staff confirmation) can open. Use with
+ * useClosedPeriodPrompt: hand it `bulkFailureError(first)` and send `ids`
+ * again with the answer.
+ */
+export function closedPeriodFailures<F extends { id: string; code?: string }>(failures: F[]): { first: F; ids: string[] } | null {
+  const locked = failures.filter((f) => f.code === 'TB_PERIOD_LOCKED');
+  return locked.length > 0 ? { first: locked[0]!, ids: locked.map((f) => f.id) } : null;
+}
+
+/** One refused line of an Uncategorized answer: `skipped[]` of the suspense
+ *  clear, or `failed[]` of the client-suggestion approval. A closed period
+ *  has code TB_PERIOD_LOCKED and the details the prompt reads. */
+export interface ClosedPeriodLine { id: string; code?: string; details?: unknown }
+
+/**
+ * The closed-period lines among `lines`, as the 423 a single request would
+ * have thrown plus the ids to send again. Null when there are none. Hand
+ * `error` to useClosedPeriodPrompt: it opens only when the details say the
+ * closing date password or a staff confirmation can open the period.
+ */
+export function closedPeriodLines(lines: ClosedPeriodLine[] | undefined | null): { error: ApiError; ids: string[] } | null {
+  const locked = (lines ?? []).filter((l) => l.code === 'TB_PERIOD_LOCKED');
+  if (locked.length === 0) return null;
+  return {
+    error: new ApiError('This period is closed.', 'TB_PERIOD_LOCKED', locked[0]!.details, 423),
+    ids: locked.map((l) => l.id),
+  };
+}
+
+/**
+ * The lines the suspense clear refused when NOTHING moved: the server then
+ * answers 422 SUSPENSE_CLEAR_SKIPPED with them in `details.skipped`
+ * (a partly successful clear answers 200 with `skipped`). Null for any
+ * other error.
+ */
+export function clearRefusedLines(err: unknown): Array<ClosedPeriodLine & { reason?: string }> | null {
+  if (!isApiError(err) || err.code !== 'SUSPENSE_CLEAR_SKIPPED') return null;
+  const skipped = (err.details as { skipped?: unknown } | undefined)?.skipped;
+  if (!Array.isArray(skipped)) return null;
+  return skipped.filter((x): x is ClosedPeriodLine & { reason?: string } =>
+    !!x && typeof x === 'object' && typeof (x as { id?: unknown }).id === 'string');
 }

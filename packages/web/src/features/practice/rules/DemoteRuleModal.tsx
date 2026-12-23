@@ -109,7 +109,7 @@ export function DemoteRuleModal({ rule, firmId, onClose, onSuccess }: Props) {
 
           {!requiresTenantPicker && (
             <p className="text-xs text-gray-500 italic">
-              You become the owner. Only you will see the rule going forward.
+              You become the owner. The rule keeps applying to this client.
             </p>
           )}
 

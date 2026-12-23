@@ -8,6 +8,7 @@ import { SortableTh } from '../../components/ui/SortableTh';
 import { useColumnView } from '../../hooks/useColumnView';
 import { useNavigate, Link } from 'react-router-dom';
 import { useBills } from '../../api/hooks/useAp';
+import { usePermissions } from '../../api/hooks/usePermissions';
 import { useFeatureFlag } from '../../api/hooks/useFeatureFlag';
 import { useSessionState } from '../../hooks/useSessionState';
 import { useTags } from '../../api/hooks/useTags';
@@ -26,6 +27,10 @@ const STATUS_LABELS: Record<string, { label: string; color: string }> = {
   partial: { label: 'Partial', color: 'bg-blue-100 text-blue-800' },
   paid: { label: 'Paid', color: 'bg-green-100 text-green-800' },
   overdue: { label: 'Overdue', color: 'bg-red-100 text-red-800' },
+  // A void (or deleted) bill keeps its old billStatus and balance on the
+  // server; the list shows it as void with nothing owed.
+  void: { label: 'Void', color: 'bg-gray-200 text-gray-700' },
+  deleted: { label: 'Deleted', color: 'bg-gray-200 text-gray-700' },
 };
 
 // Rows-per-page choices — server caps GET /bills at 500.
@@ -47,8 +52,16 @@ export function BillListPage() {
   // ↔ the select, several ↔ "All statuses").
   const view = useColumnView<BillSortKey>('vibe:bills:view', { sortKeys: SORT_KEYS });
   const statusSet = view.filterFor('status');
-  const statusFilter = (statusSet.size === 1 ? [...statusSet][0] : '') as BillStatus | '';
-  const setStatusFilter = (v: BillStatus | '') => view.setFilter('status', new Set(v ? [v] : []));
+  // "Void" is its own choice in the Status select: it lists only void bills.
+  // It is kept apart from the four payment statuses (a void bill has none
+  // that means anything), and any payment-status filter switches it off.
+  const [voidOnlyChoice, setVoidOnlyChoice] = useSessionState('vibe:bills:voidOnly', '');
+  const voidOnly = voidOnlyChoice === '1' && statusSet.size === 0;
+  const statusFilter = (voidOnly ? 'void' : statusSet.size === 1 ? [...statusSet][0] : '') as BillStatus | 'void' | '';
+  const setStatusFilter = (v: BillStatus | 'void' | '') => {
+    setVoidOnlyChoice(v === 'void' ? '1' : '');
+    view.setFilter('status', new Set(v && v !== 'void' ? [v] : []));
+  };
   const [search, setSearch] = useSessionState('vibe:bills:search', '');
   // ADR / build plan — Bills list gets date-range and tag filters.
   const [startDate, setStartDate] = useSessionState('vibe:bills:startDate', '');
@@ -64,8 +77,14 @@ export function BillListPage() {
   const handlePageSizeChange = (size: string) => { setPageSize(size); setOffset(0); };
   useEffect(() => { setOffset(0); }, [view.signature]);
 
+  const canEnterBills = usePermissions().can('bills', 'create');
+  const canPayBills = usePermissions().can('pay_bills', 'create');
+
   const { data, isLoading, isError, refetch } = useBills({
     billStatus: statusSet.size > 0 ? ([...statusSet] as BillStatus[]) : undefined,
+    // Unpaid / Partial / Paid / Overdue mean posted bills only: a void bill
+    // still says "unpaid" on the server. No filter lists every bill.
+    status: voidOnly ? ['void'] : statusSet.size > 0 ? ['posted'] : undefined,
     sortBy: view.sortCol || undefined,
     sortDir: view.sortCol ? view.sortDir : undefined,
     search: debouncedSearch || undefined,
@@ -86,9 +105,9 @@ export function BillListPage() {
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold text-gray-900">Bills</h1>
         <div className="flex gap-2">
-          <Button onClick={() => navigate('/bills/new')}>Enter Bill</Button>
-          {billCaptureEnabled && <Button variant="secondary" onClick={() => navigate('/bills/capture')}>Capture bills</Button>}
-          <Button variant="secondary" onClick={() => navigate('/pay-bills')}>Pay Bills</Button>
+          {canEnterBills && <Button onClick={() => navigate('/bills/new')}>Enter Bill</Button>}
+          {billCaptureEnabled && canEnterBills && <Button variant="secondary" onClick={() => navigate('/bills/capture')}>Capture bills</Button>}
+          {canPayBills && <Button variant="secondary" onClick={() => navigate('/pay-bills')}>Pay Bills</Button>}
         </div>
       </div>
 
@@ -102,7 +121,8 @@ export function BillListPage() {
           />
           <select
             value={statusFilter}
-            onChange={(e) => { setStatusFilter(e.target.value as BillStatus | ''); setOffset(0); }}
+            onChange={(e) => { setStatusFilter(e.target.value as BillStatus | 'void' | ''); setOffset(0); }}
+            aria-label="Status"
             className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
           >
             <option value="">All statuses</option>
@@ -110,6 +130,7 @@ export function BillListPage() {
             <option value="partial">Partial</option>
             <option value="paid">Paid</option>
             <option value="overdue">Overdue</option>
+            <option value="void">Void</option>
           </select>
           <select
             value={tagFilter}
@@ -142,7 +163,7 @@ export function BillListPage() {
         ) : bills.length === 0 ? (
           <div className="p-6 space-y-4">
             <p className="text-sm text-gray-500 text-center">
-              No bills found. <Link to="/bills/new" className="text-primary-600">Enter your first bill →</Link>
+              No bills found.{canEnterBills && <> <Link to="/bills/new" className="text-primary-600">Enter your first bill →</Link></>}
             </p>
             <EmptyStateChat
               screenName="Bills"
@@ -167,9 +188,15 @@ export function BillListPage() {
             </thead>
             <tbody>
               {bills.map((b) => {
-                const status = b.billStatus
-                  ? (b.daysOverdue && b.daysOverdue > 0 && b.billStatus !== 'paid' ? 'overdue' : b.billStatus)
-                  : 'unpaid';
+                // A void or deleted bill owes nothing and is never overdue,
+                // whatever balance and status it still carries.
+                const closed = b.status === 'void' || b.status === 'deleted';
+                const daysOverdue = closed ? 0 : b.daysOverdue;
+                const status = closed
+                  ? (b.status as string)
+                  : b.billStatus
+                    ? (daysOverdue && daysOverdue > 0 && b.billStatus !== 'paid' ? 'overdue' : b.billStatus)
+                    : 'unpaid';
                 const sty = STATUS_LABELS[status] || STATUS_LABELS['unpaid'];
                 return (
                   <tr
@@ -181,9 +208,9 @@ export function BillListPage() {
                     <td className="py-2 px-3 text-sm">{b.contactName}</td>
                     <td className="py-2 px-3 text-sm">{b.vendorInvoiceNumber || '—'}</td>
                     <td className="py-2 px-3 text-sm">{b.txnDate}</td>
-                    <td className={`py-2 px-3 text-sm ${b.daysOverdue > 0 ? 'text-red-600' : ''}`}>
+                    <td className={`py-2 px-3 text-sm ${daysOverdue > 0 ? 'text-red-600' : ''}`}>
                       {b.dueDate || '—'}
-                      {b.daysOverdue > 0 ? ` (${b.daysOverdue}d)` : ''}
+                      {daysOverdue > 0 ? ` (${daysOverdue}d)` : ''}
                     </td>
                     <td className="py-2 px-3">
                       <span className={`inline-block px-2 py-0.5 text-xs rounded ${sty?.color}`}>
@@ -194,7 +221,7 @@ export function BillListPage() {
                       {formatMoney(parseFloat(b.total || '0'))}
                     </td>
                     <td className="py-2 px-3 text-sm text-right font-mono">
-                      {formatMoney(parseFloat(b.balanceDue || '0'))}
+                      {formatMoney(closed ? 0 : parseFloat(b.balanceDue || '0'))}
                     </td>
                   </tr>
                 );

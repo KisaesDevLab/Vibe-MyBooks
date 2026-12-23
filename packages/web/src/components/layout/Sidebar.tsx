@@ -96,6 +96,10 @@ interface NavItem {
   // the user has at least `view` on it (see usePermissions). Only
   // affects restricted bookkeepers; everyone else resolves to full/view.
   resource?: ResourceKey;
+  // The page behind the item needs this action on `resource` (its route
+  // guard asks for it), so a view-only member is not shown a link that
+  // would only say "no access".
+  writeAction?: 'create' | 'update';
   // When true the item is shown ONLY to non-practice-staff users (a
   // bare tenant owner / self-signup client). Practice staff reach the
   // same feature via the Practice menu, so we don't double-list it.
@@ -181,22 +185,24 @@ const navGroups: NavGroup[] = [
     items: [
       { to: '/bills', label: 'Bills', icon: Receipt, resource: 'bills' },
       { to: '/bills/capture', label: 'Bill Capture', icon: ScanLine, resource: 'bills', requiresWrite: true, flag: 'AP_BILL_CAPTURE_V1' },
-      { to: '/pay-bills', label: 'Pay Bills', icon: Banknote, resource: 'pay_bills' },
+      { to: '/pay-bills', label: 'Pay Bills', icon: Banknote, resource: 'pay_bills', writeAction: 'create' },
       { to: '/vendor-credits', label: 'Vendor Credits', icon: RotateCcw, resource: 'vendor_credits' },
     ],
   },
   {
     label: 'Payroll',
     items: [
-      { to: '/payroll/import', label: 'Import Payroll', icon: FileSpreadsheet, resource: 'payroll_import' },
+      { to: '/payroll/import', label: 'Import Payroll', icon: FileSpreadsheet, resource: 'payroll_import', writeAction: 'create' },
       { to: '/payroll/imports', label: 'Import History', icon: ClipboardList, resource: 'payroll_import' },
+      { to: '/settings/payroll-accounts', label: 'Account Mapping', icon: Network, resource: 'payroll_import', requiresWrite: true, writeAction: 'update' },
     ],
   },
   {
     label: 'Checks',
     items: [
-      { to: '/checks/write', label: 'Write Check', icon: PenLine, resource: 'checks' },
-      { to: '/checks/print', label: 'Print Checks', icon: Printer, resource: 'checks' },
+      { to: '/checks/write', label: 'Write Check', icon: PenLine, resource: 'checks', writeAction: 'create' },
+      { to: '/checks/print', label: 'Print Checks', icon: Printer, resource: 'checks', writeAction: 'update' },
+      { to: '/checks/printed', label: 'Printed Checks', icon: History, resource: 'checks', writeAction: 'update' },
     ],
   },
   {
@@ -345,16 +351,18 @@ function AdminSection({ onNavigate, collapsed, items }: { onNavigate?: () => voi
   );
 }
 
-const newTxnOptions = [
+// `resource`: the form's route guard asks for create on it, so the option is
+// left out for a member who cannot create there.
+const newTxnOptions: Array<{ label: string; path: string; resource?: ResourceKey }> = [
   { label: 'Expense', path: '/transactions/new/expense' },
-  { label: 'Bill', path: '/bills/new' },
-  { label: 'Vendor Credit', path: '/vendor-credits/new' },
-  { label: 'Pay Bills', path: '/pay-bills' },
+  { label: 'Bill', path: '/bills/new', resource: 'bills' },
+  { label: 'Vendor Credit', path: '/vendor-credits/new', resource: 'vendor_credits' },
+  { label: 'Pay Bills', path: '/pay-bills', resource: 'pay_bills' },
   { label: 'Deposit', path: '/transactions/new/deposit' },
   { label: 'Transfer', path: '/transactions/new/transfer' },
   { label: 'Cash Sale', path: '/transactions/new/cash-sale' },
   { label: 'Invoice', path: '/invoices/new' },
-  { label: 'Write Check', path: '/checks/write' },
+  { label: 'Write Check', path: '/checks/write', resource: 'checks' },
   { label: 'Journal Entry', path: '/transactions/new/journal-entry' },
 ];
 
@@ -362,9 +370,11 @@ function NewTransactionButton({ collapsed }: { collapsed?: boolean }) {
   const navigate = useNavigate();
   const { restricted: simpleRestricted } = useSimpleMode();
   // Simple Mode (D13): a restricted user's New menu holds only the kept forms.
-  const options = simpleRestricted
+  const { can: canDo } = usePermissions();
+  const options = (simpleRestricted
     ? SIMPLE_MODE_NEW_MENU.map((path) => newTxnOptions.find((o) => o.path === path)).filter((o): o is typeof newTxnOptions[number] => !!o)
-    : newTxnOptions;
+    : newTxnOptions
+  ).filter((o) => !o.resource || canDo(o.resource, 'create'));
   const [open, setOpen] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -610,6 +620,7 @@ export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => 
                     // restricted bookkeeper). can() fails open when the
                     // permission map is absent, so nothing regresses.
                     .filter((item) => !item.resource || can(item.resource))
+                    .filter((item) => !item.resource || !item.writeAction || can(item.resource, item.writeAction))
                     // nonStaffOnly items (Banking → Rules) hide from
                     // practice staff, who use the Practice menu instead.
                     .filter((item) => !item.nonStaffOnly || !isStaff)

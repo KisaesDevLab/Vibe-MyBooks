@@ -33,6 +33,7 @@ export const SIMPLE_MODE_HIDDEN_ROUTES: readonly string[] = [
   '/duplicates',
   '/imports',
   '/payroll',
+  '/settings/payroll-accounts',
   '/attachments',
   '/budgets',
 ];

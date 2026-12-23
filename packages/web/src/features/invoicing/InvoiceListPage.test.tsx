@@ -23,6 +23,7 @@ vi.mock('../../api/hooks/useTags', () => ({
 }));
 
 import { InvoiceListPage } from './InvoiceListPage';
+import { todayLocalISO, toLocalISODate } from '../../utils/date';
 
 function wrap(ui: ReactNode) {
   // Fresh QueryClient per render so one test's cache can't bleed into
@@ -92,6 +93,28 @@ describe('InvoiceListPage', () => {
     expect(screen.getByText(/^paid$/i)).toBeInTheDocument();
     // Single-page pagination strip should still show the count
     expect(screen.getByText(/2 invoices/i)).toBeInTheDocument();
+  });
+
+  it('an invoice due today is not overdue; one due yesterday is', () => {
+    const today = todayLocalISO();
+    const y = new Date();
+    y.setDate(y.getDate() - 1);
+    const yesterday = toLocalISODate(y);
+    useInvoicesMock.mockReturnValue({
+      data: {
+        total: 3,
+        data: [
+          { id: 't1', txnNumber: 'INV-020', txnDate: '2020-01-01', dueDate: today, invoiceStatus: 'sent', total: '10.00', balanceDue: '10.00' },
+          { id: 'y1', txnNumber: 'INV-021', txnDate: '2020-01-01', dueDate: yesterday, invoiceStatus: 'sent', total: '10.00', balanceDue: '10.00' },
+          { id: 'y2', txnNumber: 'INV-022', txnDate: '2020-01-01', dueDate: yesterday, invoiceStatus: 'draft', total: '10.00', balanceDue: '10.00' },
+        ],
+      },
+      isLoading: false, isError: false, refetch: vi.fn(),
+    });
+    wrap(<InvoiceListPage />);
+    expect(screen.getAllByText('OVERDUE')).toHaveLength(1);
+    expect(screen.getByText('INV-021').closest('tr')).toHaveTextContent('OVERDUE');
+    expect(screen.getByText('INV-020').closest('tr')).not.toHaveTextContent('OVERDUE');
   });
 
   it('flags a sent invoice past due as overdue but not a draft, and formats amounts with separators', () => {

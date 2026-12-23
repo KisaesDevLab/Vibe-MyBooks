@@ -30,6 +30,7 @@ import { useFeatureFlag } from '../../../../api/hooks/useFeatureFlag';
 import { apiClient } from '../../../../api/client';
 import { ContactSelector } from '../../../../components/forms/ContactSelector';
 import { useToast } from '../../../../components/ui/Toaster';
+import { usePermissions } from '../../../../api/hooks/usePermissions';
 import { Button } from '../../../../components/ui/Button';
 import { LoadingSpinner } from '../../../../components/ui/LoadingSpinner';
 import { SeverityBadge } from './SeverityBadge';
@@ -90,6 +91,7 @@ export function FindingDetailDrawer({ finding: findingProp, registry, onClose }:
   // again) after a successful transition.
   const liveQ = useFinding(findingProp?.id ?? null);
   const transition = useTransitionFinding();
+  const toast = useToast();
   const createSuppression = useCreateSuppression();
   const [note, setNote] = useState('');
   const [resolutionNote, setResolutionNote] = useState('');
@@ -118,14 +120,19 @@ export function FindingDetailDrawer({ finding: findingProp, registry, onClose }:
   // Checks without a curated line fall back to the registry description.
   const framing = CHECK_GUIDANCE[finding.checkKey]?.verify ?? registryEntry?.description ?? null;
 
+  // The server refuses to resolve or ignore these without a note.
+  const requiresNote = finding.severity === 'high' || finding.severity === 'critical';
+
   const doTransition = (status: FindingStatus, opts?: { resolutionNote?: string }) => {
     transition.mutate({
       id: finding.id,
       status,
-      note: note || undefined,
+      note: note.trim() || undefined,
       resolutionNote: opts?.resolutionNote,
+    }, {
+      onSuccess: () => setNote(''),
+      onError: (e: Error) => toast.error(e.message || 'Could not update this finding.'),
     });
-    setNote('');
   };
 
   const ignoreSimilar = () => {
@@ -220,7 +227,7 @@ export function FindingDetailDrawer({ finding: findingProp, registry, onClose }:
           {/* Action area */}
           <section>
             <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-500">
-              Add a note (optional)
+              {requiresNote ? 'Add a note (needed to ignore)' : 'Add a note (optional)'}
             </h4>
             <textarea
               value={note}
@@ -266,8 +273,6 @@ export function FindingDetailDrawer({ finding: findingProp, registry, onClose }:
                   variant="primary"
                   size="sm"
                   onClick={() => {
-                    const requiresNote =
-                      finding.severity === 'high' || finding.severity === 'critical';
                     if (requiresNote && !resolutionNote.trim()) {
                       // Inline guard — the build plan requires a
                       // resolution note for high+ severities.
@@ -288,7 +293,13 @@ export function FindingDetailDrawer({ finding: findingProp, registry, onClose }:
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => doTransition('ignored')}
+                  onClick={() => {
+                    if (requiresNote && !note.trim()) {
+                      toast.error('Add a note to ignore a high or critical finding.');
+                      return;
+                    }
+                    doTransition('ignored');
+                  }}
                   disabled={transition.isPending}
                 >
                   <EyeOff className="h-4 w-4 mr-1" />
@@ -625,6 +636,8 @@ function FindingAiPanel({ finding }: { finding: Finding }) {
   const explain = useExplainFinding();
   const toast = useToast();
   const [asking, setAsking] = useState(false);
+  // Client questions follow the Contacts permission on the server.
+  const canAskClient = usePermissions().can('contacts', 'update');
   if (!enabled) return null;
   const ai = q.data?.ai ?? null;
   const run = () => explain.mutate(finding.id, { onError: (e: Error) => toast.error(e.message || 'The AI could not explain this item.') });
@@ -636,7 +649,7 @@ function FindingAiPanel({ finding }: { finding: Finding }) {
         method: 'POST',
         body: JSON.stringify({ companyId: finding.companyId, body: ai.clientQuestion, transactionIds: [finding.transactionId] }),
       });
-      toast.success('Question saved for the client. They get it in their next reminder.');
+      toast.success('Question saved as a draft. The client sees nothing until you press Send all in Practice > Client Portal > Questions.');
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'Could not ask the client.');
     } finally {
@@ -666,7 +679,7 @@ function FindingAiPanel({ finding }: { finding: Finding }) {
             <div className="rounded border border-violet-200 bg-white p-2">
               <div className="text-xs text-gray-500">Question for the client</div>
               <p className="text-sm">{ai.clientQuestion}</p>
-              {portalOn && finding.transactionId && finding.companyId && (
+              {portalOn && canAskClient && finding.transactionId && finding.companyId && (
                 <Button size="sm" variant="secondary" className="mt-2" onClick={() => void ask()} loading={asking}>Ask the client this</Button>
               )}
             </div>

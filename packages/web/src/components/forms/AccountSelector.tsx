@@ -23,6 +23,11 @@ interface AccountSelectorProps {
   onChange: (value: string) => void;
   label?: string;
   accountTypeFilter?: AccountType | AccountType[];
+  // Only accounts of these detail types (e.g. 'credit_card'). Unlike
+  // accountTypeFilter this always applies, whatever the company's category
+  // filter setting: it is for a box where any other account would be wrong.
+  // The "+ Add" shortcut is not offered (it cannot set a detail type).
+  detailTypeFilter?: string | string[];
   required?: boolean;
   compact?: boolean;
   // Grid navigation passthrough (see SearchableDropdown).
@@ -34,7 +39,7 @@ interface AccountSelectorProps {
   autoFocus?: boolean;
 }
 
-export function AccountSelector({ value, onChange, label, accountTypeFilter, required, compact, onNavigate, dataCell, onAdvance, autoFocus }: AccountSelectorProps) {
+export function AccountSelector({ value, onChange, label, accountTypeFilter, detailTypeFilter, required, compact, onNavigate, dataCell, onAdvance, autoFocus }: AccountSelectorProps) {
   // 500 + server-side search-as-you-type: the previous one-shot 200 cap
   // made accounts past the first page unfindable in large COAs (same
   // truncation class as the ContactSelector vendor bug).
@@ -48,9 +53,11 @@ export function AccountSelector({ value, onChange, label, accountTypeFilter, req
   const categoryMode = settingsData?.settings?.categoryFilterMode || 'by_type';
   const applyFilter = categoryMode === 'by_type' && accountTypeFilter;
 
-  const filtered = applyFilter
+  const detailTypes = detailTypeFilter ? (Array.isArray(detailTypeFilter) ? detailTypeFilter : [detailTypeFilter]) : null;
+  const filtered = (applyFilter
     ? accounts.filter((a) => Array.isArray(accountTypeFilter) ? accountTypeFilter.includes(a.accountType as AccountType) : a.accountType === accountTypeFilter)
-    : accounts;
+    : accounts
+  ).filter((a) => !detailTypes || (!!a.detailType && detailTypes.includes(a.detailType)));
 
   // "+ Add" is for the firm keeping these books (firm member or super
   // admin — the same line as the Practice surfaces). The API also admits
@@ -94,7 +101,7 @@ export function AccountSelector({ value, onChange, label, accountTypeFilter, req
         label={label}
         required={required}
         compact={compact}
-        onAddNew={canQuickAdd ? (text) => { setPrefillName(text); setShowAddModal(true); } : undefined}
+        onAddNew={canQuickAdd && !detailTypes ? (text) => { setPrefillName(text); setShowAddModal(true); } : undefined}
         onQueryChange={setQuery}
         onNavigate={onNavigate}
         dataCell={dataCell}

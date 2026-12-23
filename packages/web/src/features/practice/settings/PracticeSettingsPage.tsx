@@ -13,6 +13,7 @@ import {
   useSetCheckOverride,
   useDeleteCheckOverride,
 } from '../../../api/hooks/useReviewChecks';
+import { useFirmCapabilities } from '../../../api/hooks/useFirmCapabilities';
 import { Button } from '../../../components/ui/Button';
 import { LoadingSpinner } from '../../../components/ui/LoadingSpinner';
 import { NumericInput } from '../../../components/forms/NumericInput';
@@ -155,21 +156,24 @@ export function PracticeSettingsPage() {
 // (duplicate detection, weekend posting, etc.) have no tunable
 // numeric input or are documented in the registry but not yet
 // surfaced for editing.
+// The hints do not quote a default amount: the row prints the registry's
+// own default under the hint, which cannot go out of date (the materiality
+// hint said $10,000 long after the default became $1,000).
 const TUNABLE_CHECKS: Record<string, { paramKey: string; label: string; hint: string }> = {
   transaction_above_materiality: {
     paramKey: 'thresholdAmount',
     label: 'Materiality threshold ($)',
-    hint: 'Single transactions at or above this dollar amount are flagged. Default $10,000.',
+    hint: 'Single transactions at or above this dollar amount are flagged.',
   },
   round_dollar_above_threshold: {
     paramKey: 'thresholdAmount',
     label: 'Round-dollar threshold ($)',
-    hint: 'Whole-dollar totals at or above this amount are flagged. Default $500.',
+    hint: 'Whole-dollar totals at or above this amount are flagged.',
   },
   missing_attachment_above_threshold: {
     paramKey: 'thresholdAmount',
     label: 'Missing-attachment threshold ($)',
-    hint: 'Posted transactions at or above this amount with no attached receipt are flagged. Default $75.',
+    hint: 'Posted transactions at or above this amount with no attached receipt are flagged.',
   },
   vendor_1099_threshold_no_w9: {
     paramKey: 'thresholdAmount',
@@ -178,11 +182,16 @@ const TUNABLE_CHECKS: Record<string, { paramKey: string; label: string; hint: st
   },
 };
 
-function ReviewCheckThresholds() {
+// Exported for its test.
+export function ReviewCheckThresholds() {
   const registryQ = useCheckRegistry();
   const overridesQ = useCheckOverrides();
   const setMutation = useSetCheckOverride();
   const deleteMutation = useDeleteCheckOverride();
+  // The server lets only the company owner (or a super admin) save or reset
+  // these. Others see the values, locked, with the reason.
+  const { isOwner, isSuperAdmin } = useFirmCapabilities();
+  const canEdit = isOwner || isSuperAdmin;
 
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [savedKey, setSavedKey] = useState<string | null>(null);
@@ -292,6 +301,11 @@ function ReviewCheckThresholds() {
           tenant-wide override; resetting drops the override and falls back to the registry default.
         </p>
       </div>
+      {!canEdit && (
+        <p role="note" className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">
+          Only the company owner can change these thresholds. You can see the values in use.
+        </p>
+      )}
       {error && (
         <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
           {error}
@@ -331,16 +345,18 @@ function ReviewCheckThresholds() {
                 integer
                 min={0}
                 value={inputValue(entry.checkKey)}
+                disabled={!canEdit}
+                aria-label={config.label}
                 onChange={(v) =>
                   setDrafts((d) => ({ ...d, [entry.checkKey]: v }))
                 }
-                className="w-36 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-mono"
+                className="w-36 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-mono disabled:bg-gray-100 disabled:text-gray-600"
               />
               <Button
                 variant="primary"
                 type="button"
                 onClick={() => handleSave(entry.checkKey)}
-                disabled={setMutation.isPending}
+                disabled={!canEdit || setMutation.isPending}
               >
                 Save
               </Button>
@@ -348,7 +364,7 @@ function ReviewCheckThresholds() {
                 variant="secondary"
                 type="button"
                 onClick={() => handleReset(entry.checkKey)}
-                disabled={!overridden || deleteMutation.isPending}
+                disabled={!canEdit || !overridden || deleteMutation.isPending}
               >
                 Reset
               </Button>

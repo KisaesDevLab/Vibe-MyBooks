@@ -5,6 +5,7 @@
 
 import { todayLocalISO } from '../../utils/date';
 import { useState, useEffect, type FormEvent } from 'react';
+import { findIncompleteLine, incompleteLineMessage } from '../../utils/incompleteLines';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { JournalLine, JournalLineInput } from '@kis-books/shared';
 import { useCreateTransaction, useUpdateTransaction, useTransaction } from '../../api/hooks/useTransactions';
@@ -194,8 +195,18 @@ export function JournalEntryForm() {
     }
   };
 
+  // A line with a debit or credit and no account is refused by name: the
+  // save used to leave it out, and the server then spoke only of balance.
+  const [lineError, setLineError] = useState<string | null>(null);
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    const incomplete = findIncompleteLine(lines, {
+      amounts: (l) => [l.debit, l.credit],
+      hasAccount: (l) => !!l.accountId,
+    });
+    if (incomplete) { setLineError(incompleteLineMessage(incomplete)); return; }
+    setLineError(null);
     if (!isBalanced) return;
     if (missingRequired.length > 0) return;
 
@@ -380,6 +391,7 @@ export function JournalEntryForm() {
           </div>
         </div>
 
+        {lineError && <p role="alert" className="text-sm text-red-600">{lineError}</p>}
         {mutation.error && <p className="text-sm text-red-600">{mutation.error.message}</p>}
         {missingRequired.length > 0 && (
           <p className="text-sm text-amber-700">

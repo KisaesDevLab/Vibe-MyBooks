@@ -52,7 +52,8 @@ beforeEach(() => {
 
 describe('PayBillsPage post-payment redirect', () => {
   // Every method except the print-later check is finished once it posts.
-  for (const method of ['ach', 'check_handwritten', 'credit_card', 'cash', 'other']) {
+  // (Credit card pays from a card account: PayBillsPage.card.test.tsx.)
+  for (const method of ['ach', 'check_handwritten', 'cash', 'other']) {
     it(`returns to Bills after a ${method} payment`, () => {
       payWith(method);
       expect(mutate).toHaveBeenCalledTimes(1);

@@ -10,6 +10,8 @@ import { useColumnView } from '../../hooks/useColumnView';
 import { Button } from '../../components/ui/Button';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { Pagination } from '../../components/ui/Pagination';
+import { ErrorMessage } from '../../components/ui/ErrorMessage';
+import { usePermissions } from '../../api/hooks/usePermissions';
 
 import { formatMoney } from '../../utils/money';
 // Rows-per-page choices — server caps at 500 elsewhere in AP; keep parity.
@@ -29,7 +31,8 @@ export function VendorCreditListPage() {
     defaultDir: (col) => (col === 'txnDate' || col === 'total' || col === 'balanceDue' ? 'desc' : 'asc'),
   });
   useEffect(() => setOffset(0), [view.signature]);
-  const { data, isLoading } = useVendorCredits({
+  const canEnterCredits = usePermissions().can('vendor_credits', 'create');
+  const { data, isLoading, isError, refetch } = useVendorCredits({
     limit, offset,
     ...(view.sortCol ? { sortBy: view.sortCol, sortDir: view.sortDir } : {}),
   });
@@ -39,12 +42,14 @@ export function VendorCreditListPage() {
     <div>
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold text-gray-900">Vendor Credits</h1>
-        <Button onClick={() => navigate('/vendor-credits/new')}>Enter Vendor Credit</Button>
+        {canEnterCredits && <Button onClick={() => navigate('/vendor-credits/new')}>Enter Vendor Credit</Button>}
       </div>
 
       <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-x-auto">
         {isLoading ? (
           <LoadingSpinner className="py-12" />
+        ) : isError ? (
+          <ErrorMessage message="Couldn't load vendor credits." onRetry={() => refetch()} />
         ) : credits.length === 0 ? (
           <p className="text-sm text-gray-500 text-center py-12">No vendor credits yet.</p>
         ) : (
@@ -60,20 +65,32 @@ export function VendorCreditListPage() {
               </tr>
             </thead>
             <tbody>
-              {credits.map((c) => (
+              {credits.map((c) => {
+                // A void credit keeps its old balance on the server; nothing
+                // of it is available.
+                const isVoid = c.status === 'void' || c.status === 'deleted';
+                return (
                 <tr key={c.id} className="border-b last:border-0 hover:bg-gray-50">
-                  <td className="py-2 px-3 text-sm font-mono">{c.txnNumber}</td>
+                  <td className="py-2 px-3 text-sm font-mono">
+                    {c.txnNumber}
+                    {isVoid && (
+                      <span className="ml-2 inline-block px-2 py-0.5 text-xs rounded bg-gray-200 text-gray-700 font-sans">
+                        {c.status === 'deleted' ? 'Deleted' : 'Void'}
+                      </span>
+                    )}
+                  </td>
                   <td className="py-2 px-3 text-sm">{c.contactName}</td>
                   <td className="py-2 px-3 text-sm">{c.txnDate}</td>
                   <td className="py-2 px-3 text-sm text-right font-mono">
                     {formatMoney(parseFloat(c.total || '0'))}
                   </td>
                   <td className="py-2 px-3 text-sm text-right font-mono">
-                    {formatMoney(parseFloat(c.balanceDue || '0'))}
+                    {formatMoney(isVoid ? 0 : parseFloat(c.balanceDue || '0'))}
                   </td>
                   <td className="py-2 px-3 text-sm">{c.memo || '—'}</td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         )}

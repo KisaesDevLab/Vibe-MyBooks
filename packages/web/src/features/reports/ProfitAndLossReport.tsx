@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom';
 import { DEFAULT_PL_LABELS, type PLSectionLabels } from '@kis-books/shared';
 import { apiClient, API_BASE } from '../../api/client';
 import { useSessionState } from '../../hooks/useSessionState';
+import { useReportBasis } from './useReportBasis';
 import { useClearTagOnCompanyChange } from './useClearTagOnCompanyChange';
 import { useLocalState, SHOW_ACCT_NUMBERS_KEY } from '../../hooks/useLocalState';
 
@@ -146,7 +147,8 @@ export function ProfitAndLossReport() {
   // refresh or route round-trip doesn't reset the user's choices.
   const [startDate, setStartDate] = useSessionState('vibe:report-pl:startDate', `${today.getFullYear()}-01-01`);
   const [endDate, setEndDate] = useSessionState('vibe:report-pl:endDate', today.toISOString().split('T')[0]!);
-  const [basis, setBasis] = useSessionState<'accrual' | 'cash'>('vibe:report-pl:basis', 'accrual');
+  // Opens on the company's accounting method unless a basis was already picked in this tab.
+  const { basis, setBasis, ready: basisReady } = useReportBasis('vibe:report-pl:basis');
   const [compare, setCompare] = useSessionState<CompareMode>('vibe:report-pl:compare', '');
   const [scope, setScope] = useSessionState<'company' | 'consolidated'>('vibe:report-pl:scope', 'company');
   const [tagId, setTagId] = useSessionState('vibe:report-pl:tagId', '');
@@ -189,6 +191,7 @@ export function ProfitAndLossReport() {
   const { data, isLoading } = useQuery({
     queryKey: ['reports', 'profit-loss', debStartDate, debEndDate, basis, compare, activeCompanyId, scope, tagId, groupMode, effectiveShowPct],
     queryFn: () => apiClient<PLData>(`/reports/profit-loss?${queryParams}`),
+    enabled: basisReady,
   });
 
   const isComparative = compare && data && 'columns' in data && data.columns;
@@ -248,7 +251,7 @@ export function ProfitAndLossReport() {
           </label>
         </div>
       }>
-      {isLoading ? <LoadingSpinner className="py-12" /> : data && (
+      {(isLoading || !basisReady) ? <LoadingSpinner className="py-12" /> : data && (
         isComparative
           ? <ComparativeView data={data as PLComparativeData} mode={groupMode} showPct={showPct} showAcctNums={showAcctNums} />
           : <StandardView data={data as PLStandardData} showPct={showPct} mode={groupMode} showAcctNums={showAcctNums} />

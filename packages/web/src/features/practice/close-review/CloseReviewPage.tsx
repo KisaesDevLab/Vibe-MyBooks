@@ -16,6 +16,7 @@ import { AccrualsTab } from './AccrualsTab';
 import { ManualQueueTab } from './ManualQueueTab';
 import { ChecklistTab } from './ChecklistTab';
 import { ProgressBar } from './ProgressBar';
+import { usePermissions } from '../../../api/hooks/usePermissions';
 
 type Tab = 'checklist' | 'buckets' | 'findings' | 'accruals' | 'manual';
 
@@ -31,7 +32,10 @@ type Tab = 'checklist' | 'buckets' | 'findings' | 'accruals' | 'manual';
 export function CloseReviewPage() {
   const { activeCompanyId } = useCompanyContext();
   const bucketWorkflowEnabled = useFeatureFlag('AI_BUCKET_WORKFLOW_V1');
-  const accrualsEnabled = useFeatureFlag('ACCRUALS_V1') === true;
+  // Accruals post journal entries: the server guards them with the
+  // Transactions permission, so the tab is not offered without it.
+  const { can } = usePermissions();
+  const accrualsEnabled = useFeatureFlag('ACCRUALS_V1') === true && can('transactions');
   const [period, setPeriod] = useState(() => defaultClosePeriod());
   // Default to the Checklist — it's the workflow driver AND it's
   // flag-independent. (The previous 'buckets' default raced the

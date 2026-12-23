@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import type { PracticeFeatureFlagKey } from '@kis-books/shared';
 import { filterPracticeNav,
-  isPracticeStaff, PRACTICE_NAV_CATALOG } from './usePracticeVisibility';
+  isPracticeStaff, practiceResourceForPath, PRACTICE_NAV_CATALOG } from './usePracticeVisibility';
 
 // Every flag a nav item gates on, turned on — lets us isolate the role /
 // user_type gates in tests that aren't about flags. Derived from the catalog
@@ -101,6 +101,42 @@ describe('filterPracticeNav', () => {
       expect(isPracticeStaff('owner', false, true)).toBe(true);
       expect(isPracticeStaff('accountant', false, false)).toBe(true);
       expect(isPracticeStaff('bookkeeper', false, false)).toBe(true);
+    });
+  });
+
+  // Practice follows the permission matrix: each screen needs at least view
+  // on the resource its server router is guarded with.
+  describe('permission matrix gate', () => {
+    const only = (...allowed: string[]) => (resource: string) => allowed.includes(resource);
+
+    it('a bookkeeper limited to Invoices sees no Practice screen', () => {
+      const items = filterPracticeNav(PRACTICE_NAV_CATALOG, 'bookkeeper', 'staff', allFlagsOn, true, true, only('invoices'));
+      expect(items).toEqual([]);
+    });
+
+    it('banking opens close review, uncategorized and the rules screens only', () => {
+      const keys = filterPracticeNav(PRACTICE_NAV_CATALOG, 'bookkeeper', 'staff', allFlagsOn, true, true, only('banking'))
+        .map((i) => i.key).sort();
+      expect(keys).toEqual(['client-rules', 'close-review', 'rules', 'uncategorized']);
+    });
+
+    it('contacts opens the 1099 Center, Client Portal and Reminders; attachments the Receipts Inbox; reports the Report Builder', () => {
+      const keysFor = (r: string) => filterPracticeNav(PRACTICE_NAV_CATALOG, 'bookkeeper', 'staff', allFlagsOn, true, true, only(r))
+        .map((i) => i.key).sort();
+      expect(keysFor('contacts')).toEqual(['1099', 'client-portal', 'reminders']);
+      expect(keysFor('attachments')).toEqual(['receipts-inbox']);
+      expect(keysFor('reports')).toEqual(['report-builder']);
+    });
+
+    it('without a permission check (older server, map not loaded) nothing is hidden', () => {
+      const items = filterPracticeNav(PRACTICE_NAV_CATALOG, 'bookkeeper', 'staff', allFlagsOn);
+      expect(items).toHaveLength(PRACTICE_NAV_CATALOG.length);
+    });
+
+    it('practiceResourceForPath maps every Practice page, and the settings page with no menu entry', () => {
+      for (const item of PRACTICE_NAV_CATALOG) expect(practiceResourceForPath(item.path)).toBe(item.resource);
+      expect(practiceResourceForPath('/practice/settings')).toBe('banking');
+      expect(practiceResourceForPath('/practice/nope')).toBeUndefined();
     });
   });
 });

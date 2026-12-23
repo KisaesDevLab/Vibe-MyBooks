@@ -8,6 +8,8 @@ import { TAG_COLOR_PALETTE, type Tag } from '@kis-books/shared';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { useToast } from '../../components/ui/Toaster';
 import { Plus, Trash2, Edit, Merge, X, AlertTriangle } from 'lucide-react';
 
 export function TagManagerPage() {
@@ -19,6 +21,10 @@ export function TagManagerPage() {
   const mergeTags = useMergeTags();
   const createGroup = useCreateTagGroup();
   const deleteGroup = useDeleteTagGroup();
+  const toast = useToast();
+  // A failed save used to do nothing on screen: every action now says why.
+  const failed = (fallback: string) => (err: unknown) => toast.error(err instanceof Error && err.message ? err.message : fallback);
+  const [deletingGroup, setDeletingGroup] = useState<{ id: string; name: string } | null>(null);
 
   const [showCreateTag, setShowCreateTag] = useState(false);
   const [showCreateGroup, setShowCreateGroup] = useState(false);
@@ -44,6 +50,7 @@ export function TagManagerPage() {
     if (!newTagName.trim()) return;
     createTag.mutate({ name: newTagName.trim(), color: newTagColor, groupId: newTagGroupId || null }, {
       onSuccess: () => { setNewTagName(''); setShowCreateTag(false); },
+      onError: failed('Could not create the tag.'),
     });
   };
 
@@ -51,6 +58,7 @@ export function TagManagerPage() {
     if (!newGroupName.trim()) return;
     createGroup.mutate({ name: newGroupName.trim(), isSingleSelect: newGroupSingleSelect }, {
       onSuccess: () => { setNewGroupName(''); setShowCreateGroup(false); },
+      onError: failed('Could not create the group.'),
     });
   };
 
@@ -113,11 +121,11 @@ export function TagManagerPage() {
                 <h2 className="font-semibold text-gray-800">{group.name}</h2>
                 {group.isSingleSelect && <span className="text-[10px] text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">Single-select</span>}
               </div>
-              <button onClick={() => deleteGroup.mutate(group.id)} className="text-gray-400 hover:text-red-500"><Trash2 className="h-4 w-4" /></button>
+              <button onClick={() => setDeletingGroup({ id: group.id, name: group.name })} aria-label={`Delete group ${group.name}`} className="text-gray-400 hover:text-red-500"><Trash2 className="h-4 w-4" /></button>
             </div>
             <div className="divide-y divide-gray-50">
               {group.tags?.map((tag) => (
-                <TagRow key={tag.id} tag={tag} onDelete={() => setDeletingTagId(tag.id)} onEdit={(input) => updateTag.mutate({ id: tag.id, ...input })} />
+                <TagRow key={tag.id} tag={tag} onDelete={() => setDeletingTagId(tag.id)} onEdit={(input) => updateTag.mutate({ id: tag.id, ...input }, { onError: failed('Could not change the tag.') })} />
               ))}
               {(!group.tags || group.tags.length === 0) && <div className="px-5 py-3 text-sm text-gray-400">No tags in this group</div>}
             </div>
@@ -131,7 +139,7 @@ export function TagManagerPage() {
             </div>
             <div className="divide-y divide-gray-50">
               {ungroupedTags.map((tag) => (
-                <TagRow key={tag.id} tag={tag} onDelete={() => setDeletingTagId(tag.id)} onEdit={(input) => updateTag.mutate({ id: tag.id, ...input })} />
+                <TagRow key={tag.id} tag={tag} onDelete={() => setDeletingTagId(tag.id)} onEdit={(input) => updateTag.mutate({ id: tag.id, ...input }, { onError: failed('Could not change the tag.') })} />
               ))}
             </div>
           </div>
@@ -157,6 +165,20 @@ export function TagManagerPage() {
         />
       )}
 
+      <ConfirmDialog
+        open={deletingGroup !== null}
+        title="Delete tag group?"
+        message={deletingGroup ? `Delete the group "${deletingGroup.name}"? This cannot be undone.` : undefined}
+        confirmLabel="Delete group"
+        variant="danger"
+        onCancel={() => setDeletingGroup(null)}
+        onConfirm={() => {
+          if (!deletingGroup) return;
+          deleteGroup.mutate(deletingGroup.id, { onError: failed('Could not delete the group.') });
+          setDeletingGroup(null);
+        }}
+      />
+
       {/* Merge Modal */}
       {showMerge && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
@@ -177,10 +199,15 @@ export function TagManagerPage() {
                 {allTags.filter((t) => t.id !== mergeSource).map((t) => <option key={t.id} value={t.id}>{t.name} ({t.usageCount} uses)</option>)}
               </select>
             </div>
+            {mergeTags.error && (
+              <p role="alert" className="text-sm text-red-600">The tags were not merged. {mergeTags.error.message}</p>
+            )}
             <div className="flex justify-end gap-3">
-              <Button variant="secondary" onClick={() => setShowMerge(false)}>Cancel</Button>
+              <Button variant="secondary" onClick={() => { setShowMerge(false); mergeTags.reset(); }}>Cancel</Button>
               <Button variant="danger" disabled={!mergeSource || !mergeTarget} loading={mergeTags.isPending}
-                onClick={() => mergeTags.mutate({ sourceTagId: mergeSource, targetTagId: mergeTarget }, { onSuccess: () => setShowMerge(false) })}>
+                onClick={() => mergeTags.mutate({ sourceTagId: mergeSource, targetTagId: mergeTarget }, {
+                  onSuccess: () => { setShowMerge(false); toast.success('Tags merged.'); },
+                })}>
                 Merge
               </Button>
             </div>

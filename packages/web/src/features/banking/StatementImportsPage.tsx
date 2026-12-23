@@ -11,6 +11,7 @@ import { Button } from '../../components/ui/Button';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { useToast } from '../../components/ui/Toaster';
 import { Pagination } from '../../components/ui/Pagination';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { FileText, Upload, Trash2, AlertTriangle, RefreshCw, Eye } from 'lucide-react';
 import { openAttachmentInTab } from '../attachments/openAttachmentInTab';
 import { STICKY_TABLE_CARD, STICKY_THEAD } from '../../components/ui/stickyTable';
@@ -75,6 +76,15 @@ export function StatementImportsPage() {
   const del = useDeleteStatementJob();
   const reprocess = useReprocessStatementJob();
   const toast = useToast();
+  // The trash removes the statement and its extracted rows, so it asks first.
+  const [confirmDelete, setConfirmDelete] = useState<StatementJobSummary | null>(null);
+  const onDelete = (job: StatementJobSummary) => {
+    setConfirmDelete(null);
+    del.mutate(job.jobId, {
+      onSuccess: () => toast.success(`Removed ${job.fileName}.`),
+      onError: (err) => toast.error(err instanceof Error && err.message ? err.message : 'Couldn’t remove the statement.'),
+    });
+  };
 
   const onReprocess = (job: StatementJobSummary) => {
     reprocess.mutate(job.jobId, {
@@ -217,7 +227,7 @@ export function StatementImportsPage() {
                             <RefreshCw className="h-4 w-4 mr-1" /> Re-process
                           </Button>
                         )}
-                        <Button size="sm" variant="secondary" onClick={() => del.mutate(job.jobId)} loading={del.isPending && del.variables === job.jobId}>
+                        <Button size="sm" variant="secondary" aria-label={`Remove ${job.fileName}`} title="Remove this statement from the list" onClick={() => setConfirmDelete(job)} loading={del.isPending && del.variables === job.jobId}>
                           <Trash2 className="h-4 w-4" />
                         </Button>
                       </div>
@@ -229,6 +239,17 @@ export function StatementImportsPage() {
           </table>
         </div>
       )}
+      <ConfirmDialog
+        open={confirmDelete !== null}
+        title="Remove this statement?"
+        message={confirmDelete?.importedAt
+          ? `${confirmDelete.fileName} is removed from this list. Transactions already imported from it stay in the bank feed.`
+          : `${confirmDelete?.fileName ?? 'This statement'} has not been imported. Its extracted rows are lost; to get them back you would upload the statement again.`}
+        confirmLabel="Remove"
+        variant="danger"
+        onConfirm={() => { if (confirmDelete) onDelete(confirmDelete); }}
+        onCancel={() => setConfirmDelete(null)}
+      />
       {!isLoading && !isError && data && (
         <Pagination
           total={data.total}

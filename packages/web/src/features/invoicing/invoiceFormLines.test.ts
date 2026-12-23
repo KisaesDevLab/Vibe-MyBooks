@@ -9,7 +9,7 @@ import { describe, it, expect } from 'vitest';
 import type { JournalLine } from '@kis-books/shared';
 import {
   hydrateInvoiceLines, invoiceLinesPayload, estimateInvoice, percentToRate, rateToPercent, signedAmount, releasedBillableIds,
-  emptyLine, unsupportedInvoiceFields, type InvoiceLine,
+  emptyLine, unsupportedInvoiceFields, incompleteInvoiceLine, type InvoiceLine,
 } from './invoiceFormLines';
 
 const AR = 'acct-ar';
@@ -135,5 +135,23 @@ describe('unsupportedInvoiceFields', () => {
     expect(msg).toMatch(/uses a sales tax item, units of measure and sales tax codes, which this form can't keep yet/);
     expect(msg).toMatch(/edit it in ClientLedger/);
     expect(unsupportedInvoiceFields({ lines: [line({ taxCodeId: 'tc-tax' })] })).toMatch(/uses sales tax codes,/);
+  });
+});
+
+describe('incompleteInvoiceLine', () => {
+  const base = emptyLine('category');
+  it('names a priced line with no account and ignores blank, discount and subtotal rows', () => {
+    expect(incompleteInvoiceLine([
+      { ...base, accountId: 'rev', unitPrice: '40' },
+      { ...base, accountId: '', unitPrice: '60' },
+    ])).toBe('Line 2 has a price (60) but no account. Choose an account or clear the price.');
+    expect(incompleteInvoiceLine([
+      { ...base, accountId: 'rev', unitPrice: '40' },
+      { ...base },
+      { ...base, kind: 'subtotal', itemId: 'sub', unitPrice: '' },
+      { ...base, kind: 'discount', itemId: 'disc', unitPrice: '-5' },
+    ])).toBeNull();
+    expect(incompleteInvoiceLine([{ ...base, entryMode: 'item', unitPrice: '15.50' }]))
+      .toBe('Line 1 has a price (15.50) but no item. Choose an item or clear the price.');
   });
 });

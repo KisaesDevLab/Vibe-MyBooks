@@ -77,6 +77,20 @@ function withAppBase(res: Response, prefix: string): void {
   if (req && req.headers['x-app-base'] === undefined) req.headers['x-app-base'] = prefix || '/';
 }
 
+/**
+ * Whether a MyBooks session chain was started by single sign-on for this
+ * user: the row create() below writes at the identity provider's callback,
+ * and nothing else writes. The engine asks (AuthExtension.isExtensionSession)
+ * before it lets an owner reset a forgotten closing date password without
+ * typing a sign-in password. `sid` is the verified access token's chain id.
+ * Sign-out and back-channel logout delete the row.
+ */
+export async function isSsoSession(query: Query, session: { userId: string; sid: string }): Promise<boolean> {
+  if (!session.sid || !session.userId) return false;
+  const r = await query('SELECT 1 FROM auth_sessions_oidc WHERE sid = $1 AND user_id = $2 LIMIT 1', [session.sid, session.userId]);
+  return r.rows.length === 1;
+}
+
 export function createSessionAdapter(deps: SessionDeps): SessionAdapter<Request, Response> {
   const { query } = deps;
   const claimsOf = (req: Request) => {

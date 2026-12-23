@@ -22,6 +22,18 @@ export function FullDisconnectDialog({ itemId, institutionName, accounts, hidden
   const [confirmName, setConfirmName] = useState('');
   const [deletePending, setDeletePending] = useState(true);
   const removeItem = useRemovePlaidItem();
+  // The server's refusal is shown here; the dialog used to stay open with no text.
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const handleRemove = async () => {
+    setRemoveError(null);
+    try {
+      await removeItem.mutateAsync({ itemId, deletePendingItems: deletePending });
+    } catch (err) {
+      setRemoveError(err instanceof Error && err.message ? err.message : 'The connection could not be deleted. Try again.');
+      return;
+    }
+    onRemoved();
+  };
 
   const mappedAccounts = accounts.filter((a) => a.mapping);
 
@@ -83,10 +95,16 @@ export function FullDisconnectDialog({ itemId, institutionName, accounts, hidden
           </div>
         </div>
 
+        {removeError && (
+          <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+            Not deleted. {removeError}
+          </p>
+        )}
+
         <div className="flex justify-end gap-3 mt-6">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
           <Button variant="danger"
-            onClick={async () => { await removeItem.mutateAsync({ itemId, deletePendingItems: deletePending }); onRemoved(); }}
+            onClick={handleRemove}
             loading={removeItem.isPending}
             disabled={confirmName !== institutionName}>
             Delete Connection

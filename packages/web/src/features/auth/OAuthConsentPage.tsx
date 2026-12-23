@@ -22,6 +22,8 @@ const SCOPE_LABELS: Record<string, string> = {
   reports: 'Run financial reports',
   banking: 'Work the bank feed and reconcile accounts',
   invoicing: 'Create and send invoices, and record customer payments',
+  practice_read: 'View Practice information',
+  practice: 'Make Practice changes and contact clients',
 };
 
 interface RequestDetails {
@@ -31,6 +33,8 @@ interface RequestDetails {
   redirectHost: string;
   redirectIsThisComputer: boolean;
   scopes: string[];
+  /** Which Practice boxes may be offered; absent from an older server (then none). */
+  practice?: { view: boolean; changes: boolean };
 }
 
 type Loaded =
@@ -59,6 +63,10 @@ export function OAuthConsentPage() {
   const [loaded, setLoaded] = useState<Loaded>({ state: 'loading' });
   const [deciding, setDeciding] = useState<'approve' | 'deny' | null>(null);
   const [error, setError] = useState('');
+  // Ticked to start with (owner decision). The server adds Practice only for
+  // the boxes sent with the approval.
+  const [practiceView, setPracticeView] = useState(true);
+  const [practiceChanges, setPracticeChanges] = useState(true);
 
   const signInFirst = useCallback(() => {
     rememberPostLoginRedirect(`/oauth/consent?request=${encodeURIComponent(request)}`);
@@ -103,11 +111,15 @@ export function OAuthConsentPage() {
   const decide = async (approve: boolean) => {
     setDeciding(approve ? 'approve' : 'deny');
     setError('');
+    const offer = loaded.state === 'ready' ? loaded.details.practice : undefined;
+    const choice = approve && offer?.view
+      ? { practiceView, practiceChanges: practiceView && practiceChanges && offer.changes }
+      : {};
     try {
       const send = () => fetch(`${OAUTH_BASE}/authorize`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAccessToken() ?? ''}` },
-        body: JSON.stringify({ request, approve }),
+        body: JSON.stringify({ request, approve, ...choice }),
       });
       let res = await send();
       if (res.status === 401 && (await refreshAccessToken().catch(() => null))) res = await send();
@@ -186,6 +198,34 @@ export function OAuthConsentPage() {
               <span>{SCOPE_LABELS[s] || s}</span>
             </div>
           ))}
+          {details.practice?.view && (
+            <label className="flex items-start gap-2 text-sm text-gray-600 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={practiceView}
+                disabled={deciding !== null}
+                onChange={(e) => {
+                  setPracticeView(e.target.checked);
+                  // Changes are not possible without view.
+                  if (!e.target.checked) setPracticeChanges(false);
+                }}
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 text-primary-600"
+              />
+              <span>{SCOPE_LABELS['practice_read']}</span>
+            </label>
+          )}
+          {details.practice?.view && details.practice.changes && (
+            <label className={`flex items-start gap-2 text-sm text-gray-600 ${practiceView ? 'cursor-pointer' : 'opacity-50'}`}>
+              <input
+                type="checkbox"
+                checked={practiceChanges}
+                disabled={!practiceView || deciding !== null}
+                onChange={(e) => setPracticeChanges(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-gray-300 text-primary-600"
+              />
+              <span>{SCOPE_LABELS['practice']}</span>
+            </label>
+          )}
         </div>
 
         <p className="text-xs text-gray-500">

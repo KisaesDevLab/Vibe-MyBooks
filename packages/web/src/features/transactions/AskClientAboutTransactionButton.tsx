@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { MessageSquare, X, Send, Check } from 'lucide-react';
 import { useCompanyContext } from '../../providers/CompanyProvider';
 import { useCreateQuestion } from '../../api/hooks/usePortalQuestions';
+import { usePermissions } from '../../api/hooks/usePermissions';
 import { Button } from '../../components/ui/Button';
 
 interface Props {
@@ -46,6 +47,9 @@ export function AskClientAboutTransactionButton({
   const [sentId, setSentId] = useState<string | null>(null);
   const { activeCompanyId } = useCompanyContext();
   const ask = useCreateQuestion();
+  // Client questions follow the Contacts permission on the server
+  // (the Client Portal routers); no button for people it would refuse.
+  const { can } = usePermissions();
 
   const noActiveCompany = !activeCompanyId;
   const isDisabled = !!disabled || noActiveCompany;
@@ -69,7 +73,7 @@ export function AskClientAboutTransactionButton({
       return;
     }
     if (!activeCompanyId) {
-      setError('Pick a company in the sidebar before sending.');
+      setError('Pick a company in the sidebar before saving the question.');
       return;
     }
     setError(null);
@@ -78,10 +82,12 @@ export function AskClientAboutTransactionButton({
       {
         onSuccess: (res) => setSentId(res.id),
         onError: (err) =>
-          setError(err instanceof Error ? err.message : 'Failed to send the question.'),
+          setError(err instanceof Error ? err.message : 'Could not save the question.'),
       },
     );
   };
+
+  if (!can('contacts', 'update')) return null;
 
   return (
     <>
@@ -124,12 +130,11 @@ export function AskClientAboutTransactionButton({
               <div className="space-y-3 p-4 text-sm">
                 <div className="flex items-center gap-2 text-emerald-700">
                   <Check className="h-5 w-5" />
-                  <span className="font-medium">Question sent.</span>
+                  <span className="font-medium">Question saved as a draft.</span>
                 </div>
                 <p className="text-gray-600">
-                  The question is now in the practice's open-questions queue and linked to
-                  this transaction. The client will see it on their next portal visit (or
-                  via the next reminder batch).
+                  It is linked to this transaction. The client sees nothing until you press
+                  Send all in Practice &gt; Client Portal &gt; Questions.
                 </p>
                 <div className="text-right">
                   <Button onClick={close} variant="primary" size="sm">
@@ -174,7 +179,7 @@ export function AskClientAboutTransactionButton({
                     loading={ask.isPending}
                   >
                     <Send className="h-4 w-4 mr-1" />
-                    Send
+                    Save draft
                   </Button>
                 </div>
               </div>

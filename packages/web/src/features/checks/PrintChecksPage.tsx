@@ -3,7 +3,8 @@
 // Free for small businesses; see LICENSE for terms.
 
 import { useState, useEffect, useRef, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { reconcileErrorMessage } from '../banking/reconcileErrors';
 import { CHECK_LAYOUTS, CHECK_MEMO_PRINT_LIMIT, STEP_UP_REQUIRED, type CheckLayout } from '@kis-books/shared';
 import { usePrintQueue, usePrintChecks, useCheckSettings, useUpdateCheckMemo, CHECK_MEMO_MUTATION_KEY } from '../../api/hooks/useChecks';
 import { useMySignatures, useStepUpMethod, useStepUp } from '../../api/hooks/useCheckSignatures';
@@ -109,6 +110,14 @@ export function PrintChecksPage() {
   // next batch's (which the post-print settings refetch would otherwise show).
   const [printedStartNumber, setPrintedStartNumber] = useState(0);
   const [printError, setPrintError] = useState('');
+  // The batch being confirmed, captured at print time (the queue refetch
+  // drops printed checks, so payee and amount are not there to look up
+  // later). Numbers run in this order from the starting number.
+  const [printedChecks, setPrintedChecks] = useState<Array<{ id: string; payee: string; amount: string; number: number }>>([]);
+  // Ticked in the "Did the checks print correctly?" box: the ones that did not.
+  const [badPrintIds, setBadPrintIds] = useState<Set<string>>(new Set());
+  const [requeueError, setRequeueError] = useState('');
+  const [requeueNote, setRequeueNote] = useState('');
 
   const { data: settingsData } = useCheckSettings();
   const { data, isLoading, isError, refetch } = usePrintQueue(bankAccountId || undefined);
@@ -181,7 +190,7 @@ export function PrintChecksPage() {
 
   const requeueMutation = useMutation({
     mutationFn: (checkIds: string[]) =>
-      apiClient('/checks/requeue', { method: 'POST', body: JSON.stringify({ checkIds }) }),
+      apiClient<{ skipped?: Array<{ id: string; reason: string }> }>('/checks/requeue', { method: 'POST', body: JSON.stringify({ checkIds }) }),
     onSuccess: () => refetch(),
   });
 
@@ -272,6 +281,13 @@ export function PrintChecksPage() {
     const startNum = Number(effectiveStartNumber);
     setPrintedCheckIds(checkIds);
     setPrintedStartNumber(startNum);
+    setPrintedChecks(checkIds.map((id, i) => {
+      const item = allItems.find((q) => q.id === id);
+      return { id, payee: item?.payeeNameOnCheck || item?.contactName || '', amount: item?.amount || '0', number: startNum + i };
+    }));
+    setBadPrintIds(new Set());
+    setRequeueError('');
+    setRequeueNote('');
     setFlowStep('rendering');
     setPrintError('');
 
@@ -356,11 +372,27 @@ export function PrintChecksPage() {
   };
 
   const handleDidNotPrint = async () => {
-    // Requeue the checks that didn't print
-    await requeueMutation.mutateAsync(printedCheckIds);
-    setSelected(new Set());
-    setPrintedCheckIds([]);
-    setFlowStep('select');
+    // Send back the ticked checks, or the whole batch when none is ticked.
+    // A refusal (closed period, a check that is no longer there) is said in
+    // the box, which stays open: nothing was sent back.
+    const ids = badPrintIds.size > 0 ? printedCheckIds.filter((id) => badPrintIds.has(id)) : printedCheckIds;
+    setRequeueError('');
+    try {
+      const result = await requeueMutation.mutateAsync(ids);
+      const skipped = result?.skipped?.length ?? 0;
+      setRequeueNote(
+        `${ids.length - skipped} check${ids.length - skipped === 1 ? '' : 's'} returned to the print queue. `
+        + 'The old check numbers are recorded as spoiled.'
+        + (skipped > 0 ? ` ${skipped} void or deleted check${skipped === 1 ? ' was' : 's were'} left as ${skipped === 1 ? 'it is' : 'they are'}.` : ''),
+      );
+      setSelected(new Set());
+      setPrintedCheckIds([]);
+      setPrintedChecks([]);
+      setBadPrintIds(new Set());
+      setFlowStep('select');
+    } catch (err) {
+      setRequeueError(reconcileErrorMessage(err, 'The checks could not be returned to the queue. Nothing was changed.'));
+    }
   };
 
   const formatAmount = (amount: string) => formatMoney((parseFloat(amount) || 0));
@@ -370,7 +402,19 @@ export function PrintChecksPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-gray-900 mb-6">Print Checks</h1>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
+        <h1 className="text-2xl font-bold text-gray-900">Print Checks</h1>
+        <Link to="/checks/printed" className="text-sm text-primary-600 hover:underline">
+          Printed checks and reprints
+        </Link>
+      </div>
+
+      {requeueNote && (
+        <div role="status" className="mb-4 flex items-center justify-between rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+          <span>{requeueNote}</span>
+          <button type="button" onClick={() => setRequeueNote('')} className="text-xs underline">Dismiss</button>
+        </div>
+      )}
 
       {printError && (
         <div
@@ -598,12 +642,45 @@ export function PrintChecksPage() {
                 : `Check numbers ${printedStartNumber}–${printedStartNumber + printedCheckIds.length - 1} have been assigned.`}{' '}
               Verify the printed checks match before confirming.
             </p>
+            {printedChecks.length > 1 && (
+              <div>
+                <p className="text-sm text-gray-700 mb-1">If only some went wrong, tick the ones that did not print correctly:</p>
+                <ul className="max-h-48 overflow-y-auto rounded-lg border border-gray-200 divide-y divide-gray-100">
+                  {printedChecks.map((ch) => (
+                    <li key={ch.id}>
+                      <label className="flex items-center gap-2 px-3 py-1.5 text-sm cursor-pointer">
+                        <input
+                          type="checkbox"
+                          className="rounded border-gray-300"
+                          checked={badPrintIds.has(ch.id)}
+                          onChange={() => setBadPrintIds((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(ch.id)) next.delete(ch.id); else next.add(ch.id);
+                            return next;
+                          })}
+                        />
+                        <span className="font-mono">#{ch.number}</span>
+                        <span className="flex-1 truncate">{ch.payee || 'No payee'}</span>
+                        <span className="font-mono">{formatAmount(ch.amount)}</span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <p className="text-xs text-gray-500">
+              A check returned to the queue is not voided. It prints again under a new number, and its old number is recorded as spoiled.
+            </p>
+            {requeueError && <p role="alert" className="text-sm text-red-600">{requeueError}</p>}
             <div className="flex flex-col gap-2">
-              <Button onClick={handleConfirmPrinted}>
+              <Button onClick={handleConfirmPrinted} disabled={badPrintIds.size > 0}>
                 <CheckCircle className="h-4 w-4 mr-2" /> Yes, all printed correctly
               </Button>
               <Button variant="danger" onClick={handleDidNotPrint} loading={requeueMutation.isPending}>
-                <RotateCcw className="h-4 w-4 mr-2" /> No, return to queue
+                <RotateCcw className="h-4 w-4 mr-2" />{' '}
+                {badPrintIds.size > 0
+                  ? `Return ${badPrintIds.size} ticked check${badPrintIds.size === 1 ? '' : 's'} to queue`
+                  : printedChecks.length > 1 ? 'No, return all to queue' : 'No, return to queue'}
               </Button>
               <Button variant="secondary" onClick={handlePrintEnvelopes} loading={envelopeLoading}>
                 <Mail className="h-4 w-4 mr-2" /> Print #10 Envelopes

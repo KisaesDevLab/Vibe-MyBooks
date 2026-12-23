@@ -101,7 +101,7 @@ export function FirmInviteAcceptCard({ lookup }: { lookup: FirmInviteLookup }) {
           <button
             type="button"
             className="mt-3 text-sm font-medium text-primary-700 hover:text-primary-800"
-            onClick={() => { clearTokens(); window.location.assign('/login'); }}
+            onClick={() => { clearTokens(); window.location.assign(`${import.meta.env.BASE_URL}login`); }}
           >
             Sign out and switch accounts &rarr;
           </button>
