@@ -258,8 +258,10 @@ function StatementsTable({ onStarted }: { onStarted: (reconId: string) => void }
           onClick={() => ofxInputRef.current?.click()}>
           <FileUp className="h-4 w-4 mr-1" /> Import bank file (QFX/OFX/QBO)
         </Button>
+        {/* This picker only narrows the list below; it does not choose the
+            account for "Start Manually" further down. */}
         <div className="w-64">
-          <AccountSelector value={accountFilter} onChange={(v) => { setAccountFilter(v); setOffset(0); }} accountTypeFilter={['asset', 'liability']} />
+          <AccountSelector label="Show statements for (empty = all accounts)" value={accountFilter} onChange={(v) => { setAccountFilter(v); setOffset(0); }} accountTypeFilter={['asset', 'liability']} />
         </div>
         <select
           value={statusFilter}
@@ -904,8 +906,24 @@ function StatementMatchPanel({
   };
   const handleRejectAll = () => {
     const ids = data.suggestions.map((s) => s.statementLine.id);
-    ids.forEach((id) => rejectLine.mutate(id));
-    if (ids.length > 0) toast.info(`Rejected ${ids.length} suggestion${ids.length === 1 ? '' : 's'}.`);
+    if (ids.length === 0) return;
+    // Count what the server refused, as Confirm all does.
+    let failed = 0;
+    let settled = 0;
+    ids.forEach((id) =>
+      rejectLine.mutate(id, {
+        onError: () => { failed++; },
+        onSettled: () => {
+          settled++;
+          if (settled === ids.length) {
+            const ok = ids.length - failed;
+            if (ok > 0 && failed === 0) toast.info(`Rejected ${ok} suggestion${ok === 1 ? '' : 's'}.`);
+            else if (ok > 0) toast.error(`Rejected ${ok} suggestion${ok === 1 ? '' : 's'}; ${failed} could not be rejected.`);
+            else toast.error('Could not reject the suggestions.');
+          }
+        },
+      }),
+    );
   };
   const bulkPending = confirmLine.isPending || rejectLine.isPending;
 
@@ -1179,6 +1197,8 @@ export function ReconciliationPage() {
   const [balanceDraft, setBalanceDraft] = useState('');
   // Confirm before discarding an in-progress reconciliation.
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  // "Cancel it" on the start screen asks first, like the worksheet's button.
+  const [cancelStartId, setCancelStartId] = useState<string | null>(null);
 
   const startRecon = useStartReconciliation();
   const { data: reconData, isLoading, isError, refetch } = useReconciliation(reconId);
@@ -1217,8 +1237,11 @@ export function ReconciliationPage() {
     }, { onSuccess: (data) => setReconId(data.reconciliation.id) });
   };
 
+  // A refused tick (the reconciliation was finished or cancelled elsewhere,
+  // the line was voided) is said out loud; the box used to snap back silently.
+  const onTickError = (err: unknown) => toast.error(reconcileErrorMessage(err, 'Could not save the tick. Refresh the worksheet and try again.'));
   const handleToggleLine = (journalLineId: string, isCleared: boolean) => {
-    updateLines.mutate({ id: reconId, lines: [{ journalLineId, isCleared }] });
+    updateLines.mutate({ id: reconId, lines: [{ journalLineId, isCleared }] }, { onError: onTickError });
   };
 
   const handleSaveBalance = () => {
@@ -1376,7 +1399,10 @@ export function ReconciliationPage() {
         {/* Statements table — one-click reconcile from imported statements. */}
         <StatementsTable onStarted={setReconId} />
 
-        <h2 className="text-lg font-semibold text-gray-900 mb-3">Start Manually</h2>
+        <h2 className="text-lg font-semibold text-gray-900 mb-1">Start Manually</h2>
+        <p className="text-sm text-gray-500 mb-3">
+          No statement on file? Pick the account here and enter the statement details yourself.
+        </p>
         <div className="max-w-md bg-white rounded-lg border border-gray-200 shadow-sm p-6 space-y-4">
           <AccountSelector label="Bank / Credit Card Account" value={accountId} onChange={setAccountId} accountTypeFilter={['asset', 'liability']} required />
 
@@ -1395,7 +1421,7 @@ export function ReconciliationPage() {
                 <Button
                   variant="secondary"
                   size="sm"
-                  onClick={() => handleCancelRecon(inProgressRecon.id, { resetView: false })}
+                  onClick={() => setCancelStartId(inProgressRecon.id)}
                   loading={cancelRecon.isPending}
                 >
                   <X className="h-4 w-4 mr-1" /> Cancel it
@@ -1415,6 +1441,20 @@ export function ReconciliationPage() {
             </p>
           )}
         </div>
+        <ConfirmDialog
+          open={cancelStartId !== null}
+          title="Cancel this reconciliation?"
+          message="This discards the in-progress reconciliation and un-clears every line. Nothing is posted to the ledger, and you can start a new reconciliation afterward. This cannot be undone."
+          confirmLabel="Cancel reconciliation"
+          cancelLabel="Keep it"
+          variant="danger"
+          onConfirm={() => {
+            const id = cancelStartId;
+            setCancelStartId(null);
+            if (id) handleCancelRecon(id, { resetView: false });
+          }}
+          onCancel={() => setCancelStartId(null)}
+        />
       </div>
     );
   }
@@ -1624,7 +1664,7 @@ export function ReconciliationPage() {
                     updateLines.mutate({
                       id: reconId,
                       lines: view.map((l) => ({ journalLineId: l.journal_line_id, isCleared: !allVisibleCleared })),
-                    })
+                    }, { onError: onTickError })
                   }
                   aria-label="Select all visible rows"
                   title={allVisibleCleared ? 'Un-clear all visible rows' : 'Clear all visible rows'}

@@ -12,6 +12,7 @@ import { Button } from '../../components/ui/Button';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { ErrorMessage } from '../../components/ui/ErrorMessage';
 import { useToast } from '../../components/ui/Toaster';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { SortableTh } from '../../components/ui/SortableTh';
 import { useColumnView } from '../../hooks/useColumnView';
 import { selectRows } from '../../utils/columnView';
@@ -57,6 +58,8 @@ export function ReconciliationHistoryPage() {
   // A closed period asks for the closing date password (or a staff
   // confirmation when none is set) and the undo is sent again with it.
   const closedPeriod = useClosedPeriodPrompt('Undo reconciliation');
+  // Undo removes every tick and both sign-offs, so it asks first.
+  const [confirmUndo, setConfirmUndo] = useState<{ id: string; statementDate: string } | null>(null);
   const onUndo = (id: string, answer: ClosedPeriodAnswer = {}) => undoRecon.mutate({ id, mode: 'clear_checks', ...answer }, {
     onSuccess: () => toast.success('Reconciliation undone.'),
     onError: (err) => {
@@ -125,7 +128,7 @@ export function ReconciliationHistoryPage() {
                       </Link>
                     )}
                     {r.status === 'complete' && r.id === latestCompleteId ? (
-                      <Button variant="ghost" size="sm" onClick={() => onUndo(r.id)} loading={undoRecon.isPending}>Undo</Button>
+                      <Button variant="ghost" size="sm" onClick={() => setConfirmUndo({ id: r.id, statementDate: r.statementDate })} loading={undoRecon.isPending}>Undo</Button>
                     ) : r.status === 'complete' ? (
                       <span className="text-xs text-gray-400" title="Undo a newer reconciliation first">Locked</span>
                     ) : null}
@@ -136,6 +139,19 @@ export function ReconciliationHistoryPage() {
           </table>
         </div>
       )}
+      <ConfirmDialog
+        open={confirmUndo !== null}
+        title="Undo this reconciliation?"
+        message={`Undo the reconciliation of ${confirmUndo?.statementDate ?? ''}? Every tick is removed and both sign-offs are cancelled. No ledger entry changes.`}
+        confirmLabel="Yes, undo it"
+        variant="danger"
+        onConfirm={() => {
+          const target = confirmUndo;
+          setConfirmUndo(null);
+          if (target) onUndo(target.id);
+        }}
+        onCancel={() => setConfirmUndo(null)}
+      />
       {closedPeriod.dialog}
     </div>
   );

@@ -7,7 +7,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { BankFeedStatus, BankFeedItem } from '@kis-books/shared';
 import { STAGED_SPLIT_NOTICE, hasStagedSplit } from './stagedSplit';
-import { useBankFeed, useBankConnections, useAssignFeedItem, useApproveFeedItem, useBulkAssign, useExcludeFeedItem, useBulkApprove, useBulkExclude, useBulkUnexclude, useBulkRecleanse, useBulkReprocessRules, useBulkSetTag, useBulkSetName, useMatchFeedItem, useMatchCandidates, usePayrollOverlapCheck, useSuggestAccountForContact, useBackfillFeedCheckPayees } from '../../api/hooks/useBanking';
+import { useBankFeed, useBankConnections, useAssignFeedItem, useApproveFeedItem, useBulkAssign, useExcludeFeedItem, useBulkApprove, useBulkExclude, useBulkUnexclude, useBulkRecleanse, useBulkReprocessRules, useBulkSetTag, useBulkSetName, useMatchFeedItem, useMatchCandidates, usePayrollOverlapCheck, useSuggestAccountForContact, useBackfillFeedCheckPayees, useBankFeedCounts, useUndoFeedItem, useReviewFeedItemAgain } from '../../api/hooks/useBanking';
 import type { ReprocessRulesResultDto, FeedPayeeBackfillReportDto } from '../../api/hooks/useBanking';
 import { LineTagPicker } from '../../components/forms/SplitRowV2';
 import { useSessionState } from '../../hooks/useSessionState';
@@ -24,11 +24,14 @@ import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { ErrorMessage } from '../../components/ui/ErrorMessage';
 import { Pagination } from '../../components/ui/Pagination';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { useClosedPeriodPrompt, type ClosedPeriodAnswer } from '../../components/ui/ClosedPeriodDialog';
 import { useToast } from '../../components/ui/Toaster';
 import { Check, X, CheckCheck, Brain, Sparkles, ChevronDown, ChevronUp, Save, Trash2, FolderInput, Search, RefreshCw, Link2, Wand2, ScanLine, RotateCcw } from 'lucide-react';
 import { apiClient } from '../../api/client';
 import { formatMoney } from '../../utils/money';
-import { bulkFailureError, describeFeedActionError, lineRequiredIds } from './feedActionError';
+import { bulkFailureError, closedPeriodFailures, describeFeedActionError, lineRequiredIds } from './feedActionError';
+import { summarizeBulkApprove, bulkApproveMessage } from './bulkApproveSummary';
+import { describeUndoFailure, undoConfirmText, undoHint, entryFlags } from './feedUndo';
 import type { MatchCandidate } from '../../api/hooks/useBanking';
 import { CommitInput } from '../../components/forms/CommitInput';
 import { STICKY_TABLE_CARD, STICKY_THEAD } from '../../components/ui/stickyTable';
@@ -167,6 +170,11 @@ export function BankFeedPage() {
   const [showExcludeConfirm, setShowExcludeConfirm] = useState(false);
   const [showApproveConfirm, setShowApproveConfirm] = useState(false);
   const [showReprocessConfirm, setShowReprocessConfirm] = useState(false);
+  // Reprocess Rules on the ticked rows asks first too: an auto-confirm rule posts.
+  const [showReprocessSelectedConfirm, setShowReprocessSelectedConfirm] = useState(false);
+  // Reprocess Rules / Undo on rows; the voided-or-changed finder.
+  const [undoTarget, setUndoTarget] = useState<BankFeedItem | null>(null);
+  const [entryFilter, setEntryFilter] = useState<'' | 'voided' | 'changed'>('');
   // STATEMENT_CHECK_PAYEE_FEED — the dry-run preview awaiting confirmation.
   const [payeePreview, setPayeePreview] = useState<FeedPayeeBackfillReportDto | null>(null);
 
@@ -182,9 +190,18 @@ export function BankFeedPage() {
   // the user sits on page 3 of a smaller/reordered set and sees nothing.
   useEffect(() => {
     setOffset(0);
-  }, [statusFilter, connectionFilter, debouncedSearch, debStartDate, debEndDate, actionableOnly, ruleOnly, sortKey, sortDir]);
+  }, [statusFilter, connectionFilter, debouncedSearch, debStartDate, debEndDate, actionableOnly, ruleOnly, sortKey, sortDir, entryFilter]);
 
-  const { data, isLoading, isError, isFetching, refetch } = useBankFeed({
+  const { data, isLoading, isError, isFetching, refetch } = useBankFeed(entryFilter ? {
+    // Finder for posted lines whose entry was voided or changed: these are
+    // processed rows, so the status and "Hide processed" filters stand aside.
+    ...(entryFilter === 'voided' ? { entryVoided: true } : { entryChanged: true }),
+    bankConnectionId: connectionFilter || undefined,
+    sortBy: sortKey,
+    sortDir,
+    limit: PAGE_SIZE,
+    offset,
+  } : {
     status: statusFilter || undefined,
     bankConnectionId: connectionFilter || undefined,
     startDate: debStartDate || undefined,
@@ -214,6 +231,13 @@ export function BankFeedPage() {
   const bulkRecleanse = useBulkRecleanse();
   const bulkReprocessRules = useBulkReprocessRules();
   const backfillPayees = useBackfillFeedCheckPayees();
+  const { data: feedCounts } = useBankFeedCounts();
+  const undoFeedItem = useUndoFeedItem();
+  // Asks for the closing date password when Undo touches the closed period.
+  const closedPeriod = useClosedPeriodPrompt('Undo');
+  // Bulk Approve has its own prompt (its button reads "Approve").
+  const approvePrompt = useClosedPeriodPrompt('Approve');
+  const reviewAgain = useReviewFeedItemAgain();
   const toast = useToast();
   const bulkSetTag = useBulkSetTag();
   const [showBatchSetTag, setShowBatchSetTag] = useState(false);
@@ -242,6 +266,8 @@ export function BankFeedPage() {
           setBatchSetName('');
           setBatchSetNameMsg('');
         },
+        // The input stays open with the reason under it.
+        onError: (e) => setBatchSetNameMsg(describeFeedActionError(e, 'Could not set the name.').message),
       },
     );
   };
@@ -311,7 +337,7 @@ export function BankFeedPage() {
   useEffect(() => {
     setSelected(new Set());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFilter, search, startDate, endDate, connectionFilter, actionableOnly, ruleOnly]);
+  }, [statusFilter, search, startDate, endDate, connectionFilter, actionableOnly, ruleOnly, entryFilter]);
 
   if (firstLoad) return <LoadingSpinner className="py-12" />;
   if (isError) return <ErrorMessage message="Couldn't load the bank feed." onRetry={() => refetch()} />;
@@ -419,6 +445,95 @@ export function BankFeedPage() {
   // Per-row Approve — posts a staged ('assigned') item to the ledger.
   const handleApprove = (itemId: string) => {
     approve.mutate(itemId, { onError: onFeedError('Could not approve the bank line.') });
+  };
+
+  // Undo on a posted row: the entry is voided (or, for a match, only
+  // unlinked) and the line goes back to review. The server refuses a
+  // reconciled entry and a closed period; the reason is shown. For a closed
+  // period with a closing date password the prompt asks for it (staff with
+  // no password set are asked to confirm) and the Undo is sent again with
+  // the answer. Nothing is sent for it before the user answers.
+  const doUndo = () => {
+    const item = undoTarget;
+    setUndoTarget(null);
+    if (item) undoLine(item.id);
+  };
+  const undoLine = (id: string, answer?: ClosedPeriodAnswer) => {
+    const again = (next: ClosedPeriodAnswer) => undoLine(id, next);
+    undoFeedItem.mutate(answer ? { id, ...answer } : id, {
+      onSuccess: (r) => {
+        const failure = r.failures?.[0];
+        if (failure) {
+          if (failure.code === 'TB_PERIOD_LOCKED' && closedPeriod.handle(bulkFailureError(failure), again)) return;
+          toast.error(describeUndoFailure(failure));
+          refetch();
+          return;
+        }
+        const entry = r.undone?.find((u) => u.id === id)?.entry ?? r.undone?.[0]?.entry;
+        toast.success(entry === 'kept'
+          ? 'Unlinked. The entry was kept and the bank line is back in review.'
+          : 'Undone. The entry was voided and the bank line is back in review.');
+      },
+      onError: (err) => {
+        // A wrong closing date password: ask again. Nothing was undone.
+        if (closedPeriod.handle(err, again)) return;
+        onFeedError('Could not undo this bank line.')(err);
+      },
+    });
+  };
+  // Bulk Approve. A line dated in the closed period comes back refused; the
+  // prompt then asks for the closing date password (staff with no password
+  // set are asked to confirm) and only the refused lines are sent again with
+  // the answer. The first request never carries a password or an override.
+  // `keepTicked`: lines on this page the server skips (no category).
+  const approveLines = (ids: string[], keepTicked: Set<string>, answer?: ClosedPeriodAnswer) => {
+    bulkApprove.mutate(answer ? { feedItemIds: ids, ...answer } : ids, {
+      onSuccess: (r) => {
+        const failures = r.failures ?? [];
+        const failedIds = new Set(failures.map((f) => f.id));
+        // Posted lines leave the list, so untick them; skipped and refused
+        // lines stay ticked for the next pass.
+        setSelected((prev) => new Set([...prev].filter((id) => keepTicked.has(id) || failedIds.has(id))));
+        const parts = [`${r.approved} approved`];
+        if (r.skipped) parts.push(`${r.skipped} skipped (no category)`);
+        const locked = closedPeriodFailures(failures);
+        if (locked && approvePrompt.handle(bulkFailureError(locked.first), (next) => approveLines(locked.ids, keepTicked, next))) {
+          // The prompt speaks for the closed-period lines; say the rest here.
+          const other = failures.filter((f) => f.code !== 'TB_PERIOD_LOCKED');
+          if (other.length > 0) {
+            parts.push(`${other.length} failed`);
+            toast.error(parts.join(' · '), { detail: describeFeedActionError(bulkFailureError(other[0]!), other[0]!.error).message });
+          } else if (r.approved > 0 || r.skipped > 0) {
+            toast.success(parts.join(' · '));
+          }
+          return;
+        }
+        if (r.failed) parts.push(`${r.failed} failed`);
+        if (r.failed) {
+          // Say why, from the first failure (e.g. a locked period or
+          // a split that doesn't add up).
+          const first = failures[0];
+          const why = first
+            ? describeFeedActionError(bulkFailureError(first), first.error).message
+            : undefined;
+          toast.error(parts.join(' · '), why ? { detail: why } : undefined);
+        } else toast.success(parts.join(' · '));
+      },
+      onError: (err) => {
+        // A wrong closing date password: ask again. Nothing was posted.
+        if (approvePrompt.handle(err, (next) => approveLines(ids, keepTicked, next))) return;
+        onFeedError('Bulk approve failed.')(err);
+      },
+    });
+  };
+  const undoingId = undoFeedItem.isPending
+    ? (typeof undoFeedItem.variables === 'string' ? undoFeedItem.variables : undoFeedItem.variables?.id)
+    : undefined;
+  const handleReviewAgain = (itemId: string) => {
+    reviewAgain.mutate(itemId, {
+      onSuccess: () => toast.success('The bank line is back in review.'),
+      onError: onFeedError('Could not return the bank line to review.'),
+    });
   };
 
   // "Accept suggestion" now STAGES the AI guess as an assignment (no post),
@@ -548,12 +663,7 @@ export function BankFeedPage() {
       <ConfirmDialog
         open={showApproveConfirm}
         title={`Approve ${selected.size} item${selected.size > 1 ? 's' : ''}?`}
-        message={(() => {
-          const offPage = [...selected].filter((id) => !items.some((i) => i.id === id)).length;
-          return offPage > 0
-            ? `Posts every selected item that has a category to the ledger. ${offPage} selected item${offPage === 1 ? ' is' : 's are'} on other pages and not currently visible.`
-            : 'Posts every selected item that has a category to the ledger. Items without a category are skipped.';
-        })()}
+        message={bulkApproveMessage(summarizeBulkApprove(items, selected))}
         confirmLabel="Approve"
         onCancel={() => setShowApproveConfirm(false)}
         onConfirm={() => {
@@ -567,25 +677,7 @@ export function BankFeedPage() {
           const skippedOnPage = new Set(
             items.filter((i) => selected.has(i.id) && i.status === 'pending' && !i.suggestedAccountId).map((i) => i.id),
           );
-          bulkApprove.mutate([...selected], {
-            onSuccess: (r) => {
-              const failedIds = new Set((r.failures ?? []).map((f) => f.id));
-              setSelected((prev) => new Set([...prev].filter((id) => skippedOnPage.has(id) || failedIds.has(id))));
-              const parts = [`${r.approved} approved`];
-              if (r.skipped) parts.push(`${r.skipped} skipped (no category)`);
-              if (r.failed) parts.push(`${r.failed} failed`);
-              if (r.failed) {
-                // Say why, from the first failure (e.g. a locked period or
-                // a split that doesn't add up).
-                const first = r.failures?.[0];
-                const why = first
-                  ? describeFeedActionError(bulkFailureError(first), first.error).message
-                  : undefined;
-                toast.error(parts.join(' · '), why ? { detail: why } : undefined);
-              } else toast.success(parts.join(' · '));
-            },
-            onError: onFeedError('Bulk approve failed.'),
-          });
+          approveLines([...selected], skippedOnPage);
         }}
       />
       <ConfirmDialog
@@ -600,7 +692,7 @@ export function BankFeedPage() {
           setShowReprocessConfirm(false);
           bulkReprocessRules.mutate(
             { allPending: true, bankConnectionId: connectionFilter || undefined },
-            { onSuccess: showReprocessToast },
+            { onSuccess: showReprocessToast, onError: onFeedError('Could not reprocess rules.') },
           );
         }}
       />
@@ -623,6 +715,32 @@ export function BankFeedPage() {
         confirmLabel="Fill payees"
         onCancel={() => setPayeePreview(null)}
         onConfirm={applyPayeeBackfill}
+      />
+      <ConfirmDialog
+        open={undoTarget !== null}
+        title={undoTarget ? undoConfirmText(undoTarget.acceptKind).title : ''}
+        message={undoTarget ? undoConfirmText(undoTarget.acceptKind).message : ''}
+        confirmLabel={undoTarget ? undoConfirmText(undoTarget.acceptKind).confirmLabel : 'Undo'}
+        variant="danger"
+        onCancel={() => setUndoTarget(null)}
+        onConfirm={doUndo}
+      />
+      {closedPeriod.dialog}
+      {approvePrompt.dialog}
+      <ConfirmDialog
+        open={showReprocessSelectedConfirm}
+        title={`Reprocess rules for ${selected.size} selected item${selected.size === 1 ? '' : 's'}?`}
+        message="Re-runs your bank rules over the selected lines. Matching rules refresh the suggested category; auto-confirm rules post transactions. Lines no rule matches are left unchanged."
+        confirmLabel="Reprocess"
+        onCancel={() => setShowReprocessSelectedConfirm(false)}
+        onConfirm={() => {
+          setShowReprocessSelectedConfirm(false);
+          if (selected.size === 0) return;
+          bulkReprocessRules.mutate(
+            { feedItemIds: [...selected] },
+            { onSuccess: showReprocessToast, onError: onFeedError('Could not reprocess rules.') },
+          );
+        }}
       />
       <BankConnectionErrorBanner />
       <div className="flex items-center justify-between mb-6">
@@ -741,6 +859,36 @@ export function BankFeedPage() {
         </div>
       </div>
 
+      {/* Posted lines whose entry was voided or changed are processed rows,
+          so "Hide processed" hides them. Say they exist and show them. */}
+      {(entryFilter || (feedCounts?.entryVoided ?? 0) > 0 || (feedCounts?.entryChanged ?? 0) > 0) && (
+        <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          {entryFilter ? (
+            <>
+              <span>
+                Showing bank lines whose entry was {entryFilter === 'voided' ? 'voided' : 'changed after posting'}.
+                Use Review again to put a line back in review.
+              </span>
+              <Button size="sm" variant="secondary" onClick={() => setEntryFilter('')}>Back to the feed</Button>
+            </>
+          ) : (
+            <>
+              <span>Some posted bank lines point at an entry that was voided or changed. They need a second look.</span>
+              {(feedCounts?.entryVoided ?? 0) > 0 && (
+                <Button size="sm" variant="secondary" onClick={() => setEntryFilter('voided')}>
+                  Show entry voided ({feedCounts!.entryVoided})
+                </Button>
+              )}
+              {(feedCounts?.entryChanged ?? 0) > 0 && (
+                <Button size="sm" variant="secondary" onClick={() => setEntryFilter('changed')}>
+                  Show entry changed ({feedCounts!.entryChanged})
+                </Button>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
       {/* Batch action bar */}
       {selected.size > 0 && (
         <div className="bg-primary-50 border border-primary-200 rounded-lg p-3 mb-4 flex items-center gap-3 flex-wrap">
@@ -771,7 +919,7 @@ export function BankFeedPage() {
                     const failed = r.failures?.length ?? 0;
                     if (r.updated > 0) toast.success(`Tagged ${r.updated} item${r.updated === 1 ? '' : 's'}${failed ? ` · ${failed} skipped` : ''}.`);
                     else toast.error(failed ? `Couldn’t tag ${failed} item${failed === 1 ? '' : 's'} — they may already be posted or excluded.` : 'No items tagged.');
-                  } },
+                  }, onError: onFeedError('Could not set the tag.') },
                 )}>Apply</Button>
               <Button size="sm" variant="ghost" onClick={() => { setShowBatchSetTag(false); setBatchSetTagId(null); }}>Cancel</Button>
             </div>
@@ -819,6 +967,7 @@ export function BankFeedPage() {
                       );
                     }
                   },
+                  onError: onFeedError('Could not re-cleanse the selected lines.'),
                 })}
                 loading={bulkRecleanse.isPending}
               >
@@ -827,10 +976,7 @@ export function BankFeedPage() {
               <Button
                 size="sm"
                 variant="secondary"
-                onClick={() => bulkReprocessRules.mutate(
-                  { feedItemIds: [...selected] },
-                  { onSuccess: (r) => { showReprocessToast(r); } },
-                )}
+                onClick={() => setShowReprocessSelectedConfirm(true)}
                 loading={bulkReprocessRules.isPending}
               >
                 <Wand2 className="h-4 w-4 mr-1" /> Reprocess Rules
@@ -1162,6 +1308,18 @@ export function BankFeedPage() {
                         title={item.status === 'assigned' ? 'Assigned — ready to approve' : undefined}>
                         {statusLabels[item.status] || item.status}
                       </span>
+                      {entryFlags(item).voided && (
+                        <span className="ml-1 text-xs px-2 py-0.5 rounded-full bg-red-100 text-red-700 whitespace-nowrap"
+                          title="The entry this bank line posted or matched was voided. Use Review again to categorize or match the line again.">
+                          Entry voided
+                        </span>
+                      )}
+                      {entryFlags(item).changed && !entryFlags(item).voided && (
+                        <span className="ml-1 text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 whitespace-nowrap"
+                          title="The entry was edited after this bank line was posted (amount or account). Use Review again if the line no longer fits it.">
+                          Entry changed
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-3 text-center">
                       <div className="flex items-center justify-center gap-1">
@@ -1229,6 +1387,22 @@ export function BankFeedPage() {
                               <Trash2 className="h-4 w-4" />
                             </button>
                           </>
+                        ) : (item.status === 'categorized' || item.status === 'matched') && (entryFlags(item).voided || entryFlags(item).changed) ? (
+                          // The entry was voided or edited after this line
+                          // was posted: the line can go back to review.
+                          <Button size="sm" variant="secondary" onClick={() => handleReviewAgain(item.id)}
+                            loading={reviewAgain.isPending && reviewAgain.variables === item.id}
+                            title="Unlink this bank line from its entry and put it back in review. The entry is not changed.">
+                            <RotateCcw className="h-3.5 w-3.5 mr-1" /> Review again
+                          </Button>
+                        ) : (item.status === 'categorized' || item.status === 'matched') && item.acceptKind && !simpleRestricted ? (
+                          // Lines posted before undo records existed have no
+                          // acceptKind: void the entry, then Review again.
+                          <Button size="sm" variant="ghost" onClick={() => setUndoTarget(item)}
+                            loading={undoingId === item.id}
+                            title={undoHint(item.acceptKind)}>
+                            <RotateCcw className="h-3.5 w-3.5 mr-1" /> Undo
+                          </Button>
                         ) : null}
                       </div>
                     </td>

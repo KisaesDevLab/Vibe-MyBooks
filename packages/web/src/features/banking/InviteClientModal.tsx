@@ -13,6 +13,7 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { useToast } from '../../components/ui/Toaster';
 import { useCreateBankConnectInvite } from '../../api/hooks/useBankConnectInvites';
+import { InviteLinkBox, undeliveredLink, type UndeliveredInvite } from './InviteLinkBox';
 
 export function InviteClientModal({ onClose }: { onClose: () => void }) {
   const toast = useToast();
@@ -21,6 +22,9 @@ export function InviteClientModal({ onClose }: { onClose: () => void }) {
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [message, setMessage] = useState('');
+  // Set when the invite was created but nothing could be sent: the link is
+  // shown once for staff to copy, then this window closes.
+  const [undelivered, setUndelivered] = useState<UndeliveredInvite | null>(null);
 
   const send = () => {
     create.mutate({
@@ -30,7 +34,19 @@ export function InviteClientModal({ onClose }: { onClose: () => void }) {
       message: message.trim() || undefined,
     }, {
       onSuccess: (res) => {
-        toast.success(`Invite sent via ${res.channels.join(' + ') || 'no channel — check SMTP/SMS settings'}.`);
+        const missing = (res.notConfigured ?? []).map((c) => (c === 'sms' ? 'text messaging is not set up' : 'email is not set up'));
+        const link = undeliveredLink(res);
+        if (link) {
+          // Created, not sent: never say "sent". Show the link to copy.
+          setUndelivered({ link, recipientName: name.trim(), notConfigured: res.notConfigured });
+          return;
+        }
+        if (res.channels.length === 0) {
+          // No delivery and no link (an older server): never reads as sent.
+          toast.error('The invite was not sent: no email or text service is set up on this server.');
+          return;
+        }
+        toast.success(`Invite sent via ${res.channels.join(' + ')}${missing.length > 0 ? ` (${missing.join('; ')})` : ''}.`);
         onClose();
       },
       onError: (err) => toast.error(err instanceof Error ? err.message : 'Could not send the invite.'),
@@ -39,6 +55,8 @@ export function InviteClientModal({ onClose }: { onClose: () => void }) {
 
   const canSend = name.trim().length > 0 && (email.trim().length > 0 || phone.trim().length > 0);
 
+  if (undelivered) return <InviteLinkBox invite={undelivered} onClose={onClose} />;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50" role="dialog" aria-modal="true" aria-label="Invite client to connect a bank">
       <div className="bg-white rounded-lg shadow-xl w-full max-w-md mx-4 p-6 space-y-4">
@@ -46,7 +64,8 @@ export function InviteClientModal({ onClose }: { onClose: () => void }) {
         <p className="text-xs text-gray-500">
           The client gets a secure link (valid 7 days) that walks them through connecting their bank
           via Plaid — no MyBooks login needed. One link works for multiple banks. You'll be emailed
-          when they connect so you can map the accounts.
+          when they connect so you can map the accounts. If email or text messaging is not set up on
+          this server, you get the link to copy and send yourself.
         </p>
         <Input label="Client name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Jane Smith" required />
         <Input label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="jane@example.com" />

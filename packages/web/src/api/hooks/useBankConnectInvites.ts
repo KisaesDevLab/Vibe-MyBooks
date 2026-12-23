@@ -18,7 +18,8 @@ export interface BankConnectInviteRow {
   recipientEmail: string | null;
   recipientPhone: string | null;
   status: 'sent' | 'viewed' | 'connected' | 'expired' | 'revoked';
-  sentVia: 'email' | 'sms' | 'both';
+  /** 'link': nothing could be sent; staff were given the link to pass on. */
+  sentVia: 'email' | 'sms' | 'both' | 'link';
   sentAt: string;
   expiresAt: string;
   viewedAt: string | null;
@@ -34,6 +35,19 @@ export interface CreateInviteInput {
   phone?: string;
   companyId?: string;
   message?: string;
+}
+
+/**
+ * What the invite routes say about delivery. `channels` lists what really
+ * went out. With no mail server / text provider for any channel the invite
+ * is still created: `delivered` is false and `link` carries the client's
+ * link, once, for staff to send by hand. `link` is absent in every other case.
+ */
+export interface InviteDelivery {
+  channels: Array<'email' | 'sms'>;
+  notConfigured?: Array<'email' | 'sms'>;
+  delivered?: boolean;
+  link?: string;
 }
 
 const KEY = ['bank-connect-invites'];
@@ -72,7 +86,7 @@ export function useCreateBankConnectInvite() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateInviteInput) =>
-      apiClient<{ inviteId: string; channels: Array<'email' | 'sms'> }>(
+      apiClient<{ inviteId: string } & InviteDelivery>(
         '/plaid/invites', { method: 'POST', body: JSON.stringify(input) },
       ),
     onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
@@ -83,7 +97,7 @@ export function useResendBankConnectInvite() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) =>
-      apiClient<{ channels: Array<'email' | 'sms'> }>(`/plaid/invites/${id}/resend`, { method: 'POST' }),
+      apiClient<InviteDelivery>(`/plaid/invites/${id}/resend`, { method: 'POST' }),
     onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
   });
 }

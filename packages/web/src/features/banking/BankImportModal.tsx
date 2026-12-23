@@ -9,6 +9,7 @@ import { AccountSelector } from '../../components/forms/AccountSelector';
 import { Button } from '../../components/ui/Button';
 import { useToast } from '../../components/ui/Toaster';
 import { X } from 'lucide-react';
+import { parseCsvAmount, parseBankCsv } from './bankCsvAmount';
 
 interface BankImportModalProps { onClose: () => void }
 
@@ -37,13 +38,23 @@ export type MoneyOutSign = 'negative' | 'positive';
 
 /**
  * Whether a CSV amount is money in or out, given how the file writes money
- * out. Null for a blank, zero or unreadable amount: the import reads the cell
- * as the engine does (parseFloat, so "$15.00" reads as nothing) and skips it.
+ * out. Null for a blank, zero or unreadable amount: the import skips it. The
+ * cell is read as the engine reads it ("$1,234.50", "(12.50)", "12.50-" are
+ * numbers; a DR / CR marker decides the direction by itself).
  */
 export function flowOf(amountText: string | undefined, moneyOut: MoneyOutSign): 'In' | 'Out' | null {
-  const n = Number.parseFloat((amountText ?? '').trim());
+  const parsed = parseCsvAmount(amountText);
+  if (!parsed) return null;
+  const n = Number(parsed.value);
   if (!Number.isFinite(n) || n === 0) return null;
+  if (parsed.direction) return parsed.direction === 'out' ? 'Out' : 'In';
   return (n < 0) === (moneyOut === 'negative') ? 'Out' : 'In';
+}
+
+/** The first rows of a bank CSV for the preview: quoted fields may hold
+ *  commas and line breaks (a naive split on commas shifted the columns). */
+export function previewCsvRows(text: string, max = 6): string[][] {
+  return parseBankCsv(text).slice(0, max);
 }
 
 export function BankImportModal({ onClose }: BankImportModalProps) {
@@ -59,18 +70,20 @@ export function BankImportModal({ onClose }: BankImportModalProps) {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const importFile = useImportBankFile();
+  // The server's refusal, shown in the window (it used to vanish).
+  const [importError, setImportError] = useState<string | null>(null);
   const dateRangeInvalid = !!startDate && !!endDate && startDate > endDate;
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
     if (!f) return;
     setFile(f);
+    setImportError(null);
 
     if (f.name.toLowerCase().endsWith('.csv')) {
       const reader = new FileReader();
       reader.onload = (ev) => {
-        const lines = (ev.target?.result as string).split('\n').filter((l) => l.trim());
-        const rows = lines.slice(0, 6).map((l) => l.split(',').map((c) => c.trim().replace(/^"|"$/g, '')));
+        const rows = previewCsvRows((ev.target?.result as string) ?? '');
         setPreview(rows);
         setMapping(guessCsvMapping(rows[0] ?? []));
       };
@@ -82,6 +95,7 @@ export function BankImportModal({ onClose }: BankImportModalProps) {
 
   const handleImport = () => {
     if (!file || !accountId || dateRangeInvalid) return;
+    setImportError(null);
     importFile.mutate(
       {
         file, accountId, mapping, startDate: startDate || undefined, endDate: endDate || undefined,
@@ -101,9 +115,15 @@ export function BankImportModal({ onClose }: BankImportModalProps) {
           // An OFX file reused a bank transaction id: every line imported,
           // but one may be a line the bank listed twice.
           if (data.warning) toast.info(data.warning);
+          // Rows the engine could not read (bad date or amount) are counted, not hidden.
+          if ((data.skippedRows ?? 0) > 0) {
+            const n = data.skippedRows!;
+            toast.info(`${n} row${n === 1 ? '' : 's'} could not be read (no date, or an amount that is blank, zero or not a number) and ${n === 1 ? 'was' : 'were'} skipped.`, { durationMs: 9000 });
+          }
           onClose();
           navigate('/banking/feed');
         },
+        onError: (err) => setImportError(err instanceof Error && err.message ? err.message : 'The file could not be imported.'),
       },
     );
   };
@@ -206,6 +226,12 @@ export function BankImportModal({ onClose }: BankImportModalProps) {
             </>
           )}
         </div>
+
+        {importError && (
+          <p role="alert" className="mx-6 mb-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+            Nothing was imported. {importError}
+          </p>
+        )}
 
         <div className="flex justify-end gap-3 px-6 py-4 border-t">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>

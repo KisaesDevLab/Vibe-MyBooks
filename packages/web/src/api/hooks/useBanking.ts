@@ -7,6 +7,7 @@ import type {
   BankConnection, BankFeedItem, BankFeedFilters, Reconciliation, ReconProof, ReconSignoffRole, ReconSignoffSummary, ReconSignoffView,
 } from '@kis-books/shared';
 import { apiClient, API_BASE } from '../client';
+import { newIdempotencyKey } from '../../utils/idempotencyKey';
 
 export function useBankConnections() {
   return useQuery({
@@ -41,6 +42,8 @@ export function useBankFeed(filters?: BankFeedFilters) {
   if (filters?.search) params.set('search', filters.search);
   if (filters?.actionableOnly) params.set('actionableOnly', 'true');
   if (filters?.ruleOnly) params.set('ruleOnly', 'true');
+  if (filters?.entryVoided) params.set('entryVoided', 'true');
+  if (filters?.entryChanged) params.set('entryChanged', 'true');
   if (filters?.sortBy) params.set('sortBy', filters.sortBy);
   if (filters?.sortDir) params.set('sortDir', filters.sortDir);
   if (filters?.limit) params.set('limit', String(filters.limit));
@@ -90,6 +93,72 @@ export function useApproveFeedItem() {
   return useMutation({
     mutationFn: (id: string) => apiClient(`/banking/feed/${id}/approve`, { method: 'POST' }),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['bank-feed'] }); qc.invalidateQueries({ queryKey: ['accounts'] }); },
+  });
+}
+
+// Counts per review state. The Bank Feed reads entryVoided / entryChanged:
+// posted bank lines whose entry was voided or edited afterwards.
+export interface BankFeedCounts {
+  waiting: number;
+  accepted: number;
+  entryVoided: number;
+  entryChanged: number;
+  excluded: number;
+}
+export function useBankFeedCounts() {
+  return useQuery({
+    queryKey: ['bank-feed', 'counts'],
+    queryFn: () => apiClient<BankFeedCounts>('/banking/feed/counts'),
+  });
+}
+
+/** A posted bank line was undone, or the reason it was not. */
+export interface FeedUndoResult {
+  undone: Array<{ id: string; kind: string; transactionId: string; entry: 'voided' | 'deleted' | 'kept'; undoGroupId: string }>;
+  /** `details` comes with a closed period (TB_PERIOD_LOCKED). */
+  failures: Array<{ id: string; code: string; error: string; details?: unknown }>;
+}
+
+// Bank feed Undo (owner decision 2026-12-22): the entry the line posted is
+// VOIDED (a reversing entry; nothing is deleted) and the line goes back to
+// review. A matched line is only unlinked; its entry is kept. One line per
+// request, so one refusal never rolls back another line's undo.
+export function useUndoFeedItem() {
+  const qc = useQueryClient();
+  return useMutation({
+    // The object form carries the closed-period answer (ClosedPeriodDialog);
+    // nothing is sent for it unless the user answered the prompt.
+    mutationFn: (arg: string | { id: string; closingPassword?: string; overrideConfirmed?: true }) => {
+      const { id, ...answer } = typeof arg === 'string' ? { id: arg } : arg;
+      return apiClient<FeedUndoResult>('/banking/feed/undo', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': newIdempotencyKey() },
+        body: JSON.stringify({ feedItemIds: [id], mode: 'void', ...answer }),
+      });
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['bank-feed'] });
+      qc.invalidateQueries({ queryKey: ['transactions'] });
+      qc.invalidateQueries({ queryKey: ['accounts'] });
+      qc.invalidateQueries({ queryKey: ['uncategorized'] });
+    },
+  });
+}
+
+// "Review again" on a posted line whose entry was voided or changed: the
+// line is unlinked and goes back to pending. Nothing in the books changes.
+export function useReviewFeedItemAgain() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (feedItemId: string) =>
+      apiClient<{ item: BankFeedItem }>(`/banking/feed/${feedItemId}/review-again`, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': newIdempotencyKey() },
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['bank-feed'] });
+      qc.invalidateQueries({ queryKey: ['uncategorized'] });
+    },
   });
 }
 
@@ -165,17 +234,36 @@ export function useExcludeFeedItem() {
 export function useBulkApprove() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (feedItemIds: string[]) =>
-      apiClient<{ approved: number; skipped: number; failed: number; failures?: Array<{ id: string; error: string; code?: string }> }>('/banking/feed/bulk-approve', { method: 'POST', body: JSON.stringify({ feedItemIds }) }),
+    // The object form carries the closed-period answer (ClosedPeriodDialog),
+    // sent only after the user answered the prompt. `details` comes with a
+    // closed period (TB_PERIOD_LOCKED).
+    mutationFn: (arg: string[] | { feedItemIds: string[]; closingPassword?: string; overrideConfirmed?: true }) =>
+      apiClient<{ approved: number; skipped: number; failed: number; failures?: Array<{ id: string; error: string; code?: string; details?: unknown }> }>(
+        '/banking/feed/bulk-approve',
+        { method: 'POST', body: JSON.stringify(Array.isArray(arg) ? { feedItemIds: arg } : arg) },
+      ),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['bank-feed'] }); qc.invalidateQueries({ queryKey: ['accounts'] }); },
   });
+}
+
+/** A 200 from bulk-categorize: rows the server refused are in `failures`
+ *  (a closed period arrives there with code TB_PERIOD_LOCKED). */
+export interface BulkCategorizeResult {
+  categorized: number;
+  /** `details` comes with a closed period (TB_PERIOD_LOCKED). */
+  failures: Array<{ id: string; error: string; code?: string; details?: unknown }>;
 }
 
 export function useBulkCategorize() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { feedItemIds: string[]; accountId: string; contactId?: string; memo?: string; tagId?: string | null }) =>
-      apiClient('/banking/feed/bulk-categorize', { method: 'POST', body: JSON.stringify(input) }),
+    // closingPassword / overrideConfirmed: the closed-period answer
+    // (ClosedPeriodDialog), sent only after the user answered the prompt.
+    mutationFn: (input: {
+      feedItemIds: string[]; accountId: string; contactId?: string; memo?: string; tagId?: string | null;
+      closingPassword?: string; overrideConfirmed?: true;
+    }) =>
+      apiClient<BulkCategorizeResult>('/banking/feed/bulk-categorize', { method: 'POST', body: JSON.stringify(input) }),
     // Also refresh the Uncategorized page: it counts the same rows, so
     // categorizing from either screen has to move both.
     onSuccess: () => {
@@ -324,6 +412,8 @@ export interface BankFileImportResult {
   repeatedFitids?: string[];
   /** A sentence to show when the engine imported something worth checking. */
   warning?: string;
+  /** CSV: rows left out because the date or the amount could not be read. */
+  skippedRows?: number;
 }
 
 export function useImportBankFile() {

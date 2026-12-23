@@ -30,7 +30,19 @@ describe('flowOf', () => {
     expect(flowOf('40.25', 'negative')).toBe('In');
     expect(flowOf('-15.00', 'positive')).toBe('In');
     expect(flowOf(' 40.25 ', 'positive')).toBe('Out');
-    expect(flowOf('$15.00', 'negative')).toBeNull(); // the engine reads it as 0 and skips the row
+    expect(flowOf('0', 'negative')).toBeNull();
+    expect(flowOf('n/a', 'negative')).toBeNull();
+  });
+
+  it('reads the ways a bank writes an amount, as the engine does', () => {
+    expect(flowOf('$15.00', 'negative')).toBe('In');
+    expect(flowOf('-$1,234.50', 'negative')).toBe('Out');
+    expect(flowOf('(12.50)', 'negative')).toBe('Out');
+    expect(flowOf('12.50-', 'negative')).toBe('Out');
+    // DR / CR name the direction themselves, whatever the sign choice.
+    expect(flowOf('12.50 DR', 'negative')).toBe('Out');
+    expect(flowOf('12.50 DR', 'positive')).toBe('Out');
+    expect(flowOf('12.50 CR', 'positive')).toBe('In');
     expect(flowOf('0', 'negative')).toBeNull();
     expect(flowOf('', 'negative')).toBeNull();
   });
@@ -56,6 +68,26 @@ describe('BankImportModal money-out sign', () => {
       expect.objectContaining({ accountId: 'acct-cash', moneyOut: 'negative', mapping: { date: 0, description: 1, amount: 2 } }),
       expect.anything(),
     );
+  });
+
+  it('keeps a quoted field with a comma in one column', async () => {
+    renderRoute(<BankImportModal onClose={() => {}} />);
+    const file = new File(['Date,Description,Amount\r\n2026-11-20,"ACME, INC. PAYMENT","-1,234.50"\r\n'], 'nov.csv', { type: 'text/csv' });
+    fireEvent.change(document.querySelector('input[type=file]')!, { target: { files: [file] } });
+    await waitFor(() => expect(screen.getAllByTestId('flow')).toHaveLength(1));
+    expect(screen.getByText('ACME, INC. PAYMENT')).toBeInTheDocument();
+    expect(screen.getByText('-1,234.50')).toBeInTheDocument();
+    expect(screen.getByTestId('flow').textContent).toBe('Out');
+  });
+
+  it('shows the server refusal in the window', async () => {
+    mutate.mockImplementation((_input: unknown, opts?: { onError?: (e: Error) => void }) => opts?.onError?.(new Error('No valid rows found in CSV')));
+    renderRoute(<BankImportModal onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'pick Cash' }));
+    const file = new File(['Date,Description,Amount\nx,y,z\n'], 'bad.csv', { type: 'text/csv' });
+    fireEvent.change(document.querySelector('input[type=file]')!, { target: { files: [file] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Import' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nothing was imported. No valid rows found in CSV');
   });
 
   it('sends no sign for an OFX/QFX file', () => {
