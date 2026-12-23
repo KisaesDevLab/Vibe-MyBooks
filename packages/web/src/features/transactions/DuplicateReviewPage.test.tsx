@@ -52,6 +52,10 @@ describe('DuplicateReviewPage', () => {
     renderRoute(<DuplicateReviewPage />);
     await screen.findByText('1 potential duplicate found');
     fireEvent.click(screen.getByRole('button', { name: /keep left \/ void right/i }));
+    // Voiding asks first and names the entry that will be voided.
+    expect(apiClient).not.toHaveBeenCalledWith('/duplicates/merge', expect.anything());
+    expect(screen.getByRole('dialog').textContent).toMatch(/bill #B-7 of 2026-09-02 .* will be voided/i);
+    fireEvent.click(screen.getByRole('button', { name: 'Void it' }));
     await waitFor(() => expect(apiClient).toHaveBeenCalledWith('/duplicates/merge', expect.objectContaining({ method: 'POST' })));
     const call = apiClient.mock.calls.find((c) => c[0] === '/duplicates/merge')!;
     expect(JSON.parse((call[1] as { body: string }).body)).toEqual({ keepId: 'a1', voidId: 'b1' });

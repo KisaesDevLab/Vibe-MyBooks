@@ -6,7 +6,8 @@ import { useSimpleMode } from '../../hooks/useSimpleMode';
 import { useState, type FormEvent } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { useContact, useDeactivateContact, useContactTransactions } from '../../api/hooks/useContacts';
+import { useContact, useDeactivateContact, useUpdateContact, useContactTransactions } from '../../api/hooks/useContacts';
+import { useToast } from '../../components/ui/Toaster';
 import { useBills, useVendorCredits } from '../../api/hooks/useAp';
 import { apiClient } from '../../api/client';
 import { Button } from '../../components/ui/Button';
@@ -21,6 +22,8 @@ export function ContactDetailPage() {
   const navigate = useNavigate();
   const { data, isLoading, isError, refetch } = useContact(id!);
   const deactivateContact = useDeactivateContact();
+  const updateContact = useUpdateContact();
+  const toast = useToast();
   const [envelopeLoading, setEnvelopeLoading] = useState(false);
   const [envelopeError, setEnvelopeError] = useState<string | null>(null);
 
@@ -31,7 +34,17 @@ export function ContactDetailPage() {
   const isVendor = contact.contactType === 'vendor' || contact.contactType === 'both';
 
   const handleDeactivate = () => {
-    deactivateContact.mutate(contact.id, { onSuccess: () => navigate('/contacts') });
+    deactivateContact.mutate(contact.id, {
+      onSuccess: () => navigate('/contacts'),
+      onError: (err) => toast.error(err instanceof Error ? err.message : 'Could not deactivate the contact.'),
+    });
+  };
+
+  const handleReactivate = () => {
+    updateContact.mutate({ id: contact.id, isActive: true }, {
+      onSuccess: () => { toast.success(`${contact.displayName} is active again.`); refetch(); },
+      onError: (err) => toast.error(err instanceof Error ? err.message : 'Could not reactivate the contact.'),
+    });
   };
 
   // Render a #10 envelope PDF server-side and open it in a new tab to print.
@@ -77,9 +90,13 @@ export function ContactDetailPage() {
             <Button variant="secondary" size="sm" onClick={() => navigate(`/contacts/${id}/edit`)}>
               <Edit className="h-4 w-4 mr-1" /> Edit
             </Button>
-            {contact.isActive && (
+            {contact.isActive ? (
               <Button variant="danger" size="sm" onClick={handleDeactivate} loading={deactivateContact.isPending}>
                 <UserX className="h-4 w-4 mr-1" /> Deactivate
+              </Button>
+            ) : (
+              <Button variant="secondary" size="sm" onClick={handleReactivate} loading={updateContact.isPending}>
+                <RotateCcw className="h-4 w-4 mr-1" /> Reactivate
               </Button>
             )}
           </div>

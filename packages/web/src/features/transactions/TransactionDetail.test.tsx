@@ -53,6 +53,31 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('TransactionDetail', () => {
+  it('offers Duplicate on an ordinary entry but not on a customer payment', () => {
+    state.txn = { ...base, txnType: 'expense', total: '10.00' };
+    const first = render();
+    expect(screen.getByRole('button', { name: /duplicate/i })).toBeInTheDocument();
+    first.unmount();
+    state.txn = { ...base, txnType: 'customer_payment', total: '10.00' };
+    render();
+    expect(screen.queryByRole('button', { name: /duplicate/i })).toBeNull();
+  });
+
+  it('does not offer Duplicate on an AJE (the server refuses it; Adjusting Entries has its own)', () => {
+    state.txn = { ...base, txnType: 'aje', total: '10.00' };
+    render();
+    expect(screen.queryByRole('button', { name: /duplicate/i })).toBeNull();
+  });
+
+  it.each(['credit_memo', 'customer_refund', 'bill', 'vendor_credit', 'bill_payment'] as const)(
+    'does not offer Duplicate on a %s (entered on its own screen; the server refuses a copy)',
+    (txnType) => {
+      state.txn = { ...base, txnType, total: '10.00' };
+      render();
+      expect(screen.queryByRole('button', { name: /duplicate/i })).toBeNull();
+    },
+  );
+
   it('hosts the Tax Estimator non-recurring card for the transaction', () => {
     state.txn = { ...base, txnType: 'journal_entry', total: '10.00' };
     render();

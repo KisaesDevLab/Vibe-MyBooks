@@ -9,6 +9,7 @@ import type {
   BulkUpdateTransactionsInput, BulkUpdateTransactionsResult,
 } from '@kis-books/shared';
 import { apiClient } from '../client';
+import { todayLocalISO } from '../../utils/date';
 import { activeCompanyId, publishTbChange } from '../../features/tb/workpaperShared';
 
 export function useTransactions(filters?: TransactionFilters) {
@@ -135,9 +136,16 @@ export function useVoidTransaction() {
 export function useDuplicateTransaction() {
   const queryClient = useQueryClient();
   return useMutation({
+    // The copy is dated with the user's local day (the server's default is the UTC day).
     mutationFn: (id: string) =>
-      apiClient(`/transactions/${id}/duplicate`, { method: 'POST' }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['transactions'] }),
+      apiClient<{ transaction: Transaction }>(`/transactions/${id}/duplicate`, {
+        method: 'POST', body: JSON.stringify({ txnDate: todayLocalISO() }),
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['transactions'] });
+      // An invoice copy is a real invoice: the invoice list shows it.
+      queryClient.invalidateQueries({ queryKey: ['invoices'] });
+    },
   });
 }
 

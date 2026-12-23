@@ -6,17 +6,35 @@ import { useState, type ChangeEvent } from 'react';
 import { Button } from '../../components/ui/Button';
 import { useImportContacts } from '../../api/hooks/useContacts';
 import { X } from 'lucide-react';
+import { parseCsv } from '../accounts/AccountImportModal';
 
 interface ContactImportModalProps {
   defaultType: string;
   onClose: () => void;
 }
 
-interface ParsedRow {
+export interface ParsedRow {
   displayName: string;
   email: string;
   phone: string;
   companyName: string;
+}
+
+/**
+ * The contacts in a CSV file with columns Name, Email, Phone, Company and a
+ * header row. Quoted fields may hold commas ("Smith, John"), doubled quotes
+ * and line breaks. Rows with no name are skipped. Null when the file has no
+ * data row.
+ */
+export function parseContactCsv(text: string): ParsedRow[] | null {
+  const records = parseCsv(text);
+  if (records.length < 2) return null;
+  const parsed: ParsedRow[] = [];
+  for (const cols of records.slice(1)) {
+    const cell = (n: number) => (cols[n] ?? '').trim();
+    if (cell(0)) parsed.push({ displayName: cell(0), email: cell(1), phone: cell(2), companyName: cell(3) });
+  }
+  return parsed;
 }
 
 export function ContactImportModal({ defaultType, onClose }: ContactImportModalProps) {
@@ -31,23 +49,11 @@ export function ContactImportModal({ defaultType, onClose }: ContactImportModalP
     const reader = new FileReader();
     reader.onload = (event) => {
       const text = event.target?.result as string;
-      const lines = text.split('\n').filter((l) => l.trim());
-      if (lines.length < 2) {
+      const parsed = parseContactCsv(text);
+      if (parsed === null) {
+        setRows([]);
         setError('CSV must have a header row and at least one data row');
         return;
-      }
-
-      const parsed: ParsedRow[] = [];
-      for (let i = 1; i < lines.length; i++) {
-        const cols = lines[i]!.split(',').map((c) => c.trim().replace(/^"|"$/g, ''));
-        if (cols[0]) {
-          parsed.push({
-            displayName: cols[0],
-            email: cols[1] || '',
-            phone: cols[2] || '',
-            companyName: cols[3] || '',
-          });
-        }
       }
       setRows(parsed);
       setError('');
@@ -101,6 +107,11 @@ export function ContactImportModal({ defaultType, onClose }: ContactImportModalP
                 </tbody>
               </table>
             </div>
+          )}
+          {importContacts.error && (
+            <p role="alert" className="text-sm text-red-600">
+              The contacts were not imported. {importContacts.error.message}
+            </p>
           )}
         </div>
 

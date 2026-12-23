@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useTransaction, useVoidTransaction, useDuplicateTransaction } from '../../api/hooks/useTransactions';
 import { Button } from '../../components/ui/Button';
+import { useToast } from '../../components/ui/Toaster';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { ErrorMessage } from '../../components/ui/ErrorMessage';
 import { ArrowLeft, Copy, Ban, Download, Pencil, Repeat } from 'lucide-react';
@@ -58,6 +59,7 @@ export function TransactionDetail() {
   const { data, isLoading, isError, refetch } = useTransaction(id!);
   const voidTxn = useVoidTransaction();
   const duplicateTxn = useDuplicateTransaction();
+  const toast = useToast();
   const [showVoidDialog, setShowVoidDialog] = useState(false);
   const [voidReason, setVoidReason] = useState('');
   const [pdfLoading, setPdfLoading] = useState(false);
@@ -85,7 +87,14 @@ export function TransactionDetail() {
   };
 
   const handleDuplicate = () => {
-    duplicateTxn.mutate(txn.id, { onSuccess: () => navigate('/transactions') });
+    duplicateTxn.mutate(txn.id, {
+      // An invoice copy is a full invoice (number, due date, balance): open it.
+      onSuccess: (res) => {
+        toast.success('Transaction duplicated.');
+        navigate(txn.txnType === 'invoice' && res?.transaction?.id ? `/invoices/${res.transaction.id}` : '/transactions');
+      },
+      onError: (e) => toast.error(e instanceof Error ? e.message : 'Could not duplicate this transaction.'),
+    });
   };
 
   const handleDownloadPdf = async () => {
@@ -177,7 +186,12 @@ export function TransactionDetail() {
             </Button>
           )}
           <TransactionReportButton transactionId={txn.id} />
-          {!simpleReadOnly && (
+          {/* A customer payment is not copied: a new one goes through Receive Payment.
+              An AJE is copied from Adjusting Entries (the server refuses it here). */}
+          {/* Credit memos, customer refunds, bills, vendor credits and bill payments
+              are entered on their own screens; the server refuses a copy of them. */}
+          {!simpleReadOnly && txn.txnType !== 'customer_payment' && txn.txnType !== 'aje'
+            && !['credit_memo', 'customer_refund', 'bill', 'vendor_credit', 'bill_payment'].includes(txn.txnType) && (
             <Button variant="secondary" size="sm" onClick={handleDuplicate} loading={duplicateTxn.isPending}>
               <Copy className="h-4 w-4 mr-1" /> Duplicate
             </Button>

@@ -9,7 +9,11 @@ import { RecurringSkippedNotice } from './RecurringSkippedNotice';
 import { Button } from '../../components/ui/Button';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { Pagination } from '../../components/ui/Pagination';
-import { Play, Pause, Archive, ArchiveRestore, Pencil } from 'lucide-react';
+import { Play, Pause, Archive, ArchiveRestore, Pencil, RotateCcw } from 'lucide-react';
+import { nextRecurrenceDate } from '@kis-books/shared';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { useToast } from '../../components/ui/Toaster';
+import { formatDateOnly, todayLocalISO } from '../../utils/date';
 import { RecurringScheduleModal, type EditableSchedule } from './RecurringScheduleModal';
 import { SortableTh } from '../../components/ui/SortableTh';
 import { useColumnView } from '../../hooks/useColumnView';
@@ -23,6 +27,22 @@ interface RecurringSchedule {
   intervalValue: number; mode: string; startDate: string; endDate: string | null;
   nextOccurrence: string; isActive: boolean; lastPostedAt: string | null;
   archivedAt: string | null;
+  anchorDate?: string | null;
+}
+
+/**
+ * The date a stopped schedule would next post on if resumed today: its next
+ * date moved forward by its own frequency to the first date on or after
+ * today. Dates missed while it was stopped are skipped. The server does the
+ * same on resume (and has the final word).
+ */
+export function resumeDate(s: Pick<RecurringSchedule, 'nextOccurrence' | 'frequency' | 'intervalValue' | 'startDate' | 'anchorDate'>, today: string): string {
+  let next = s.nextOccurrence.slice(0, 10);
+  // Bounded: a daily schedule stopped for many years still ends.
+  for (let i = 0; i < 20_000 && next < today; i++) {
+    next = nextRecurrenceDate(next, s.frequency, s.intervalValue ?? 1, (s.anchorDate ?? s.startDate).slice(0, 10));
+  }
+  return next;
 }
 
 type Status = 'active' | 'paused' | 'archived';
@@ -53,6 +73,14 @@ const freqLabel = (s: { frequency: string; intervalValue: number }) => {
   return s.frequency !== 'semimonthly' && s.intervalValue > 1 ? `${base} (every ${s.intervalValue})` : base;
 };
 
+function resumeMessage(s: RecurringSchedule): string {
+  let next: string;
+  try { next = resumeDate(s, todayLocalISO()); } catch { next = ''; }
+  const what = s.mode === 'auto' ? 'The next entry will post on' : 'The next reminder is due';
+  return `${next ? `${what} ${formatDateOnly(next)}.` : 'It will start again from its next date on or after today.'} `
+    + 'Dates missed while it was stopped are skipped: nothing is posted for them.';
+}
+
 export function RecurringListPage() {
   const queryClient = useQueryClient();
   // Server-side pagination; the status/search filters below stay client-side
@@ -74,13 +102,29 @@ export function RecurringListPage() {
   });
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['recurring'] });
+  const toast = useToast();
+  // A refused action used to do nothing on screen: each one now says why.
+  const failed = (fallback: string) => (err: unknown) => toast.error(err instanceof Error && err.message ? err.message : fallback);
   const postNow = useMutation({
     mutationFn: (id: string) => apiClient(`/recurring/${id}/post-now`, { method: 'POST' }),
-    onSuccess: () => { invalidate(); queryClient.invalidateQueries({ queryKey: ['transactions'] }); },
+    onSuccess: () => { invalidate(); queryClient.invalidateQueries({ queryKey: ['transactions'] }); toast.success('Entry posted.'); },
+    onError: failed('Could not post the entry.'),
   });
-  const stop = useMutation({ mutationFn: (id: string) => apiClient(`/recurring/${id}`, { method: 'DELETE' }), onSuccess: invalidate });
-  const archive = useMutation({ mutationFn: (id: string) => apiClient(`/recurring/${id}/archive`, { method: 'POST' }), onSuccess: invalidate });
-  const unarchive = useMutation({ mutationFn: (id: string) => apiClient(`/recurring/${id}/unarchive`, { method: 'POST' }), onSuccess: invalidate });
+  const stop = useMutation({ mutationFn: (id: string) => apiClient(`/recurring/${id}`, { method: 'DELETE' }), onSuccess: invalidate, onError: failed('Could not stop the schedule.') });
+  const archive = useMutation({ mutationFn: (id: string) => apiClient(`/recurring/${id}/archive`, { method: 'POST' }), onSuccess: invalidate, onError: failed('Could not archive the schedule.') });
+  const unarchive = useMutation({ mutationFn: (id: string) => apiClient(`/recurring/${id}/unarchive`, { method: 'POST' }), onSuccess: invalidate, onError: failed('Could not unarchive the schedule.') });
+  // Restart a stopped schedule. The server moves the next date forward to
+  // the first date on or after today; dates missed while stopped are skipped.
+  const resume = useMutation({
+    mutationFn: (id: string) => apiClient<{ schedule: RecurringSchedule }>(`/recurring/${id}/resume`, { method: 'POST' }),
+    onSuccess: (res) => {
+      invalidate();
+      const next = res?.schedule?.nextOccurrence;
+      toast.success(next ? `Schedule resumed. The next entry is due ${formatDateOnly(next)}.` : 'Schedule resumed.');
+    },
+    onError: failed('Could not resume the schedule.'),
+  });
+  const [resuming, setResuming] = useState<RecurringSchedule | null>(null);
 
   const [statusFilter, setStatusFilter] = useState<'all' | Status>('active');
   const [search, setSearch] = useState('');
@@ -178,7 +222,10 @@ export function RecurringListPage() {
                           </>
                         )}
                         {st === 'paused' && (
-                          <Button variant="ghost" size="sm" onClick={() => archive.mutate(s.id)} loading={archive.isPending}><Archive className="h-3 w-3 mr-1" /> Archive</Button>
+                          <>
+                            <Button variant="ghost" size="sm" onClick={() => setResuming(s)} loading={resume.isPending && resume.variables === s.id}><RotateCcw className="h-3 w-3 mr-1" /> Resume</Button>
+                            <Button variant="ghost" size="sm" onClick={() => archive.mutate(s.id)} loading={archive.isPending}><Archive className="h-3 w-3 mr-1" /> Archive</Button>
+                          </>
                         )}
                         {st === 'archived' && (
                           <Button variant="ghost" size="sm" onClick={() => unarchive.mutate(s.id)} loading={unarchive.isPending}><ArchiveRestore className="h-3 w-3 mr-1" /> Unarchive</Button>
@@ -209,6 +256,18 @@ export function RecurringListPage() {
       {editing && (
         <RecurringScheduleModal schedule={editing} onClose={() => setEditing(null)} />
       )}
+
+      <ConfirmDialog
+        open={resuming !== null}
+        title="Resume this schedule?"
+        message={resuming ? resumeMessage(resuming) : undefined}
+        confirmLabel="Resume"
+        onCancel={() => setResuming(null)}
+        onConfirm={() => {
+          if (resuming) resume.mutate(resuming.id);
+          setResuming(null);
+        }}
+      />
     </div>
   );
 }
