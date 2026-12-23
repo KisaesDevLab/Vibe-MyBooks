@@ -17,7 +17,6 @@ import { apiClient } from '../client';
 // ─── Bills ──────────────────────────────────────────────────────
 
 interface BillListRow extends BillSummary {
-  status: string;
   createdAt: string;
 }
 
@@ -34,6 +33,7 @@ export function useBills(filters?: BillFilters) {
   if (filters?.endDate) params.set('endDate', filters.endDate);
   if (filters?.dueOnOrBefore) params.set('dueOnOrBefore', filters.dueOnOrBefore);
   if (filters?.overdueOnly) params.set('overdueOnly', String(filters.overdueOnly));
+  if (filters?.status && filters.status.length > 0) params.set('status', filters.status.join(','));
   if (filters?.tagId) params.set('tagId', filters.tagId);
   if (filters?.search) params.set('search', filters.search);
   if (filters?.limit) params.set('limit', String(filters.limit));
@@ -108,9 +108,10 @@ export function usePayableBills(opts?: { contactId?: string; dueOnOrBefore?: str
 
 export type VendorCreditSortKey = 'txnNumber' | 'contactName' | 'txnDate' | 'total' | 'balanceDue' | 'memo';
 
-export function useVendorCredits(filters?: { contactId?: string; sortBy?: VendorCreditSortKey; sortDir?: 'asc' | 'desc'; limit?: number; offset?: number }) {
+export function useVendorCredits(filters?: { contactId?: string; status?: Array<'posted' | 'void'>; sortBy?: VendorCreditSortKey; sortDir?: 'asc' | 'desc'; limit?: number; offset?: number }) {
   const params = new URLSearchParams();
   if (filters?.contactId) params.set('contactId', filters.contactId);
+  if (filters?.status && filters.status.length > 0) params.set('status', filters.status.join(','));
   if (filters?.sortBy) params.set('sortBy', filters.sortBy);
   if (filters?.sortDir) params.set('sortDir', filters.sortDir);
   if (filters?.limit) params.set('limit', String(filters.limit));

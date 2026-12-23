@@ -172,7 +172,8 @@ describe('BillCaptureReviewPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Post bill' }));
     // No line has an account yet, so nothing is sent and an error is shown.
     expect(h.enter).not.toHaveBeenCalled();
-    expect(screen.getByText(/at least one line/)).toBeTruthy();
+    // The line has an amount and no account: it is named, never dropped.
+    expect(screen.getByText(/Line 1 has an amount \(.*\) but no account/)).toBeTruthy();
   });
 
   it('shows the already-entered notice instead of the post buttons', () => {

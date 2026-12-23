@@ -9,6 +9,9 @@ import { useNavigate } from 'react-router-dom';
 import { usePayableBills, usePayBills } from '../../api/hooks/useAp';
 import { useCompanySettings } from '../../api/hooks/useCompany';
 import { useCheckSettings } from '../../api/hooks/useChecks';
+import { useAccounts } from '../../api/hooks/useAccounts';
+import { usePermissions } from '../../api/hooks/usePermissions';
+import { reconcileErrorMessage } from '../banking/reconcileErrors';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { DatePicker } from '../../components/forms/DatePicker';
@@ -44,6 +47,16 @@ export function PayBillsPage() {
   );
   const [txnDate, setTxnDate] = useState(today);
   const [method, setMethod] = useState<BillPaymentMethod>('check');
+  // Paying by credit card: the payment is recorded against a credit card
+  // (liability) account, not the bank. The card choice is kept apart from
+  // the bank choice so switching the method back restores the bank account,
+  // and the check-printing default never lands in the card box.
+  const canPrintChecks = usePermissions().can('checks', 'update');
+  const paysByCard = method === 'credit_card';
+  const [cardAccountId, setCardAccountId] = useState('');
+  const payFromAccountId = paysByCard ? cardAccountId : bankAccountId;
+  const { data: accountsData } = useAccounts({ isActive: true, limit: 500, offset: 0 });
+  const hasNoCardAccount = !!accountsData && !(accountsData.data ?? []).some((a) => a.detailType === 'credit_card');
   // Memo line for the check face. Left blank the server fills in the bill /
   // vendor-invoice numbers being paid, which is what a vendor needs to apply
   // the payment; it stays editable in the print queue until the check prints.
@@ -201,8 +214,13 @@ export function PayBillsPage() {
         const vendorBills = billsByVendor.get(credit.contactId) || [];
         const stillSelected = vendorBills.some((b) => billSelections[b.id]?.selected);
         if (stillSelected) {
+          // Keep the bill the user chose while it is still selected; only a
+          // credit whose bill was unticked moves to the vendor's first
+          // selected bill. (It used to snap back to the first bill on every
+          // change, undoing the "Apply To Bill" choice.)
+          const keepsChoice = vendorBills.some((b) => b.id === cs.billId && billSelections[b.id]?.selected);
           const targetBill = vendorBills.find((b) => billSelections[b.id]?.selected);
-          const nextBillId = targetBill?.id || cs.billId;
+          const nextBillId = keepsChoice ? cs.billId : targetBill?.id || cs.billId;
           if (nextBillId !== cs.billId) changed = true;
           next[cid] = { ...cs, billId: nextBillId };
         } else {
@@ -218,7 +236,7 @@ export function PayBillsPage() {
   // date. The DatePicker has `required` but native validation only
   // fires on form submit; keeping it in canSubmit guards the
   // imperative button click path too.
-  const canSubmit = bankAccountId && selectedBillIds.length > 0 && txnDate.length > 0 && (!writesOffFraction || !!writeOffAccount);
+  const canSubmit = payFromAccountId && selectedBillIds.length > 0 && txnDate.length > 0 && (!writesOffFraction || !!writeOffAccount);
   const paysByCheck = method === 'check' || method === 'check_handwritten';
 
   const handlePay = () => {
@@ -236,7 +254,7 @@ export function PayBillsPage() {
 
     payBills.mutate(
       {
-        bankAccountId,
+        bankAccountId: payFromAccountId,
         txnDate,
         method,
         printLater: method === 'check',
@@ -249,7 +267,9 @@ export function PayBillsPage() {
       },
       {
         onSuccess: (result) => {
-          if (method === 'check') {
+          // Print Checks needs full access to Checks; a member who may pay
+          // bills but not print gets the confirmation and Bills instead.
+          if (method === 'check' && canPrintChecks) {
             navigate('/checks/print');
             return;
           }
@@ -259,7 +279,10 @@ export function PayBillsPage() {
           // now show their new status. Bills rather than the Bill Payment
           // History report: an AP-only user may not have the reports resource.
           const n = result.payments.length;
-          toast.success(n === 1 ? 'Payment recorded' : `${n} payments recorded`);
+          toast.success(
+            (n === 1 ? 'Payment recorded' : `${n} payments recorded`)
+            + (method === 'check' ? '. The checks are waiting in the print queue.' : ''),
+          );
           navigate('/bills');
         },
       },
@@ -275,13 +298,35 @@ export function PayBillsPage() {
       {/* Payment setup */}
       <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-6 mb-4">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <AccountSelector
-            label="Pay From"
-            value={bankAccountId}
-            onChange={setBankAccountId}
-            accountTypeFilter="asset"
-            required
-          />
+          {paysByCard ? (
+            <div>
+              <AccountSelector
+                key="card"
+                label="Credit card account"
+                value={cardAccountId}
+                onChange={setCardAccountId}
+                detailTypeFilter="credit_card"
+                required
+              />
+              <p className="mt-1 text-xs text-gray-500">
+                Records the payment against the card. It does not charge the card.
+              </p>
+              {hasNoCardAccount && (
+                <p className="mt-1 text-xs text-amber-700">
+                  No credit card account yet. Add one in the Chart of Accounts (type Liability, detail type Credit Card) first.
+                </p>
+              )}
+            </div>
+          ) : (
+            <AccountSelector
+              key="bank"
+              label="Pay From"
+              value={bankAccountId}
+              onChange={setBankAccountId}
+              accountTypeFilter="asset"
+              required
+            />
+          )}
           <DatePicker label="Payment Date" value={txnDate} onChange={(e) => setTxnDate(e.target.value)} required />
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Payment Method</label>
@@ -519,7 +564,7 @@ export function PayBillsPage() {
         </div>
       </div>
 
-      {payBills.error && <p className="text-sm text-red-600 mb-3">{payBills.error.message}</p>}
+      {payBills.error && <p role="alert" className="text-sm text-red-600 mb-3">{reconcileErrorMessage(payBills.error, 'The payment was not recorded.')}</p>}
 
       <div className="flex gap-3">
         <Button type="button" onClick={handlePay} disabled={!canSubmit} loading={payBills.isPending}>

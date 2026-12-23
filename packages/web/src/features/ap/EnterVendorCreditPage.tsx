@@ -4,7 +4,7 @@
 
 
 import { todayLocalISO } from '../../utils/date';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { AccountType } from '@kis-books/shared';
 import { useCreateVendorCredit } from '../../api/hooks/useAp';
@@ -21,6 +21,8 @@ import { useFormShortcuts } from '../../hooks/useFormShortcuts';
 import { Plus, Trash2 } from 'lucide-react';
 
 import { formatMoney } from '../../utils/money';
+import { findIncompleteLine, incompleteLineMessage } from '../../utils/incompleteLines';
+import { checkVendorCreditDuplicate, duplicateKey, type BillDuplicate } from './billDuplicate';
 interface CreditLine {
   accountId: string;
   description: string;
@@ -41,6 +43,33 @@ export function EnterVendorCreditPage() {
   const [vendorInvoiceNumber, setVendorInvoiceNumber] = useState('');
   const [memo, setMemo] = useState('');
   const [lines, setLines] = useState<CreditLine[]>([emptyLine()]);
+  // A line the save would otherwise leave out (amount but no account).
+  const [lineError, setLineError] = useState<string | null>(null);
+
+  // ─── Duplicate warning (the same as Enter Bill's) ─────────────
+  // The same vendor already has a credit with this Vendor Credit Memo #.
+  // Checked when the number box is left and again on save. It only warns:
+  // ticking "Save anyway" lets the credit through. The answer belongs to one
+  // vendor + number (dupKey); changing either asks again and clears the tick.
+  const dupKey = contactId && vendorInvoiceNumber.trim() ? duplicateKey(contactId, vendorInvoiceNumber) : '';
+  const [duplicate, setDuplicate] = useState<{ key: string; hit: BillDuplicate | null } | null>(null);
+  const [saveAnyway, setSaveAnyway] = useState(false);
+  useEffect(() => { setSaveAnyway(false); }, [dupKey]);
+  const shownDuplicate = duplicate && duplicate.key === dupKey ? duplicate.hit : null;
+
+  /** The vendor's other credit with this number, or null. A failed check never blocks the save. */
+  const findDuplicate = async (): Promise<BillDuplicate | null> => {
+    if (!dupKey) { setDuplicate(null); return null; }
+    if (duplicate && duplicate.key === dupKey) return duplicate.hit;
+    let hit: BillDuplicate | null = null;
+    try {
+      hit = await checkVendorCreditDuplicate(contactId, vendorInvoiceNumber);
+    } catch {
+      hit = null;
+    }
+    setDuplicate({ key: dupKey, hit });
+    return hit;
+  };
 
   const updateLine = (i: number, field: 'accountId' | 'description' | 'amount', value: string) =>
     setLines((prev) => prev.map((l, idx) => (idx === i ? { ...l, [field]: value } : l)));
@@ -58,8 +87,26 @@ export function EnterVendorCreditPage() {
     onSave: () => formRef.current?.requestSubmit(),
   });
 
-  const handleSubmit = (e: FormEvent) => {
+  // The duplicate check is a round trip before the save: a second click or
+  // Enter while it is out must not send the credit twice.
+  const submitting = useRef(false);
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (submitting.current) return;
+    submitting.current = true;
+    try {
+      await submitCredit();
+    } finally {
+      submitting.current = false;
+    }
+  };
+  const submitCredit = async () => {
+    const incomplete = findIncompleteLine(lines, {
+      amounts: (l) => [l.amount],
+      hasAccount: (l) => !!l.accountId,
+      isValidAmount: (a) => parseFloat(a) > 0,
+    });
+    if (incomplete) { setLineError(incompleteLineMessage(incomplete)); return; }
     const payload = {
       contactId,
       txnDate,
@@ -74,7 +121,17 @@ export function EnterVendorCreditPage() {
           tagId: l.tagId,
         })),
     };
-    if (payload.lines.length === 0) return;
+    if (payload.lines.length === 0) {
+      setLineError('Add at least one line with an account and an amount.');
+      return;
+    }
+    setLineError(null);
+    // Held until "Save anyway" is ticked when the vendor already has a credit
+    // with this credit memo number.
+    if (!saveAnyway && (await findDuplicate())) {
+      setLineError('This may be a duplicate vendor credit. Tick "Save anyway" under Vendor Credit Memo # to save it, or change the number.');
+      return;
+    }
     createCredit.mutate(payload, {
       onSuccess: () => navigate('/vendor-credits'),
     });
@@ -98,8 +155,35 @@ export function EnterVendorCreditPage() {
               label="Vendor Credit Memo #"
               value={vendorInvoiceNumber}
               onChange={(e) => setVendorInvoiceNumber(e.target.value)}
+              onBlur={() => { void findDuplicate(); }}
             />
           </div>
+          {shownDuplicate && (
+            <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 space-y-2">
+              <p>
+                <span className="font-medium">Possible duplicate.</span>{' '}
+                This vendor already has{' '}
+                <a
+                  href={`${import.meta.env.BASE_URL}transactions/${shownDuplicate.transactionId}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline font-medium"
+                >
+                  vendor credit {shownDuplicate.txnNumber || '(no number)'}
+                </a>{' '}
+                with this credit memo number. Check it before you save.
+              </p>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="rounded border-gray-300"
+                  checked={saveAnyway}
+                  onChange={(e) => setSaveAnyway(e.target.checked)}
+                />
+                Save anyway. This is a different credit.
+              </label>
+            </div>
+          )}
         </div>
 
         <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-6">
@@ -185,6 +269,7 @@ export function EnterVendorCreditPage() {
           <Input label="Memo" value={memo} onChange={(e) => setMemo(e.target.value)} />
         </div>
 
+        {lineError && <p role="alert" className="text-sm text-red-600">{lineError}</p>}
         {createCredit.error && <p className="text-sm text-red-600">{createCredit.error.message}</p>}
 
         <div className="flex flex-wrap gap-3">

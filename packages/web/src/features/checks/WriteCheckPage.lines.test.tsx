@@ -75,3 +75,37 @@ describe('WriteCheckPage expense lines', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('The expense lines total $100.00, but the check is for $189.45.');
   });
 });
+
+describe('WriteCheckPage Print Later and incomplete lines', () => {
+  beforeEach(() => { mutate.mockReset(); selectorCount = 0; });
+
+  it('Save honours the Print Later tick', () => {
+    setup('50.00');
+    fireEvent.click(screen.getByRole('checkbox', { name: /Print Later/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save & Queue for Print' }));
+    expect(mutate).toHaveBeenCalledTimes(1);
+    expect(mutate.mock.calls[0]![0]).toMatchObject({ printLater: true, checkNumber: undefined });
+  });
+
+  it('Save without the tick is a hand-written check; Ctrl+Enter follows the tick', () => {
+    setup('50.00');
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(mutate.mock.calls[0]![0]).toMatchObject({ printLater: false });
+    mutate.mockReset();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Print Later/ }));
+    fireEvent.keyDown(screen.getByLabelText('Amount'), { key: 'Enter', ctrlKey: true });
+    expect(mutate.mock.calls[0]![0]).toMatchObject({ printLater: true });
+  });
+
+  it('names a line that has an amount but no account', () => {
+    setup('189.45');
+    fireEvent.click(screen.getByRole('button', { name: /add line/i }));
+    const boxes = screen.getAllByRole('textbox').filter((el) => el.getAttribute('aria-label') === null && el.id === '');
+    // First line 100 (has the account), second line 89.45 (no account).
+    fireEvent.change(boxes[boxes.length - 4] ?? boxes[0]!, { target: { value: '100' } });
+    fireEvent.change(boxes[boxes.length - 2]!, { target: { value: '89.45' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(mutate).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Line 2 has an amount ($89.45) but no account.');
+  });
+});

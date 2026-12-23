@@ -7,6 +7,8 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useBill, useVoidBill } from '../../api/hooks/useAp';
 import { Button } from '../../components/ui/Button';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
+import { ErrorMessage } from '../../components/ui/ErrorMessage';
+import { reconcileErrorMessage } from '../banking/reconcileErrors';
 import { AttachmentPanel } from '../attachments/AttachmentPanel';
 import { RelatedTransactionsCard } from '../transactions/RelatedTransactionsCard';
 import { TransactionReportButton } from '../transactions/TransactionReportButton';
@@ -24,18 +26,25 @@ const STATUS_COLORS: Record<string, string> = {
 export function BillDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { data, isLoading } = useBill(id || '');
+  const { data, isLoading, isError, refetch } = useBill(id || '');
   const voidBill = useVoidBill();
   const [showVoid, setShowVoid] = useState(false);
   const [voidReason, setVoidReason] = useState('');
-  const canTransactions = usePermissions().can('transactions');
+  const { can } = usePermissions();
+  const canTransactions = can('transactions');
+  // View-only members can read the bill; the server refuses the rest.
+  const canChangeBill = can('bills', 'update');
+  const canPayBills = can('pay_bills', 'create');
 
   if (isLoading) return <LoadingSpinner className="py-12" />;
+  if (isError) return <ErrorMessage message="Couldn't load this bill." onRetry={() => refetch()} />;
   const bill = data?.bill;
-  if (!bill) return <p>Bill not found.</p>;
+  if (!bill) return <p className="text-sm text-gray-500">Bill not found.</p>;
 
   const isVoid = bill.status === 'void';
   const status = bill.billStatus || 'unpaid';
+  // A void bill keeps its old balance on the server; it owes nothing.
+  const balanceDue = isVoid ? 0 : parseFloat(bill.balanceDue || '0');
 
   const expenseLines = (bill.lines || []).filter((l) => parseFloat(l.debit) > 0);
 
@@ -52,23 +61,30 @@ export function BillDetailPage() {
         <div>
           <h1 className="text-2xl font-bold text-gray-900">
             Bill {bill.txnNumber}
-            <span className={`ml-3 inline-block px-2 py-0.5 text-xs rounded align-middle ${STATUS_COLORS[status] || ''}`}>
-              {status.toUpperCase()}
-            </span>
-            {isVoid && <span className="ml-2 inline-block px-2 py-0.5 text-xs rounded bg-gray-200 text-gray-700 align-middle">VOID</span>}
+            {/* A void bill shows only VOID: its old payment status means nothing. */}
+            {isVoid ? (
+              <span className="ml-3 inline-block px-2 py-0.5 text-xs rounded bg-gray-200 text-gray-700 align-middle">VOID</span>
+            ) : (
+              <span className={`ml-3 inline-block px-2 py-0.5 text-xs rounded align-middle ${STATUS_COLORS[status] || ''}`}>
+                {status.toUpperCase()}
+              </span>
+            )}
           </h1>
         </div>
         <div className="flex gap-2">
           {canTransactions && <TransactionReportButton transactionId={bill.id} size="md" />}
-          {!isVoid && (
+          {!isVoid && canChangeBill && (
             <Button variant="secondary" onClick={() => navigate(`/bills/${id}/edit`)}>
               {status === 'unpaid' ? 'Edit' : 'Edit Lines'}
             </Button>
           )}
-          {!isVoid && status === 'unpaid' && (
-            <Button variant="danger" onClick={() => setShowVoid(true)}>Void</Button>
+          {!isVoid && status === 'unpaid' && canChangeBill && (
+            <Button variant="danger" onClick={() => { voidBill.reset(); setShowVoid(true); }}>Void</Button>
           )}
-          <Button onClick={() => navigate('/pay-bills')}>Pay Bill</Button>
+          {/* Nothing to pay on a void or fully paid bill. */}
+          {!isVoid && status !== 'paid' && canPayBills && (
+            <Button onClick={() => navigate('/pay-bills')}>Pay Bill</Button>
+          )}
         </div>
       </div>
 
@@ -140,7 +156,7 @@ export function BillDetailPage() {
             </div>
             <div className="flex justify-between font-bold text-lg border-t pt-2">
               <span>Balance Due</span>
-              <span className="font-mono">{formatMoney(parseFloat(bill.balanceDue || '0'))}</span>
+              <span className="font-mono">{formatMoney(balanceDue)}</span>
             </div>
           </div>
         </div>
@@ -173,11 +189,18 @@ export function BillDetailPage() {
               className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm mb-3"
               rows={3}
             />
+            {/* A refusal (closed period, payments applied, ...) is said here;
+                the box stays open. Same wording as the transaction page. */}
+            {voidBill.isError && (
+              <p role="alert" className="text-sm text-red-600 mb-3">
+                {reconcileErrorMessage(voidBill.error, 'The bill could not be voided. Nothing was changed.')}
+              </p>
+            )}
             <div className="flex gap-2">
               <Button variant="danger" onClick={handleVoid} loading={voidBill.isPending} disabled={!voidReason}>
                 Void Bill
               </Button>
-              <Button variant="secondary" onClick={() => setShowVoid(false)}>Cancel</Button>
+              <Button variant="secondary" onClick={() => { setShowVoid(false); voidBill.reset(); }}>Cancel</Button>
             </div>
           </div>
         </div>

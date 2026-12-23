@@ -22,6 +22,7 @@ import { numberToWords, addressText, vendorAccountMemo, CHECK_MEMO_PRINT_LIMIT }
 import { Plus, Trash2 } from 'lucide-react';
 
 import { formatMoney } from '../../utils/money';
+import { findIncompleteLine, incompleteLineMessage } from '../../utils/incompleteLines';
 interface ExpenseLine {
   accountId: string;
   description: string;
@@ -153,7 +154,8 @@ export function WriteCheckPage() {
     e.preventDefault();
     // Fake a synthetic form event; handleSubmit only needs .preventDefault.
     const synthetic = { preventDefault: () => {} } as FormEvent;
-    handleSubmit(synthetic, e.shiftKey);
+    // The Print Later tick decides; Shift always queues.
+    handleSubmit(synthetic, printLater || e.shiftKey);
   };
 
   const handleSubmit = (e: FormEvent, queueForPrint: boolean) => {
@@ -172,6 +174,13 @@ export function WriteCheckPage() {
       useLines = lines.map((l) => (l === withAccount[0] ? { ...l, amount } : l));
       setLines(useLines);
     }
+    // A line with an amount and no account is named, not left out (the
+    // totals message below would only say the lines do not add up).
+    const incomplete = findIncompleteLine(useLines, {
+      amounts: (l) => [l.amount],
+      hasAccount: (l) => !!l.accountId,
+    });
+    if (incomplete) { setLineError(incompleteLineMessage(incomplete)); return; }
     const posted = useLines.filter((l) => l.accountId && l.amount);
     const cents = (v: string) => Math.round((parseFloat(v) || 0) * 100);
     const linesCents = posted.reduce((sum, l) => sum + cents(l.amount), 0);
@@ -493,21 +502,25 @@ export function WriteCheckPage() {
             <Button
               type="submit"
               loading={writeCheck.isPending}
-              onClick={(e) => handleSubmit(e, false)}
+              onClick={(e) => handleSubmit(e, printLater)}
             >
-              Save
+              {/* The label says what Save will do with the Print Later tick. */}
+              {printLater ? 'Save & Queue for Print' : 'Save'}
             </Button>
           </ShortcutTooltip>
-          <ShortcutTooltip chord="Ctrl/Cmd+Shift+Enter">
-            <Button
-              type="button"
-              variant="secondary"
-              loading={writeCheck.isPending}
-              onClick={(e) => handleSubmit(e, true)}
-            >
-              Save &amp; Queue for Print
-            </Button>
-          </ShortcutTooltip>
+          {/* With Print Later ticked the main button already queues. */}
+          {!printLater && (
+            <ShortcutTooltip chord="Ctrl/Cmd+Shift+Enter">
+              <Button
+                type="button"
+                variant="secondary"
+                loading={writeCheck.isPending}
+                onClick={(e) => handleSubmit(e, true)}
+              >
+                Save &amp; Queue for Print
+              </Button>
+            </ShortcutTooltip>
+          )}
           <Button
             type="button"
             variant="ghost"

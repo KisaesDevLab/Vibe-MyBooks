@@ -43,6 +43,7 @@ import {
 import { AlertTriangle, ArrowLeft, ChevronRight, Copy, RefreshCw, RotateCw, Sparkles, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 
 import { formatMoney } from '../../../utils/money';
+import { findIncompleteLine, incompleteLineMessage } from '../../../utils/incompleteLines';
 type LinesMode = 'detailed' | 'single';
 
 interface ApiErrorLike { message: string; code?: string; details?: Record<string, unknown> }
@@ -298,6 +299,13 @@ export function BillCaptureReviewPage() {
   const post = (andNext: boolean) => {
     if (!capture) return;
     setError(null);
+    // A line with an amount and no account is never dropped silently.
+    const incomplete = findIncompleteLine(activeLines, {
+      amounts: (l) => [l.amount],
+      hasAccount: (l) => !!l.accountId,
+      isValidAmount: (a) => parseFloat(a) > 0,
+    });
+    if (incomplete) { setError(incompleteLineMessage(incomplete)); return; }
     const input = buildInput();
     if (input.lines.length === 0) { setError('Add at least one line with an account and an amount.'); return; }
     enter.mutate({ id: capture.id, input }, {
