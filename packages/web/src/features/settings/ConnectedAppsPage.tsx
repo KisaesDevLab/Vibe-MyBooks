@@ -4,9 +4,12 @@
 
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { APP_BASE, getAccessToken, refreshAccessToken } from '../../api/client';
 import { Button } from '../../components/ui/Button';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
+import { ErrorMessage } from '../../components/ui/ErrorMessage';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import { useToast } from '../../components/ui/Toaster';
 import { Plug, Trash2 } from 'lucide-react';
 
 interface OAuthApp {
@@ -16,26 +19,53 @@ interface OAuthApp {
   authorizedAt: string;
 }
 
+// The OAuth routes live beside /api, under the app's install path (which is
+// not always the site root), like the consent page's.
+const OAUTH_BASE = `${APP_BASE}/oauth`;
+
+/** A signed-in call to an OAuth route; renews a lapsed access token once. */
+async function oauthFetch(path: string, method: 'GET' | 'DELETE' = 'GET'): Promise<unknown> {
+  const send = () => fetch(`${OAUTH_BASE}${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${getAccessToken() ?? ''}` },
+  });
+  let res = await send();
+  if (res.status === 401 && (await refreshAccessToken().catch(() => null))) res = await send();
+  const body: unknown = await res.json().catch(() => null);
+  if (!res.ok) {
+    const o = body as { error?: { message?: unknown }; error_description?: unknown } | null;
+    const message = typeof o?.error_description === 'string' ? o.error_description
+      : typeof o?.error?.message === 'string' ? o.error.message
+      : `The server answered with an error (${res.status}).`;
+    throw new Error(message);
+  }
+  return body;
+}
+
 export function ConnectedAppsPage() {
   const queryClient = useQueryClient();
+  const toast = useToast();
   const [revokeTarget, setRevokeTarget] = useState<OAuthApp | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['oauth', 'apps'],
     queryFn: async (): Promise<{ apps: OAuthApp[] }> => {
-      const res = await fetch('/oauth/apps', { headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` } });
-      return res.json();
+      const body = await oauthFetch('/apps') as { apps?: OAuthApp[] } | null;
+      return { apps: Array.isArray(body?.apps) ? body.apps : [] };
     },
   });
 
   const revoke = useMutation({
-    mutationFn: async (clientId: string) => {
-      await fetch(`/oauth/apps/${clientId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` } });
+    mutationFn: (app: OAuthApp) => oauthFetch(`/apps/${encodeURIComponent(app.clientId)}`, 'DELETE'),
+    onSuccess: (_result, app) => {
+      queryClient.invalidateQueries({ queryKey: ['oauth', 'apps'] });
+      toast.success(`Access revoked for ${app.name}`);
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['oauth', 'apps'] }),
+    onError: (e: Error, app) => toast.error(`Could not revoke access for ${app.name}`, { detail: e.message }),
   });
 
   if (isLoading) return <LoadingSpinner className="py-12" />;
+  if (isError) return <ErrorMessage message="Could not load your connected apps." onRetry={() => refetch()} />;
   const apps = data?.apps || [];
 
   return (
@@ -72,7 +102,7 @@ export function ConnectedAppsPage() {
         variant="danger"
         onCancel={() => setRevokeTarget(null)}
         onConfirm={() => {
-          if (revokeTarget) revoke.mutate(revokeTarget.clientId);
+          if (revokeTarget) revoke.mutate(revokeTarget);
           setRevokeTarget(null);
         }}
       />

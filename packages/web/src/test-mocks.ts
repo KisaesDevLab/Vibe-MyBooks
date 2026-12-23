@@ -128,6 +128,10 @@ export const bankingMocks = () => ({
   useCreateBankConnection: passthroughMutation,
   useDisconnectBank: passthroughMutation,
   useBankFeed: () => emptyList,
+  // Posted lines whose entry was voided or changed; Undo and Review again.
+  useBankFeedCounts: passthroughQuery({ waiting: 0, accepted: 0, entryVoided: 0, entryChanged: 0, excluded: 0 }),
+  useUndoFeedItem: passthroughMutation,
+  useReviewFeedItemAgain: passthroughMutation,
   useCategorizeFeedItem: passthroughMutation,
   // Two-phase workflow (assign → approve).
   useAssignFeedItem: passthroughMutation,
@@ -277,7 +281,7 @@ export const invoicesMocks = () => ({
   useInvoices: () => emptyList,
   useInvoice: passthroughQuery(null),
   useCreateInvoice: passthroughMutation,
-  useSendInvoice: passthroughMutation,
+  useEmailInvoice: passthroughMutation,
   useRecordPayment: passthroughMutation,
   useVoidInvoice: passthroughMutation,
   useDuplicateInvoice: passthroughMutation,
@@ -295,6 +299,8 @@ export const itemsMocks = () => ({
 export const paymentsMocks = () => ({
   useReceivePayment: passthroughMutation,
   useOpenInvoices: passthroughQuery({ invoices: [] }),
+  useCustomerCredits: passthroughQuery({ data: [], total: 0 }),
+  useApplyCredit: passthroughMutation,
   usePaymentsForInvoice: passthroughQuery({ payments: [] }),
   usePendingDeposits: passthroughQuery({ deposits: [] }),
   useDeposits: passthroughQuery({ deposits: [] }),

@@ -27,15 +27,17 @@ to know:
 - **Groups are visual only when not single-select.** They help users find
   the tag they want in a long list.
 
-Create a group with **New Group**. Groups can be deleted; their tags become
-ungrouped.
+Create a group with **New Group**. Groups can be deleted; you are asked to
+confirm first, and their tags become ungrouped.
 
-## Rename or recolor a tag
+## Name and color of a tag
 
-Hover a tag row in Tag Manager and use the inline edit affordance. Renaming
-a tag updates the tag name everywhere — historical transactions, budgets,
-item and vendor defaults, bank rules, reports — because they all reference
-the tag by ID, not by name.
+A tag's name and color are chosen when you create it with **New Tag**. A tag
+row in Tag Manager has two controls: **Deactivate** / **Activate** and the
+delete (trash can) button. There is no rename or recolor control on the row.
+
+To give a tag a different name, create a new tag with the name you want and
+use **Merge** (below) to move everything from the old tag to the new one.
 
 ## Activate / deactivate (archive)
 
@@ -101,11 +103,6 @@ uses are candidates for deletion.
 
 ## Common questions
 
-**Q. I renamed a tag but old reports still show the old name.**
-A. Refresh the page. All references are by ID, so the new name shows
-everywhere on the next fetch. If a cached export still has the old name,
-re-export.
-
 **Q. Why can't I just delete the tag? I'll accept the history losing its
 tag.**
 A. Because the delete would silently strip tags from potentially thousands
@@ -126,6 +123,6 @@ session, or the target was archived mid-operation. Retry after refreshing.
 If it keeps failing, file a bug with the two tag IDs.
 
 **Q. Who can manage tags?**
-A. Admins have full access. Bookkeepers can create, rename, and merge.
+A. Admins have full access. Bookkeepers can create and merge.
 Viewers cannot edit tags. Check your tenant's role mapping if this doesn't
 match what you see.

@@ -1181,8 +1181,11 @@ function FeatureFlagsCard({ tenantId }: { tenantId: string }) {
         <h2 className="text-lg font-semibold text-gray-900">Feature Flags</h2>
       </div>
       <p className="text-sm text-gray-500 mb-4">
-        Practice / module features for this tenant. Flags default ON for newly-created tenants and OFF
-        for tenants that predate the Practice foundation.
+        Practice / module features for this tenant. Most flags are on for new tenants. Optional
+        modules start off and are switched on here when wanted: for example Trial Balance,
+        Accruals, Financial Statements, Tax Estimator, bill capture, document requests, and
+        portal banking, bill pay and categorizing. Tenants that predate the Practice foundation
+        start with everything off.
       </p>
       {isLoading && <LoadingSpinner className="py-6" />}
       {isError && (

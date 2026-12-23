@@ -3,7 +3,7 @@
 // Free for small businesses; see LICENSE for terms.
 
 import { useState, useCallback, useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { usePayrollUpload, usePayrollTemplates, usePayrollSession, usePayrollPreview } from '../../api/hooks/usePayrollImport';
 import { ColumnMapper } from './ColumnMapper';
@@ -14,6 +14,9 @@ import { ProviderGuide } from './ProviderGuide';
 import { CheckRegisterImport } from './CheckRegisterImport';
 
 type Step = 'upload' | 'mapping' | 'validation' | 'preview' | 'done';
+
+/** Provider layouts withdrawn from the screen until they work (Toast long format). */
+const WITHDRAWN_PROVIDER_KEYS: ReadonlySet<string> = new Set(['toast_payroll_detail']);
 
 /** Payroll Relief's checks register: header row has Payee Name + Cash Account. */
 async function looksLikeChecksFile(file: File): Promise<boolean> {
@@ -42,10 +45,13 @@ export function PayrollImportPage() {
 
   const uploadMutation = usePayrollUpload();
   const { data: templateData } = usePayrollTemplates();
-  const templates = templateData?.templates || [];
+  // The Toast "Custom Reports" long layout is not supported yet, so its
+  // template is not offered (WITHDRAWN_PROVIDER_KEYS).
+  const templates = (templateData?.templates || []).filter((t) => !WITHDRAWN_PROVIDER_KEYS.has(t.providerKey));
 
   const [mainFile, setMainFile] = useState<File | null>(null);
-  const [companionFile, setCompanionFile] = useState<File | null>(null);
+  // Said when a second file was dropped: one file is imported at a time.
+  const [extraFileNote, setExtraFileNote] = useState<string | null>(null);
   const [selectedTemplate, setSelectedTemplate] = useState('');
   const [dragActive, setDragActive] = useState(false);
 
@@ -82,20 +88,24 @@ export function PayrollImportPage() {
     });
   }, [resumePreview]);
 
-  // With two files, the checks register is the companion whichever order the
-  // OS hands them over in (a checks file uploaded as the main file would be
-  // imported on its own as a check register).
+  // One file per import. A checks register dropped together with the main
+  // file is left out and named, whichever order the OS hands them over in:
+  // it is uploaded afterwards on its own (it imports as a check register).
   const setFiles = useCallback(async (files: File[]) => {
-    if (files.length >= 2) {
-      const [a, b] = files as [File, File];
-      if (await looksLikeChecksFile(a) && !(await looksLikeChecksFile(b))) {
-        setMainFile(b);
-        setCompanionFile(a);
-        return;
-      }
+    setExtraFileNote(null);
+    if (files.length === 0) return;
+    let main = files[0]!;
+    if (files.length >= 2 && await looksLikeChecksFile(main) && !(await looksLikeChecksFile(files[1]!))) {
+      main = files[1]!;
     }
-    if (files.length >= 1) setMainFile(files[0]!);
-    if (files.length >= 2) setCompanionFile(files[1]!);
+    setMainFile(main);
+    const left = files.filter((f) => f !== main);
+    if (left.length > 0) {
+      setExtraFileNote(
+        `Only one file is imported at a time. Not included: ${left.map((f) => f.name).join(', ')}. `
+        + 'Finish this import, then upload a checks file on its own.',
+      );
+    }
   }, []);
 
   const handleDrop = useCallback((e: React.DragEvent) => {
@@ -108,7 +118,6 @@ export function PayrollImportPage() {
     if (!mainFile) return;
     const result = await uploadMutation.mutateAsync({
       file: mainFile,
-      companionFile: companionFile || undefined,
       templateId: selectedTemplate || undefined,
     });
     setSessionId(result.session.id);
@@ -167,14 +176,13 @@ export function PayrollImportPage() {
               type="file"
               className="hidden"
               accept=".csv,.tsv,.xls,.xlsx,.txt"
-              multiple
               onChange={(e) => { void setFiles(Array.from(e.target.files || [])); }}
             />
             <div className="text-gray-500">
               <p className="text-lg font-medium">Drop your payroll file here</p>
               <p className="mt-1 text-sm">or click to browse. Supports CSV, TSV, XLS, XLSX, TXT</p>
               <p className="mt-1 text-xs text-gray-400">
-                For pre-built JE imports (Payroll Relief, ADP GLI, etc.): you can drop a companion Checks file together with the main file
+                One file per import. A Payroll Relief Checks file is uploaded on its own, as a separate import.
               </p>
             </div>
           </div>
@@ -187,18 +195,12 @@ export function PayrollImportPage() {
                   <p className="font-medium text-sm">{mainFile.name}</p>
                   <p className="text-xs text-gray-500">{(mainFile.size / 1024).toFixed(1)} KB</p>
                 </div>
-                <button onClick={() => setMainFile(null)} className="text-sm text-red-600 hover:text-red-700">Remove</button>
+                <button onClick={() => { setMainFile(null); setExtraFileNote(null); }} className="text-sm text-red-600 hover:text-red-700">Remove</button>
               </div>
-              {companionFile && (
-                <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                  <div>
-                    <p className="font-medium text-sm">{companionFile.name} (companion)</p>
-                    <p className="text-xs text-gray-500">{(companionFile.size / 1024).toFixed(1)} KB</p>
-                  </div>
-                  <button onClick={() => setCompanionFile(null)} className="text-sm text-red-600 hover:text-red-700">Remove</button>
-                </div>
-              )}
             </div>
+          )}
+          {extraFileNote && (
+            <p role="status" className="mt-3 p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800">{extraFileNote}</p>
           )}
 
           {/* Template selector */}
@@ -234,6 +236,14 @@ export function PayrollImportPage() {
               })()}
             </select>
           </div>
+
+          <p className="mt-4 text-sm text-gray-600">
+            Importing employee-level payroll (Mode A)?{' '}
+            <Link to="/settings/payroll-accounts" className="text-primary-600 hover:text-primary-700 underline">
+              Set up the payroll accounts first
+            </Link>
+            .
+          </p>
 
           <div className="mt-6 flex justify-end">
             <Button
@@ -295,6 +305,16 @@ export function PayrollImportPage() {
             </div>
           )}
 
+          {/* The Toast "Custom Reports" long layout is detected but cannot
+              be imported: say so before the user maps columns for nothing. */}
+          {WITHDRAWN_PROVIDER_KEYS.has(uploadResult?.preview?.detectedProvider ?? '') && (
+            <div role="alert" className="mb-4 p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800">
+              This looks like a Toast Custom Reports export, with one row for each earning or tax. That layout is not
+              supported yet, so this file will not import correctly. Use the Toast JE Report, or reshape the report to
+              one row per employee and upload it again.
+            </div>
+          )}
+
           {/* Dual-mode hint: suggest Mode B when Mode A detected for dual-mode providers */}
           {importMode === 'employee_level' && uploadResult?.preview?.detectedProvider &&
             ['adp_run', 'paychex_flex'].includes(uploadResult.preview.detectedProvider) && (
@@ -325,7 +345,7 @@ export function PayrollImportPage() {
       )}
 
       {step === 'validation' && sessionId && (
-        <ValidationResults sessionId={sessionId} importMode={importMode} onComplete={handleValidationComplete} />
+        <ValidationResults sessionId={sessionId} importMode={importMode} onComplete={handleValidationComplete} onBack={() => setStep('mapping')} />
       )}
 
       {step === 'preview' && sessionId && (
@@ -345,7 +365,7 @@ export function PayrollImportPage() {
           </p>
           <div className="mt-6 flex gap-3 justify-center">
             <Button onClick={() => navigate('/payroll/imports')}>View Import History</Button>
-            <Button variant="secondary" onClick={() => { setStep('upload'); setSessionId(''); setMainFile(null); setCompanionFile(null); }}>
+            <Button variant="secondary" onClick={() => { setStep('upload'); setSessionId(''); setMainFile(null); setExtraFileNote(null); }}>
               Import Another
             </Button>
           </div>

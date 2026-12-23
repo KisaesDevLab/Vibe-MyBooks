@@ -16,6 +16,7 @@ import {
 import { apiClient } from '../../api/client';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
+import { useCanEditCompanySettings, ViewOnlyNotice } from './ViewOnlyNotice';
 
 type PLField = keyof PLSectionLabels;
 type BSField = keyof BSSectionLabels;
@@ -61,6 +62,7 @@ interface ApiResponse {
 }
 
 export function ReportLabelsPage() {
+  const canEdit = useCanEditCompanySettings();
   const [pl, setPL] = useState<PLSectionLabels>(DEFAULT_PL_LABELS);
   const [bs, setBS] = useState<BSSectionLabels>(DEFAULT_BS_LABELS);
   const [cf, setCF] = useState<CFSectionLabels>(DEFAULT_CF_LABELS);
@@ -243,11 +245,12 @@ export function ReportLabelsPage() {
           </div>
         </section>
 
+        {!canEdit && <ViewOnlyNotice />}
         <div className="flex items-center gap-3 pt-2">
-          <Button type="submit" disabled={saveStatus === 'saving'}>
+          <Button type="submit" disabled={saveStatus === 'saving' || !canEdit}>
             {saveStatus === 'saving' ? <><Loader2 className="h-4 w-4 mr-1 animate-spin" />Saving…</> : 'Save'}
           </Button>
-          <Button type="button" variant="secondary" onClick={resetAll} disabled={saveStatus === 'saving'}>
+          <Button type="button" variant="secondary" onClick={resetAll} disabled={saveStatus === 'saving' || !canEdit}>
             Reset all to defaults
           </Button>
           {saveStatus === 'saved' && (

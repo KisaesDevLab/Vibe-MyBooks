@@ -9,6 +9,7 @@ import { Input } from '../../components/ui/Input';
 import { Eye, EyeOff, CheckCircle, Loader2, Info, AlertTriangle } from 'lucide-react';
 import { apiClient } from '../../api/client';
 import { friendlyErrorMessage } from '../setup/setupHelpers';
+import { useCanEditCompanySettings, ViewOnlyNotice } from './ViewOnlyNotice';
 
 interface SmtpSettings {
   smtpHost: string;
@@ -22,6 +23,8 @@ interface SmtpSettings {
 }
 
 export function EmailSettingsPage() {
+  // Saving and testing both need company settings: full on the server.
+  const canEdit = useCanEditCompanySettings();
   const [form, setForm] = useState({
     smtpHost: '',
     smtpPort: '587',
@@ -215,7 +218,7 @@ export function EmailSettingsPage() {
                 account passwords — create one under Google Account → Security → App Passwords.
               </p>
             )}
-            {passwordConfigured && (
+            {passwordConfigured && canEdit && (
               <button
                 type="button"
                 onClick={async () => {
@@ -245,7 +248,7 @@ export function EmailSettingsPage() {
           </div>
 
           <div className="flex items-center gap-3">
-            <Button type="button" variant="secondary" onClick={handleTest} loading={testStatus === 'testing'} disabled={!form.smtpHost}>
+            <Button type="button" variant="secondary" onClick={handleTest} loading={testStatus === 'testing'} disabled={!form.smtpHost || !canEdit}>
               Test Connection
             </Button>
             {testStatus === 'success' && (
@@ -272,7 +275,8 @@ export function EmailSettingsPage() {
           </div>
         </div>
 
-        <Button type="submit" loading={saveStatus === 'saving'}>
+        {!canEdit && <ViewOnlyNotice />}
+        <Button type="submit" loading={saveStatus === 'saving'} disabled={!canEdit}>
           Save Email Settings
         </Button>
       </form>

@@ -26,6 +26,7 @@ import {
   MonitorUp, HelpCircle,
 } from 'lucide-react';
 import { usePermissions } from '../../api/hooks/usePermissions';
+import { useSimpleMode } from '../../hooks/useSimpleMode';
 
 const settingsCards = [
   {
@@ -95,6 +96,12 @@ const settingsCards = [
     description: 'Check layout, formatting, and print settings',
   },
   {
+    to: '/settings/payroll-accounts',
+    icon: ListTree,
+    title: 'Payroll Account Mapping',
+    description: 'Choose the accounts payroll imports post wages, taxes, and deductions to',
+  },
+  {
     to: '/settings/tags',
     icon: Tag,
     title: 'Tags',
@@ -156,6 +163,7 @@ const settingsCards = [
 const REQUIRES_COMPANY_SETTINGS_UPDATE = new Set([
   '/settings/backup',
   '/settings/export',
+  '/settings/opening-balances',
   '/settings/tenant-export',
   '/settings/tenant-import',
   '/settings/remote-backup',
@@ -165,6 +173,7 @@ const REQUIRES_COMPANY_SETTINGS_UPDATE = new Set([
 export function SettingsPage() {
   const { can } = usePermissions();
   const canManageCompany = can('company_settings', 'update');
+  const { restricted: simpleRestricted } = useSimpleMode();
   const allCards = [
     ...settingsCards,
     {
@@ -177,7 +186,7 @@ export function SettingsPage() {
       to: '/settings/security',
       icon: Shield,
       title: 'Security (2FA)',
-      description: 'Two-factor authentication and trusted devices',
+      description: 'Two-factor authentication and your password',
     },
     {
       to: '/settings/api-keys',
@@ -205,7 +214,11 @@ export function SettingsPage() {
       <p className="text-sm text-gray-500 mb-6">Manage your company configuration, data, and preferences.</p>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl">
-        {allCards.filter((card) => canManageCompany || !REQUIRES_COMPANY_SETTINGS_UPDATE.has(card.to)).map((card) => (
+        {allCards.filter((card) => canManageCompany || !REQUIRES_COMPANY_SETTINGS_UPDATE.has(card.to))
+          // Payroll mapping is for members who can change payroll imports
+          // (its route asks the same), and not for Simple Mode.
+          .filter((card) => card.to !== '/settings/payroll-accounts' || (can('payroll_import', 'update') && !simpleRestricted))
+          .map((card) => (
           <Link
             key={card.to}
             to={card.to}

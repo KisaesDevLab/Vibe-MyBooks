@@ -14,6 +14,7 @@ import { TfaVerifyStep, type TfaVerifiedPayload } from './TfaVerifyStep';
 import { TurnstileWidget } from '../../components/auth/TurnstileWidget';
 import { AlertCircle, Fingerprint, Mail, KeyRound } from 'lucide-react';
 import { consumeSsoTokenFromHash } from './sso';
+import { describeAuthError } from './authErrors';
 
 // Subpath-aware API bases — mirrors apiClient (../../api/client) and
 // FirstRunSetupWizard. Vite injects `import.meta.env.BASE_URL` from the
@@ -37,46 +38,7 @@ const SETUP_API = `${import.meta.env.BASE_URL}api/setup`;
 // server crash returning HTML, validation error, etc. Without specific
 // messages the user just sees "Login failed" and has no idea what to do.
 
-interface AuthErrorInput {
-  status?: number;
-  code?: string;
-  serverMessage?: string;
-  thrown?: unknown;
-  defaultMessage: string;
-}
-
-function describeAuthError({ status, code, serverMessage, thrown, defaultMessage }: AuthErrorInput): string {
-  // Network failures: fetch throws TypeError when it can't reach the server
-  // (DNS failure, server down, CORS preflight rejected, offline, etc.)
-  if (thrown instanceof TypeError) {
-    return 'Cannot reach the server. Check your internet connection, or contact your administrator if the problem persists.';
-  }
-
-  // Specific error codes returned by the API
-  if (code === 'INVALID_CREDENTIALS') return 'The email or password you entered is incorrect.';
-  if (code === 'ACCOUNT_DEACTIVATED') {
-    return serverMessage || 'This account has been deactivated. Please contact your administrator.';
-  }
-  if (code === 'RATE_LIMIT' || code === 'TOO_MANY_REQUESTS') {
-    return 'Too many sign-in attempts. Please wait a minute and try again.';
-  }
-  if (code === 'VALIDATION_ERROR') {
-    return serverMessage || 'Please check the form and try again.';
-  }
-
-  // Status-based fallbacks for codes we don't recognize
-  if (status === 401) return 'The email or password you entered is incorrect.';
-  if (status === 403) return serverMessage || 'You do not have permission to sign in.';
-  if (status === 429) return 'Too many sign-in attempts. Please wait a minute and try again.';
-  if (status === 502 || status === 503 || status === 504) {
-    return 'The server is temporarily unavailable. Please try again in a moment.';
-  }
-  if (status && status >= 500) {
-    return 'Something went wrong on our end. Please try again, and contact support if the problem persists.';
-  }
-
-  return serverMessage || defaultMessage;
-}
+// describeAuthError lives in ./authErrors (a pure helper, tested there).
 
 // res.json() throws on empty bodies or non-JSON responses (e.g. an HTML
 // 502 page from a reverse proxy). Returning null lets the caller handle

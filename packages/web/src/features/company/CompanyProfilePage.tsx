@@ -10,11 +10,13 @@ import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
 import { ErrorMessage } from '../../components/ui/ErrorMessage';
 import { entityTypes } from '@kis-books/shared';
 import type { EntityType } from '@kis-books/shared';
+import { useCanEditCompanySettings, ViewOnlyNotice } from '../settings/ViewOnlyNotice';
 
 export function CompanyProfilePage() {
   const { data, isLoading, isError, refetch } = useCompany();
   const updateCompany = useUpdateCompany();
   const uploadLogo = useUploadLogo();
+  const canEdit = useCanEditCompanySettings();
 
   const [form, setForm] = useState({
     businessName: '',
@@ -146,7 +148,8 @@ export function CompanyProfilePage() {
         {updateCompany.error && <p className="text-sm text-red-600">{updateCompany.error.message}</p>}
         {updateCompany.isSuccess && <p className="text-sm text-green-600">Saved successfully</p>}
 
-        <Button type="submit" loading={updateCompany.isPending}>Save Changes</Button>
+        {!canEdit && <ViewOnlyNotice />}
+        <Button type="submit" loading={updateCompany.isPending} disabled={!canEdit}>Save Changes</Button>
       </form>
     </div>
   );

@@ -233,7 +233,10 @@ export function StripeSettingsPage() {
                 <li>Go to <strong>Developers &rarr; API Keys</strong> and copy your publishable and secret keys</li>
                 <li>Go to <strong>Developers &rarr; Webhooks</strong> and click <strong>Add endpoint</strong></li>
                 <li>Set the endpoint URL to: <code className="bg-blue-100 px-1 rounded">{window.location.origin}/api/v1/stripe/webhook</code></li>
-                <li>Select the event <strong>payment_intent.succeeded</strong></li>
+                <li>
+                  Select two events: <strong>payment_intent.succeeded</strong> and <strong>charge.refunded</strong>.
+                  Without charge.refunded, refunds made in Stripe are not recorded here.
+                </li>
                 <li>After creating the endpoint, copy the <strong>Signing secret</strong> (starts with whsec_)</li>
                 <li>Paste all three values above and save</li>
               </ol>

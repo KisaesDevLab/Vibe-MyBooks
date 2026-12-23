@@ -156,6 +156,7 @@ const ItemsListPage = lazyNamed(() => import('./features/items/ItemsListPage'), 
 // ─── Banking / checks ────────────────────────────────────────
 const WriteCheckPage = lazyNamed(() => import('./features/checks/WriteCheckPage'), 'WriteCheckPage');
 const PrintChecksPage = lazyNamed(() => import('./features/checks/PrintChecksPage'), 'PrintChecksPage');
+const PrintedChecksPage = lazyNamed(() => import('./features/checks/PrintedChecksPage'), 'PrintedChecksPage');
 const BankConnectionsPage = lazyNamed(() => import('./features/banking/BankConnectionsPage'), 'BankConnectionsPage');
 const BankFeedPage = lazyNamed(() => import('./features/banking/BankFeedPage'), 'BankFeedPage');
 const ReconciliationPage = lazyNamed(() => import('./features/banking/ReconciliationPage'), 'ReconciliationPage');
@@ -491,9 +492,10 @@ export function App() {
             <Route path="/transactions/batch" element={<BatchEntryPage />} />
             <Route path="/transactions/journal-templates" element={<JournalTemplatesPage />} />
             <Route path="/transactions/journal-templates/enter" element={<JournalTemplateEntryPage />} />
-            <Route path="/checks/write" element={<WriteCheckPage />} />
-            <Route path="/checks/print" element={<PrintChecksPage />} />
-            <Route path="/settings/check-printing" element={<CheckPrintSettingsPage />} />
+            <Route path="/checks/write" element={<RequirePermission resource="checks" action="create"><WriteCheckPage /></RequirePermission>} />
+            <Route path="/checks/print" element={<RequirePermission resource="checks" action="update"><PrintChecksPage /></RequirePermission>} />
+            <Route path="/checks/printed" element={<RequirePermission resource="checks" action="update"><PrintedChecksPage /></RequirePermission>} />
+            <Route path="/settings/check-printing" element={<RequirePermission resource="checks" action="update"><CheckPrintSettingsPage /></RequirePermission>} />
             <Route path="/banking" element={<BankConnectionsPage />} />
             <Route path="/banking/feed" element={<BankFeedPage />} />
             <Route path="/banking/statement-upload" element={<StatementUploadPage />} />
@@ -518,16 +520,16 @@ export function App() {
             <Route path="/invoices/:id" element={<RequirePermission resource="invoices"><InvoiceDetailPage /></RequirePermission>} />
             <Route path="/invoices/:id/edit" element={<RequirePermission resource="invoices" action="update"><InvoiceForm /></RequirePermission>} />
             <Route path="/settings/invoice-template" element={<InvoiceTemplateEditor />} />
-            <Route path="/bills" element={<BillListPage />} />
-            <Route path="/bills/new" element={<EnterBillPage />} />
+            <Route path="/bills" element={<RequirePermission resource="bills"><BillListPage /></RequirePermission>} />
+            <Route path="/bills/new" element={<RequirePermission resource="bills" action="create"><EnterBillPage /></RequirePermission>} />
             {/* Bill Capture (AP_BILL_CAPTURE_V1) — static paths before /bills/:id. */}
             <Route path="/bills/capture" element={<RequirePermission resource="bills"><BillCapturePage /></RequirePermission>} />
             <Route path="/bills/capture/:captureId" element={<RequirePermission resource="bills"><BillCaptureReviewPage /></RequirePermission>} />
-            <Route path="/bills/:id" element={<BillDetailPage />} />
-            <Route path="/bills/:id/edit" element={<EnterBillPage />} />
-            <Route path="/vendor-credits" element={<VendorCreditListPage />} />
-            <Route path="/vendor-credits/new" element={<EnterVendorCreditPage />} />
-            <Route path="/pay-bills" element={<PayBillsPage />} />
+            <Route path="/bills/:id" element={<RequirePermission resource="bills"><BillDetailPage /></RequirePermission>} />
+            <Route path="/bills/:id/edit" element={<RequirePermission resource="bills" action="update"><EnterBillPage /></RequirePermission>} />
+            <Route path="/vendor-credits" element={<RequirePermission resource="vendor_credits"><VendorCreditListPage /></RequirePermission>} />
+            <Route path="/vendor-credits/new" element={<RequirePermission resource="vendor_credits" action="create"><EnterVendorCreditPage /></RequirePermission>} />
+            <Route path="/pay-bills" element={<RequirePermission resource="pay_bills" action="create"><PayBillsPage /></RequirePermission>} />
             <Route path="/attachments" element={<AttachmentLibraryPage />} />
             <Route path="/recurring" element={<RecurringListPage />} />
             <Route path="/settings/tags" element={<TagManagerPage />} />
@@ -583,13 +585,13 @@ export function App() {
             <Route path="/reports/budget-vs-actual" element={<BudgetVsActualReport />} />
             <Route path="/reports/budget-overview" element={<BudgetOverviewReport />} />
             <Route path="/settings/company" element={<CompanyProfilePage />} />
-            <Route path="/settings/backup" element={<BackupRestorePage />} />
+            <Route path="/settings/backup" element={<RequirePermission resource="company_settings" action="update"><BackupRestorePage /></RequirePermission>} />
             <Route path="/settings/audit-log" element={<AuditLogPage />} />
-            <Route path="/settings/export" element={<DataExportPage />} />
-            <Route path="/settings/tenant-export" element={<TenantExportPage />} />
-            <Route path="/settings/tenant-import" element={<TenantImportPage />} />
-            <Route path="/settings/remote-backup" element={<RemoteBackupSettingsPage />} />
-            <Route path="/settings/opening-balances" element={<OpeningBalancesPage />} />
+            <Route path="/settings/export" element={<RequirePermission resource="company_settings" action="update"><DataExportPage /></RequirePermission>} />
+            <Route path="/settings/tenant-export" element={<RequirePermission resource="company_settings" action="update"><TenantExportPage /></RequirePermission>} />
+            <Route path="/settings/tenant-import" element={<RequirePermission resource="company_settings" action="update"><TenantImportPage /></RequirePermission>} />
+            <Route path="/settings/remote-backup" element={<RequirePermission resource="company_settings" action="update"><RemoteBackupSettingsPage /></RequirePermission>} />
+            <Route path="/settings/opening-balances" element={<RequirePermission resource="company_settings" action="update"><OpeningBalancesPage /></RequirePermission>} />
             <Route path="/settings/preferences" element={<PreferencesPage />} />
             <Route path="/settings/email" element={<EmailSettingsPage />} />
             <Route path="/settings/ai" element={<CompanyAiSettingsPage />} />
@@ -601,7 +603,7 @@ export function App() {
             <Route path="/settings/api-keys" element={<ApiKeysPage />} />
             <Route path="/settings/security" element={<TfaSettingsPage />} />
             <Route path="/settings/connected-apps" element={<ConnectedAppsPage />} />
-            <Route path="/settings/storage" element={<StorageSettingsPage />} />
+            <Route path="/settings/storage" element={<RequirePermission resource="company_settings" action="update"><StorageSettingsPage /></RequirePermission>} />
             <Route path="/admin/tfa" element={<AdminRoute><TfaConfigPage /></AdminRoute>} />
             <Route path="/imports" element={<StaffWriteRoute><BulkImportPage /></StaffWriteRoute>} />
             <Route path="/imports/:sessionId" element={<StaffWriteRoute><BulkImportPage /></StaffWriteRoute>} />
@@ -613,9 +615,9 @@ export function App() {
             <Route path="/admin/tailscale" element={<AdminRoute><TailscaleAdminPage /></AdminRoute>} />
             <Route path="/admin/ip-allowlist" element={<AdminRoute><StaffIpAllowlistPage /></AdminRoute>} />
             <Route path="/admin/tunnel" element={<AdminRoute><TunnelConfigPage /></AdminRoute>} />
-            <Route path="/payroll/import" element={<PayrollImportPage />} />
-            <Route path="/payroll/imports" element={<PayrollHistoryPage />} />
-            <Route path="/settings/payroll-accounts" element={<PayrollAccountMappingPage />} />
+            <Route path="/payroll/import" element={<RequirePermission resource="payroll_import" action="create"><PayrollImportPage /></RequirePermission>} />
+            <Route path="/payroll/imports" element={<RequirePermission resource="payroll_import"><PayrollHistoryPage /></RequirePermission>} />
+            <Route path="/settings/payroll-accounts" element={<RequirePermission resource="payroll_import" action="update"><PayrollAccountMappingPage /></RequirePermission>} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/settings/suspense-account" element={
               <RequirePermission resource="company_settings"><SuspenseAccountPage /></RequirePermission>
