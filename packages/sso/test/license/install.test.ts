@@ -325,8 +325,9 @@ describe.skipIf(!run)('license on the running API', { timeout: 60_000 }, () => {
       const { getTool } = await import('../../../../engine/packages/api/src/mcp/registry.js');
       await saveRow({});
       for (const name of Object.keys(GATED_TOOLS)) {
-        const check = getTool(name)!.kind === 'company' && getTool(name)!.guards!.check!;
-        if (!check) throw new Error(name);
+        const tool = getTool(name);
+        if (tool?.kind !== 'company' || !tool.guards?.check) throw new Error(name);
+        const { check } = tool.guards;
         const client = { tenantId: tenant, companyId: company, companyName: 'License Co', role: 'owner', isSuperAdmin: false, userType: 'staff' } as Parameters<typeof check>[0];
         clock = new Date('2027-03-31T12:00:00Z');
         await expect(check(client, ids.ann), name).resolves.toBeUndefined();
