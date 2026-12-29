@@ -23,7 +23,8 @@ import { DEVELOPER, FIRM, LINE, asking, idOf, keyFor } from './keys.test-support
 const run = !!process.env['DATABASE_URL'];
 const SETTING = 'vibe_license';
 
-describe.skipIf(!run)('license on the running API', () => {
+// Each test makes many real requests, which can take longer than the default 5 s on a busy machine.
+describe.skipIf(!run)('license on the running API', { timeout: 60_000 }, () => {
   const tag = crypto.randomBytes(4).toString('hex');
   const signIn: RequestHandler = (_req, _res, next) => next();
   /** The engine's app is one per process, with the extension it was built with; `setup` is what the next install uses. */
@@ -361,6 +362,19 @@ describe.skipIf(!run)('license on the running API', () => {
       expect((await withKey('ann', 'POST', add, contact()))[1]).toBeUndefined();
       expect(await withKey('admin', 'PUT', '/api/v1/admin/license/key', { key: keyFor(6) })).toEqual([403, 'FORBIDDEN']);
       expect(await withKey('admin', 'PUT', `/api/v1/admin/license/seats/${ids.bob}`, {})).toEqual([403, 'FORBIDDEN']);
+    });
+
+    it('an AI connection takes no seat and can reach no gated route', async () => {
+      const { mcpAgentRuleOf } = await import('../../../../engine/packages/api/src/desktop/route-classes.js');
+      expect(mcpAgentRuleOf('GET', '/api/v1/accounts')).not.toBeNull(); // the lookup itself works
+      expect(probes.filter((p) => mcpAgentRuleOf(p.method, p.url))).toEqual([]);
+      expect(mcpAgentRuleOf('POST', `/api/v1/reports/packs/${crypto.randomUUID()}/runs`)).toBeNull();
+      const [agent] = await sql(
+        `INSERT INTO users (tenant_id, email, password_hash, display_name, role, user_type) VALUES ($1, $2, 'x', 'agent', 'accountant', 'agent') RETURNING id`,
+        [tenant, `agent-${tag}@example.com`]);
+      await saveRow({ key: held(5) });
+      expect((await admin('GET')).view.people.map((p) => p.user_id)).not.toContain(agent!['id']);
+      expect((await admin('PUT', `/seats/${String(agent!['id'])}`)).status).toBeGreaterThanOrEqual(400);
     });
 
     it('only a super admin in their own session manages it, and bodies are strict', async () => {
