@@ -83,6 +83,9 @@ describe.skipIf(!run)('license on the running API', { timeout: 60_000 }, () => {
     dir = await mkdtemp(path.join(os.tmpdir(), 'mybooks-license-'));
     keyFile = path.join(dir, 'license.vmf');
     process.env['TRUST_PROXY'] = '1';
+    // The app makes its upload folder when it loads; the default is outside this repository.
+    process.env['UPLOAD_DIR'] = path.join(dir, 'uploads');
+    process.env['BACKUP_DIR'] = path.join(dir, 'backups');
     const { registerAuthExtension } = await import('../../../../engine/packages/api/src/services/auth-extension.js');
     registerAuthExtension(extension);
     vi.spyOn(process.stdout, 'write').mockImplementation(() => true); // the request log
