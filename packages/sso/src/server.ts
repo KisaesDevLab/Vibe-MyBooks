@@ -26,7 +26,9 @@ import { MYBOOKS_SIMPLE_MODE_POLICY } from '@kis-books/shared';
 
 if (process.env['CL_MODE'] !== 'desktop') {
   const { createSsoExtension } = await import('./extension.js');
-  registerAuthExtension(createSsoExtension(process.env));
+  const { withLicense } = await import('./license/install.js');
+  // License keys (license/): asks for nothing until license/shipped.ts trusts a signing key.
+  registerAuthExtension(withLicense(createSsoExtension(process.env), { keyFile: process.env['VIBE_LICENSE_FILE'] }));
   // Simple Mode (features/simple-mode, D5/D9/D10/D12): firm staff, super
   // admins and plain API keys are exempt; every hidden kind is blocked and
   // existing records are read-only for business users; seven reports stay.

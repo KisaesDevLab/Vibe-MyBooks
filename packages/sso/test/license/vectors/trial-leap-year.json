@@ -1,0 +1,14 @@
+{
+  "name": "trial-leap-year",
+  "description": "A trial across 29 February.",
+  "kind": "trial_state",
+  "input": {
+    "first_use_on": "2028-01-01",
+    "today": "2028-03-30"
+  },
+  "expected": {
+    "active": true,
+    "day": 90,
+    "ends_on": "2028-03-30"
+  }
+}

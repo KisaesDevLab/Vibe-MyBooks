@@ -1,0 +1,34 @@
+{
+  "name": "seats-ok-under",
+  "description": "Fewer staff than seats.",
+  "kind": "seat_state",
+  "input": {
+    "assigned": [
+      {
+        "assigned_at": 1767225600000,
+        "id": "u1"
+      },
+      {
+        "assigned_at": 1767312000000,
+        "id": "u2"
+      },
+      {
+        "assigned_at": 1767398400000,
+        "id": "u3"
+      },
+      {
+        "assigned_at": 1767484800000,
+        "id": "u4"
+      }
+    ],
+    "grace_started_on": null,
+    "seats": 5,
+    "today": "2026-02-01"
+  },
+  "expected": {
+    "grace_ends_on": null,
+    "grace_started_on": null,
+    "read_only_ids": [],
+    "status": "ok"
+  }
+}

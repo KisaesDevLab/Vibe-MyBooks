@@ -1,0 +1,22 @@
+{
+  "name": "seats-zero-install-grace",
+  "description": "No per-user seats and pro_allowed false: one install assignment starts grace today.",
+  "kind": "seat_state",
+  "input": {
+    "assigned": [
+      {
+        "assigned_at": 0,
+        "id": "install"
+      }
+    ],
+    "grace_started_on": null,
+    "seats": 0,
+    "today": "2026-01-01"
+  },
+  "expected": {
+    "grace_ends_on": "2026-01-30",
+    "grace_started_on": "2026-01-01",
+    "read_only_ids": [],
+    "status": "grace"
+  }
+}

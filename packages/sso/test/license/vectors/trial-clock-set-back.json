@@ -1,0 +1,14 @@
+{
+  "name": "trial-clock-set-back",
+  "description": "today before first use counts as day 1.",
+  "kind": "trial_state",
+  "input": {
+    "first_use_on": "2026-05-01",
+    "today": "2026-04-01"
+  },
+  "expected": {
+    "active": true,
+    "day": 1,
+    "ends_on": "2026-07-29"
+  }
+}

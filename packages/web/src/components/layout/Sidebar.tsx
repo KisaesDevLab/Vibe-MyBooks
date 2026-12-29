@@ -8,6 +8,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  BadgeCheck,
   LayoutDashboard,
   Layers,
   Briefcase,
@@ -81,6 +82,7 @@ import { useFeatureFlags } from '../../api/hooks/useFeatureFlag';
 import type { PracticeFeatureFlagKey } from '@kis-books/shared';
 import { useFirmCapabilities } from '../../api/hooks/useFirmCapabilities';
 import { useFirms } from '../../api/hooks/useFirms';
+import { useLicense } from '../../api/hooks/useLicense';
 import { isPracticeStaff, type StaffRole } from '../../hooks/usePracticeVisibility';
 
 interface NavItem {
@@ -124,6 +126,9 @@ interface NavGroup {
   items: NavItem[];
 }
 
+/** In the menu only while the app asks for a license key. */
+const LICENSE_PATH = '/admin/license';
+
 const adminNavItems: NavItem[] = [
   { to: '/admin', label: 'Admin Dashboard', icon: ShieldCheck },
   { to: '/admin/tenants', label: 'Tenants', icon: Building2, adminCapability: 'admin_tenant_ops' },
@@ -143,6 +148,7 @@ const adminNavItems: NavItem[] = [
   { to: '/admin/tax-codes', label: 'Tax Codes', icon: Percent },
   { to: '/admin/tax-parameters', label: 'Tax Parameters', icon: Percent },
   { to: '/admin/system', label: 'System Settings', icon: Wrench },
+  { to: LICENSE_PATH, label: 'License', icon: BadgeCheck },
 ];
 
 const navGroups: NavGroup[] = [
@@ -521,8 +527,9 @@ export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => 
   // admin capability sees the Admin section trimmed to the pages they may
   // use. Super admins see every entry.
   const { isDelegatedAdmin, hasAdminCap } = useFirmCapabilities();
+  const { data: license } = useLicense();
   const visibleAdminItems = isSuperAdmin
-    ? adminNavItems
+    ? adminNavItems.filter((item) => item.to !== LICENSE_PATH || license?.asks)
     : adminNavItems.filter((item) => item.adminCapability !== undefined && hasAdminCap(item.adminCapability));
   const { collapsed: collapsedGroups, toggle: toggleGroup, collapseAll: collapseAllGroups } = useCollapsedGroups();
   // Branding may be missing during the initial /me fetch — fall back to
@@ -684,6 +691,11 @@ export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => 
           <LogOut className="h-5 w-5 shrink-0" />
           {!collapsed && 'Log out'}
         </button>
+        {!collapsed && license?.licensed_to && (
+          <div className="mt-2 break-words px-3 text-center text-[11px]" style={{ color: '#9CA3AF' }}>
+            Licensed to {license.licensed_to}
+          </div>
+        )}
         {!collapsed && isCustomAppName && (
           <div className="mt-2 px-3 text-center text-[11px]" style={{ color: '#6B7280' }}>
             powered by{' '}

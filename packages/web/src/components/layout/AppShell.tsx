@@ -9,6 +9,7 @@ import { Sidebar } from './Sidebar';
 import { GetHelpPanel } from '../../features/live-help/GetHelpPanel';
 import { TbFocusBridge } from '../../features/tb/TbFocusBridge';
 import { ImpersonationBanner } from './ImpersonationBanner';
+import { LicenseNotice } from './LicenseNotice';
 import { RefreshButton } from './RefreshButton';
 import { LayoutDashboard, Menu } from 'lucide-react';
 import { ChatFab } from '../../features/chat/ChatFab';
@@ -175,6 +176,7 @@ export function AppShell() {
           </Link>
         </div>
         <div className="p-4 lg:p-6">
+          <LicenseNotice />
           <SimpleModeOutlet />
         </div>
       </main>

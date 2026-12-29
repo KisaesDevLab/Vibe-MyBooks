@@ -1,0 +1,24 @@
+{
+  "name": "seats-zero-install-over",
+  "description": "No per-user seats and pro_allowed false: after grace the install is read-only.",
+  "kind": "seat_state",
+  "input": {
+    "assigned": [
+      {
+        "assigned_at": 0,
+        "id": "install"
+      }
+    ],
+    "grace_started_on": "2026-01-01",
+    "seats": 0,
+    "today": "2026-01-31"
+  },
+  "expected": {
+    "grace_ends_on": "2026-01-30",
+    "grace_started_on": "2026-01-01",
+    "read_only_ids": [
+      "install"
+    ],
+    "status": "over"
+  }
+}

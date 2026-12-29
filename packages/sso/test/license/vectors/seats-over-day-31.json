@@ -1,0 +1,37 @@
+{
+  "name": "seats-over-day-31",
+  "description": "Day 31: the most recently assigned extra seats are read-only.",
+  "kind": "seat_state",
+  "input": {
+    "assigned": [
+      {
+        "assigned_at": 1767225600000,
+        "id": "u1"
+      },
+      {
+        "assigned_at": 1767312000000,
+        "id": "u2"
+      },
+      {
+        "assigned_at": 1767398400000,
+        "id": "u3"
+      },
+      {
+        "assigned_at": 1767484800000,
+        "id": "u4"
+      }
+    ],
+    "grace_started_on": "2026-02-01",
+    "seats": 2,
+    "today": "2026-03-03"
+  },
+  "expected": {
+    "grace_ends_on": "2026-03-02",
+    "grace_started_on": "2026-02-01",
+    "read_only_ids": [
+      "u3",
+      "u4"
+    ],
+    "status": "over"
+  }
+}

@@ -5,5 +5,5 @@
     // Widened to the engine like packages/worker, for its deep imports.
     "noEmit": true
   },
-  "include": ["src", "../../engine/packages/api/src", "../../engine/packages/shared/src"]
+  "include": ["src", "test", "../../engine/packages/api/src", "../../engine/packages/shared/src"]
 }
