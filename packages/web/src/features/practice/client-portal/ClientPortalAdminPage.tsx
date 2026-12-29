@@ -833,7 +833,7 @@ export function AddContactModal({ onClose }: { onClose: () => void }) {
 
 // ── Edit modal ────────────────────────────────────────────────────
 
-function EditContactModal({ contactId, onClose }: { contactId: string; onClose: () => void }) {
+export function EditContactModal({ contactId, onClose }: { contactId: string; onClose: () => void }) {
   const { companies } = useCompanyContext();
   const { data, isLoading } = usePortalContact(contactId);
   const update = useUpdatePortalContact();
@@ -868,6 +868,22 @@ function EditContactModal({ contactId, onClose }: { contactId: string; onClose: 
     taxEstimatesAccess: boolean;
     profitLossAccess: boolean;
   }
+  const savedAssignments = (saved: NonNullable<typeof contact>['companies']): CoAssign[] =>
+    saved.map((c) => ({
+      companyId: c.companyId,
+      role: c.role,
+      assignable: c.assignable,
+      financialsAccess: c.financialsAccess,
+      filesAccess: c.filesAccess,
+      questionsForUsAccess: c.questionsForUsAccess,
+      bankingAccess: c.bankingAccess,
+      billPayAccess: c.billPayAccess,
+      categorizeAccess: c.categorizeAccess,
+      bankRepairAccess: c.bankRepairAccess ?? false,
+      billUploadAccess: c.billUploadAccess ?? false,
+      taxEstimatesAccess: c.taxEstimatesAccess ?? false,
+      profitLossAccess: c.profitLossAccess ?? false,
+    }));
   const [assignments, setAssignments] = useState<CoAssign[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
@@ -877,23 +893,7 @@ function EditContactModal({ contactId, onClose }: { contactId: string; onClose: 
     setPhone(contact.phone ?? '');
     setFirstName(contact.firstName ?? '');
     setLastName(contact.lastName ?? '');
-    setAssignments(
-      contact.companies.map((c) => ({
-        companyId: c.companyId,
-        role: c.role,
-        assignable: c.assignable,
-        financialsAccess: c.financialsAccess,
-        filesAccess: c.filesAccess,
-        questionsForUsAccess: c.questionsForUsAccess,
-        bankingAccess: c.bankingAccess,
-        billPayAccess: c.billPayAccess,
-        categorizeAccess: c.categorizeAccess,
-        bankRepairAccess: c.bankRepairAccess ?? false,
-        billUploadAccess: c.billUploadAccess ?? false,
-        taxEstimatesAccess: c.taxEstimatesAccess ?? false,
-        profitLossAccess: c.profitLossAccess ?? false,
-      })),
-    );
+    setAssignments(savedAssignments(contact.companies));
     setHydrated(true);
   }
 
@@ -939,34 +939,25 @@ function EditContactModal({ contactId, onClose }: { contactId: string; onClose: 
     }
 
     try {
-      await update.mutateAsync({
-        id: contact.id,
-        input: {
-          email: email.trim(),
-          phone: phone.trim() || null,
-          firstName: firstName.trim() || null,
-          lastName: lastName.trim() || null,
-        },
-      });
-      // Always send full assignments — server replaces the set.
-      await setCos.mutateAsync({
-        id: contact.id,
-        companies: assignments.map((a) => ({
-          companyId: a.companyId,
-          role: a.role,
-          assignable: a.assignable,
-          financialsAccess: a.financialsAccess,
-          filesAccess: a.filesAccess,
-          questionsForUsAccess: a.questionsForUsAccess,
-          bankingAccess: a.bankingAccess,
-          billPayAccess: a.billPayAccess,
-          categorizeAccess: a.categorizeAccess,
-          bankRepairAccess: a.bankRepairAccess,
-          billUploadAccess: a.billUploadAccess,
-          taxEstimatesAccess: a.taxEstimatesAccess,
-          profitLossAccess: a.profitLossAccess,
-        })),
-      });
+      // Each part is saved only when it changed: taking a company away must work
+      // even while the contact's details can't be edited.
+      const input = {
+        email: email.trim(),
+        phone: phone.trim() || null,
+        firstName: firstName.trim() || null,
+        lastName: lastName.trim() || null,
+      };
+      if (
+        input.email !== contact.email || input.phone !== (contact.phone || null) ||
+        input.firstName !== (contact.firstName || null) || input.lastName !== (contact.lastName || null)
+      ) {
+        await update.mutateAsync({ id: contact.id, input });
+      }
+      const inOrder = (list: CoAssign[]) => JSON.stringify([...list].sort((a, b) => a.companyId.localeCompare(b.companyId)));
+      if (inOrder(assignments) !== inOrder(savedAssignments(contact.companies))) {
+        // The full list: the server replaces the set.
+        await setCos.mutateAsync({ id: contact.id, companies: assignments });
+      }
       // Q51: send only the sections that changed (turning one on needs firm staff).
       const loaded = taxOptsQuery.data?.options;
       if (taxOpts && loaded) {

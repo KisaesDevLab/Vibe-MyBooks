@@ -13,12 +13,15 @@ import { renderRoute } from '../../../test-utils';
 
 const createMutateAsync = vi.fn();
 const updateMutate = vi.fn();
+const saveContact = vi.fn();
+const saveCompanies = vi.fn();
+const saveTaxOptions = vi.fn();
 const caps = { isOwner: true, isSuperAdmin: false };
 
 vi.mock('../../../providers/CompanyProvider', () => ({
   useCompanyContext: () => ({
     activeCompanyId: 'co-1', activeCompanyName: 'Alder Co',
-    companies: [{ id: 'co-1', businessName: 'Alder Co' }],
+    companies: [{ id: 'co-1', businessName: 'Alder Co' }, { id: 'co-2', businessName: 'Birch Co' }],
   }),
 }));
 vi.mock('../../../api/hooks/useFirmCapabilities', () => ({
@@ -36,6 +39,24 @@ vi.mock('../../../api/hooks/usePortalContacts', async (importOriginal) => {
   return {
     ...actual,
     useCreatePortalContact: () => ({ mutateAsync: createMutateAsync, isPending: false }),
+    usePortalContact: () => ({
+      isLoading: false,
+      data: {
+        contact: {
+          id: 'c1', email: 'dana@example.com', phone: null, firstName: 'Dana', lastName: null, status: 'active',
+          companies: ['co-1', 'co-2'].map((companyId) => ({
+            companyId, companyName: companyId, role: 'owner', assignable: true, financialsAccess: true, filesAccess: true, questionsForUsAccess: true,
+            bankingAccess: false, billPayAccess: false, categorizeAccess: false, taxEstimatesAccess: true,
+          })),
+        },
+      },
+    }),
+    useUpdatePortalContact: () => ({ mutateAsync: saveContact, isPending: false }),
+    useSetPortalContactCompanies: () => ({ mutateAsync: saveCompanies, isPending: false }),
+    usePortalContactTaxOptions: () => ({
+      data: { canGrant: true, options: { calculationSummary: true, quarterlyEstimates: true, paymentsOnRecord: true, pdfDownload: true } },
+    }),
+    useSetPortalContactTaxOptions: () => ({ mutateAsync: saveTaxOptions, isPending: false }),
     usePortalPracticeSettings: () => ({
       isLoading: false,
       data: {
@@ -59,12 +80,13 @@ vi.mock('../../../api/client', async (importOriginal) => {
   return { ...actual, apiClient: (...args: unknown[]) => apiClientMock(...args) };
 });
 
-import { AddContactModal, ResendInviteButton, SettingsTab } from './ClientPortalAdminPage';
+import { AddContactModal, EditContactModal, ResendInviteButton, SettingsTab } from './ClientPortalAdminPage';
 
 beforeEach(() => {
   createMutateAsync.mockReset();
   createMutateAsync.mockResolvedValue({ id: 'c1', outcome: 'created', invite: null });
   updateMutate.mockReset();
+  for (const m of [saveContact, saveCompanies, saveTaxOptions]) { m.mockReset(); m.mockResolvedValue({ ok: true }); }
   apiClientMock.mockReset();
   apiClientMock.mockResolvedValue({});
   caps.isOwner = true;
@@ -95,6 +117,43 @@ describe('Add Portal Contact', () => {
     fireEvent.submit(emailInput().closest('form')!);
     await waitFor(() => expect(createMutateAsync).toHaveBeenCalledTimes(1));
     expect(createMutateAsync.mock.calls[0]![0]).toMatchObject({ sendInvite: true });
+  });
+});
+
+describe('Edit Portal Contact', () => {
+  const onClose = vi.fn();
+  beforeEach(() => { onClose.mockReset(); });
+  const save = async () => {
+    fireEvent.submit(emailInput().closest('form')!);
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  };
+
+  it('takes a company away without saving the contact again', async () => {
+    renderRoute(<EditContactModal contactId="c1" onClose={onClose} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Birch Co' }));
+    await save();
+    expect(saveCompanies).toHaveBeenCalledTimes(1);
+    expect(saveCompanies.mock.calls[0]![0]).toMatchObject({ id: 'c1', companies: [{ companyId: 'co-1', financialsAccess: true }] });
+    expect(saveCompanies.mock.calls[0]![0].companies).toHaveLength(1);
+    expect(saveContact).not.toHaveBeenCalled();
+    expect(saveTaxOptions).not.toHaveBeenCalled();
+  });
+
+  it('saves only the details when only they changed', async () => {
+    renderRoute(<EditContactModal contactId="c1" onClose={onClose} />);
+    fireEvent.change(emailInput(), { target: { value: 'dana.r@example.com' } });
+    await save();
+    expect(saveContact).toHaveBeenCalledWith({ id: 'c1', input: { email: 'dana.r@example.com', phone: null, firstName: 'Dana', lastName: null } });
+    expect(saveCompanies).not.toHaveBeenCalled();
+  });
+
+  it('saves nothing when nothing changed, a company switched off and on again included', async () => {
+    renderRoute(<EditContactModal contactId="c1" onClose={onClose} />);
+    const flag = screen.getAllByRole('checkbox', { name: 'Can view financials' })[0]!;
+    fireEvent.click(flag);
+    fireEvent.click(flag);
+    await save();
+    for (const m of [saveContact, saveCompanies, saveTaxOptions]) expect(m).not.toHaveBeenCalled();
   });
 });
 
