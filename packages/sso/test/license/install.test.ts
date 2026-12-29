@@ -8,7 +8,7 @@
 
 import crypto from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import type { Server } from 'node:http';
+import http, { type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import { inspect } from 'node:util';
@@ -16,7 +16,7 @@ import path from 'node:path';
 import type { RequestHandler } from 'express';
 import jwt from 'jsonwebtoken';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GATED_TOOLS, GATE_RULES } from '../../src/license/gates.js';
+import { createGateMatcher, GATED_TOOLS, GATE_RULES } from '../../src/license/gates.js';
 import { withLicense } from '../../src/license/install.js';
 import type { LicenseAdmin, Status } from './views.test-support.js';
 import { DEVELOPER, FIRM, LINE, asking, idOf, keyFor } from './keys.test-support.js';
@@ -250,7 +250,8 @@ describe.skipIf(!run)('license on the running API', { timeout: 60_000 }, () => {
         saved: { key_id: idOf(5), saved_by: 'admin' }, seats: { used: 0, limit: 2 },
       });
       expect(JSON.stringify(saved.json)).not.toContain('VMF1.');
-      expect(await status('client')).toEqual({ asks: true, licensed_to: FIRM.name, read_only: null });
+      // The firm's name on its license is for staff only.
+      expect(await status('client')).toEqual({ asks: true, licensed_to: null, read_only: null });
       expect((await status('ann')).read_only).toBe("This is read-only. You don't have a Pro seat. Ask your MyBooks administrator for one.");
 
       expect((await admin('PUT', `/seats/${ids.ann}`)).view.people.find((p) => p.user_id === ids.ann)).toMatchObject({ has_seat: true, read_only: false });
@@ -347,6 +348,16 @@ describe.skipIf(!run)('license on the running API', { timeout: 60_000 }, () => {
       };
       expect(await pack('trial-balance')).not.toBe('LICENSE_READ_ONLY');
       expect(await pack('tax-estimate')).toBe('LICENSE_READ_ONLY');
+
+      // A finished one stays: its status and its file are the engine's to answer.
+      const [done] = await sql(
+        `INSERT INTO report_pack_runs (pack_id, tenant_id, company_id, status, requested_by, allow_tax_estimate)
+         SELECT id, tenant_id, company_id, 'succeeded', $2, true FROM report_packs WHERE tenant_id = $1 AND name = 'tax-estimate' RETURNING id`, [tenant, ids.ann]);
+      for (const url of [`/packs/runs/${String(done!['id'])}`, `/packs/runs/${String(done!['id'])}/pdf`]) {
+        const r = await call('ann', 'GET', `/api/v1/reports${url}`);
+        expect(r.status, url).not.toBe(403);
+        expect(createGateMatcher()('GET', `/api/v1/reports${url}`), url).toBeNull();
+      }
     });
 
     it('an API key is its owner: the same gate, and no way to manage the license', async () => {
@@ -432,6 +443,130 @@ describe.skipIf(!run)('license on the running API', { timeout: 60_000 }, () => {
       expect((await status('ann')).read_only).toContain("don't have a Pro seat");
     });
 
+    it('counts Team > Deactivate, which only switches off one company, once no company is left', async () => {
+      const make = async (name: string, homes: string[]) => {
+        const id = String((await sql(
+          `INSERT INTO users (tenant_id, email, password_hash, display_name, role, user_type) VALUES ($1, $2, 'x', $3, 'bookkeeper', 'staff') RETURNING id`,
+          [homes[0], `${name}-${tag}@example.com`, name]))[0]!['id']);
+        for (const t of homes) await sql(`INSERT INTO user_tenant_access (user_id, tenant_id, role) VALUES ($1, $2, 'bookkeeper')`, [id, t]);
+        return id;
+      };
+      const second = String((await sql(`INSERT INTO tenants (name, slug) VALUES ('Second', $1) RETURNING id`, [`lic3-${tag}`]))[0]!['id']);
+      const dee = await make('dee', [tenant]);
+      const eve = await make('eve', [tenant, second]);
+      await saveRow({ key: held(5), seats: [{ user_id: dee, assigned_at: 1 }, { user_id: eve, assigned_at: 2 }] });
+      clock = new Date('2027-06-01T12:00:00Z');
+      const seats = async () => (JSON.parse((await row())!) as { seats: { user_id: string }[] }).seats.map((s) => s.user_id);
+      const off = async (id: string) => expect((await call('admin', 'POST', `/api/v1/company/users/${id}/deactivate`, {})).status).toBe(200);
+      try {
+        await off(dee);
+        await off(eve);
+        expect(await sql('SELECT is_active FROM users WHERE id = $1', [dee])).toEqual([{ is_active: true }]); // the sign-in itself stays
+        const page = (await admin('GET')).view;
+        expect(await seats()).toEqual([eve]); // still works in the other company
+        expect(page.people.map((p) => p.user_id)).toContain(eve);
+        expect(page.people.map((p) => p.user_id)).not.toContain(dee);
+        expect((await admin('PUT', `/seats/${dee}`)).json.error?.code).toBe('LICENSE_SEAT_NO_USER');
+        expect((await admin('PUT', `/seats/${ids.bob}`)).status).toBe(200);
+        expect((await call('admin', 'POST', `/api/v1/company/users/${dee}/reactivate`, {})).status).toBe(200);
+        expect((await admin('GET')).view).toMatchObject({ status: 'ok', seats: { used: 2, limit: 2 } });
+        expect((await seats()).sort()).toEqual([eve, ids.bob].sort());
+
+        // The same answer as the engine's sign-in, in every combination.
+        const { resolveSignInContext } = await import('../../../../engine/packages/api/src/services/auth.service.js');
+        const set = (t: string, on: boolean | null) => sql('UPDATE user_tenant_access SET is_active = $3 WHERE user_id = $1 AND tenant_id = $2', [eve, t, on]);
+        for (const superAdmin of [false, true]) {
+          await sql('UPDATE users SET is_super_admin = $2 WHERE id = $1', [eve, superAdmin]);
+          for (const home of [true, false, null]) {
+            for (const other of [true, false, null]) {
+              await set(tenant, home);
+              await set(second, other);
+              const signsIn = 'tenantId' in (await resolveSignInContext({ id: eve, tenantId: tenant, role: 'bookkeeper', isSuperAdmin: superAdmin }));
+              expect((await admin('GET')).view.people.some((p) => p.user_id === eve), JSON.stringify({ superAdmin, home, other })).toBe(signsIn);
+            }
+          }
+        }
+      } finally {
+        await sql('UPDATE users SET is_active = false, is_super_admin = false WHERE id = ANY($1)', [[dee, eve]]);
+      }
+    });
+
+    it('a stored value that cannot be read does not break the page, and saving a key replaces it', async () => {
+      await sql(`INSERT INTO system_settings (key, value) VALUES ($1, 'nonsense')`, [SETTING]);
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      clock = new Date('2027-06-01T12:00:00Z');
+      const page = await admin('GET');
+      expect(page.status).toBe(200);
+      expect(page.view).toMatchObject({ key: null, saved: null, notice: { tone: 'error', text: expect.stringContaining("can't be read") } });
+      expect(await status('ann')).toEqual({ asks: true, licensed_to: null, read_only: null });
+      expect((await call('ann', 'POST', '/api/v1/practice/portal/contacts', contact())).status).toBeLessThan(300);
+      expect(log.mock.calls.filter((c) => String(c[0]).startsWith('[license]'))).toHaveLength(1); // said once
+      log.mockRestore();
+      for (const [m, sub] of [['DELETE', '/key'], ['PUT', `/seats/${ids.ann}`], ['DELETE', `/seats/${ids.ann}`]] as const) {
+        const r = await admin(m, sub);
+        expect([r.status, r.json.error?.code], `${m} ${sub}`).toEqual([409, 'LICENSE_UNREADABLE']);
+      }
+      expect(await row()).toBe('nonsense'); // only a key replaces it
+      expect((await admin('PUT', '/key', { key: keyFor(6) })).view).toMatchObject({ key: { key_id: idOf(6) } });
+      const now = JSON.parse((await row())!) as Record<string, unknown>;
+      expect(now).toMatchObject({ key: { text: keyFor(6) }, seats: [] });
+      expect(now).not.toHaveProperty('unreadable');
+      expect((await admin('PUT', `/seats/${ids.ann}`)).status).toBe(200);
+      expect(now['trial_started_on']).toBe('2027-06-01');
+      expect((await admin('GET')).view.trial).toMatchObject({ active: true, day: 1 }); // a new trial
+    });
+
+    it('a stored value that cannot be read can be replaced with the key in the mounted file, not with an older one', async () => {
+      await sql(`INSERT INTO system_settings (key, value) VALUES ($1, 'nonsense')`, [SETTING]);
+      clock = new Date('2027-06-01T12:00:00Z');
+      await writeFile(keyFile, `${keyFor(6)}\n`);
+      expect((await admin('PUT', '/key', { key: keyFor(5) })).json.error?.code).toBe('LICENSE_KEY_OLDER');
+      expect(await row()).toBe('nonsense');
+      const r = await admin('PUT', '/key', { key: keyFor(6) });
+      expect(r.status, JSON.stringify(r.json)).toBe(200);
+      expect(r.view).toMatchObject({ key: { key_id: idOf(6) }, saved: { key_id: idOf(6), saved_by: 'admin' } });
+      expect(JSON.parse((await row())!)).toMatchObject({ key: { text: keyFor(6) } });
+      // Once it can be read again, the same key is refused as before.
+      expect((await admin('PUT', '/key', { key: keyFor(6) })).json.error?.code).toBe('LICENSE_KEY_SAME');
+    });
+
+    it('refuses the same requests with a doubled slash, capitals, a slash at the end or a full address', async () => {
+      await saveRow({});
+      clock = new Date('2027-06-01T12:00:00Z');
+      for (const url of [
+        '/api/v1/practice/portal//contacts', '/api/v1/practice/portal/contacts/', '/API/v1/Practice/Portal//Contacts/',
+        '/api/v1/practice/reports//templates/import-stock', '/api/v1/tax-estimator//taxpayers', `/api/v1/tb//fs//reports/${crypto.randomUUID()}/versions/1/publish`,
+      ]) {
+        const r = await call('ann', 'POST', url, contact());
+        expect([r.status, r.json.error?.code], url).toEqual([403, 'LICENSE_READ_ONLY']);
+      }
+      for (const url of ['/api/v1/practice/portal//contacts', '/api/v1/tax-estimator/taxpayers']) {
+        expect((await call(null, 'POST', url, contact())).status, url).toBe(401); // without a sign-in, still answered
+      }
+      // A full address in the request line, which fetch never sends.
+      const raw = (requestLine: string) => new Promise<[number | undefined, string | undefined]>((resolve, reject) => {
+        const body = JSON.stringify(contact());
+        const req = http.request({
+          host: '127.0.0.1', port: (server.address() as AddressInfo).port, method: 'POST', path: requestLine,
+          headers: { authorization: `Bearer ${token('ann')}`, 'x-company-id': company, 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) },
+        }, (res) => {
+          let text = '';
+          res.on('data', (d: Buffer) => { text += d.toString(); });
+          res.on('end', () => { resolve([res.statusCode, (JSON.parse(text) as { error?: { code?: string } }).error?.code]); });
+        });
+        req.on('error', reject);
+        req.end(body);
+      });
+      for (const line of ['http://x/api/v1/practice/portal/contacts', 'http://x/api/v1/practice/portal//contacts', 'HTTP://x:1/API/v1/tax-estimator/taxpayers/?a=1']) {
+        expect(await raw(line), line).toEqual([403, 'LICENSE_READ_ONLY']);
+      }
+      await sql('DELETE FROM system_settings WHERE key = $1', [SETTING]); // a new trial: the route itself does take that form
+      expect((await raw('http://x/api/v1/practice/portal//contacts'))[0]).toBeLessThan(300);
+      await saveRow({});
+      const head = await call('ann', 'HEAD', '/api/v1/reports//tax-estimate');
+      expect(head.status).toBe(403);
+    });
+
     it('keeps the seat of a person who still has another active sign-in', async () => {
       await saveRow({ key: held(5), seats: [{ user_id: ids.ann, assigned_at: 7 }] });
       clock = new Date('2027-06-01T12:00:00Z');
@@ -488,15 +623,6 @@ describe.skipIf(!run)('license on the running API', { timeout: 60_000 }, () => {
       expect((await status('ann'))).not.toHaveProperty('notice');
       expect((await status('ann'))).not.toHaveProperty('buy_url');
       expect((await admin('GET')).headers.get('cache-control')).toBe('no-store');
-    });
-
-    it('a stored value it cannot read is not overwritten', async () => {
-      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
-      await sql(`INSERT INTO system_settings (key, value) VALUES ($1, 'damaged')`, [SETTING]);
-      expect((await call('ann', 'POST', '/api/v1/practice/portal/contacts', contact())).status).toBeLessThan(300);
-      expect(await row()).toBe('damaged');
-      expect(JSON.stringify(log.mock.calls)).toContain('[license]');
-      log.mockRestore();
     });
   });
 });

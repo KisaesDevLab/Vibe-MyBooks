@@ -67,6 +67,7 @@ async function installLicense(options: LicenseOptions): Promise<LicenseService |
   }
 
   const { db } = await import('../../../../engine/packages/api/src/db/index.js');
+  const { isDesktop } = await import('../../../../engine/packages/api/src/desktop/profile.js');
   const { systemSettings } = await import('../../../../engine/packages/api/src/db/schema/index.js');
   const { auditLog } = await import('../../../../engine/packages/api/src/middleware/audit.js');
   const { errorSummaryForLog } = await import('../../../../engine/packages/api/src/utils/log-safe.js');
@@ -75,12 +76,34 @@ async function installLicense(options: LicenseOptions): Promise<LicenseService |
   const contacts = await import('../../../../engine/packages/api/src/services/portal-contact.service.js');
   type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
+  type Access = { tenantId: string; isActive: boolean | null };
+  const accessOf = async (userIds: string[]): Promise<Map<string, Access[]>> => {
+    const byUser = new Map<string, Access[]>();
+    if (userIds.length === 0) return byUser;
+    const rows = await db.query.userTenantAccess.findMany({
+      columns: { userId: true, tenantId: true, isActive: true },
+      where: (t, { inArray }) => inArray(t.userId, userIds),
+    });
+    for (const r of rows) byUser.set(r.userId, [...(byUser.get(r.userId) ?? []), r]);
+    return byUser;
+  };
+  /**
+   * Whether a sign-in opens any company: the engine's own rule
+   * (auth.service resolveSignInContext), for many people in one query.
+   * Team > Deactivate only switches off the access to that company.
+   */
+  const canSignIn = (u: { tenantId: string; isSuperAdmin: boolean | null }, access: readonly Access[]): boolean => {
+    if (isDesktop() || u.isSuperAdmin) return true;
+    const home = access.find((a) => a.tenantId === u.tenantId);
+    return !home || home.isActive !== false || access.some((a) => a.isActive === true);
+  };
+
   const columns = { id: true, tenantId: true, email: true, displayName: true, userType: true, isSuperAdmin: true, isActive: true } as const;
-  const row = (u: { id: string; tenantId: string; email: string; displayName: string | null; userType: string; isSuperAdmin: boolean | null; isActive: boolean | null }): UserRow => ({
+  const row = (u: { id: string; tenantId: string; email: string; displayName: string | null; userType: string; isSuperAdmin: boolean | null; isActive: boolean | null }, access: readonly Access[]): UserRow => ({
     id: u.id, tenantId: u.tenantId, email: u.email, name: u.displayName?.trim() || u.email,
     // An AI connection's own user ('agent') takes no seat either: the firm's license has to cover it.
     userType: u.userType === 'staff' ? 'staff' : 'client',
-    isSuperAdmin: !!u.isSuperAdmin, isActive: u.isActive !== false,
+    isSuperAdmin: !!u.isSuperAdmin, isActive: u.isActive !== false && canSignIn(u, access),
   });
 
   /**
@@ -100,6 +123,7 @@ async function installLicense(options: LicenseOptions): Promise<LicenseService |
   };
 
   const service = createLicenseService<Tx>({
+    warn,
     licensing: rules,
     keyFile: options.keyFile?.trim() || DEFAULT_KEY_FILE,
     now: options.now ?? (() => new Date()),
@@ -117,14 +141,18 @@ async function installLicense(options: LicenseOptions): Promise<LicenseService |
       })),
     }),
     users: {
-      staff: async () => (await db.query.users.findMany({
-        columns,
-        where: (u, { and, eq, ne }) => and(eq(u.userType, 'staff'), ne(u.isActive, false)),
-        orderBy: (u, { asc }) => [asc(u.displayName), asc(u.createdAt)],
-      })).map(row),
+      staff: async () => {
+        const staff = await db.query.users.findMany({
+          columns,
+          where: (u, { and, eq, ne }) => and(eq(u.userType, 'staff'), ne(u.isActive, false)),
+          orderBy: (u, { asc }) => [asc(u.displayName), asc(u.createdAt)],
+        });
+        const access = await accessOf(staff.map((u) => u.id));
+        return staff.map((u) => row(u, access.get(u.id) ?? [])).filter((u) => u.isActive);
+      },
       byId: async (id) => {
         const u = await db.query.users.findFirst({ columns, where: (t, { eq }) => eq(t.id, id) });
-        return u ? row(u) : null;
+        return u ? row(u, (await accessOf([u.id])).get(u.id) ?? []) : null;
       },
     },
     audit: (tx, r) => auditLog(r.actor.tenantId, r.action, r.entityType, r.entityId, r.before, r.after, r.actor.userId ?? undefined, tx),

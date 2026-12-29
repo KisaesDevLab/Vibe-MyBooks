@@ -34,11 +34,12 @@ export interface UserRow {
   name: string;
   userType: 'staff' | 'client';
   isSuperAdmin: boolean;
+  /** Can still sign in somewhere. */
   isActive: boolean;
 }
 
 export interface UserLookup {
-  /** Every active staff sign-in on the install, by name. */
+  /** Every staff sign-in that can still open a company, by name. */
   staff(): Promise<UserRow[]>;
   byId(id: string): Promise<UserRow | null>;
 }
@@ -98,6 +99,7 @@ export interface AdminView {
 
 export interface OwnView {
   asks: true;
+  /** The firm's name, for staff only. */
   licensed_to: string | null;
   read_only: string | null;
   /** Administrators only. */
@@ -126,16 +128,25 @@ export interface ServiceDeps<Tx> {
   audit: Audit<Tx>;
   keyFile: string;
   now: () => Date;
+  /** For the server log; never given the key's text. */
+  warn(message: string): void;
 }
 
 const lower = (s: string): string => s.trim().toLowerCase();
 
+const UNREADABLE_NOTICE = { tone: 'error', text: "The saved license can't be read. Save your license key again, then give out the Pro seats." } as const;
+/** Only a new key replaces a value that can't be read. */
+function readable(s: StoredLicense): void {
+  if (s.unreadable) throw new LicenseRefusal(409, 'LICENSE_UNREADABLE', "The saved license can't be read. Save your license key again first.");
+}
+
 export function createLicenseService<Tx>(deps: ServiceDeps<Tx>): LicenseService {
   const { licensing: l, store, users, audit, keyFile, now } = deps;
   const today = (): string => now().toISOString().slice(0, 10);
+  let warned = false;
 
   async function startTrial(): Promise<void> {
-    await store.update((s) => (s.trial_started_on === null ? { ...s, trial_started_on: today() } : undefined));
+    await store.update((s) => (s.trial_started_on === null && !s.unreadable ? { ...s, trial_started_on: today() } : undefined));
   }
 
   /**
@@ -179,7 +190,9 @@ export function createLicenseService<Tx>(deps: ServiceDeps<Tx>): LicenseService 
   /** The state today. Starts the trial if nobody has signed in before, and keeps the grace start. */
   async function current(): Promise<{ stored: StoredLicense; snapshot: Snapshot; staff: UserRow[]; fileProblem: boolean }> {
     let stored = await store.read();
-    if (stored.trial_started_on === null) {
+    if (stored.unreadable && !warned) deps.warn("the stored license can't be read; save the license key again");
+    warned = !!stored.unreadable;
+    if (stored.trial_started_on === null && !stored.unreadable) {
       await startTrial();
       stored = await store.read();
     }
@@ -188,7 +201,7 @@ export function createLicenseService<Tx>(deps: ServiceDeps<Tx>): LicenseService 
     const day = today();
     const snapshot = evaluate({ licensing: l, stored, fileKey: file.text, staff, today: day });
     const grace = snapshot.grace_to_store;
-    if (grace) {
+    if (grace && !stored.unreadable) {
       await store.update((s) => {
         // Another process may have been here first: its start date stays.
         if (grace.started_on !== null && s.grace[grace.firm_id] !== undefined) return undefined;
@@ -211,20 +224,20 @@ export function createLicenseService<Tx>(deps: ServiceDeps<Tx>): LicenseService 
     hasStaff: async () => (await users.staff()).length > 0,
 
     async ownView(userId) {
-      const [{ snapshot }, user] = await Promise.all([current(), users.byId(userId)]);
-      const reason = user ? readOnlyReason(snapshot, person(user)) : null;
+      const [{ stored, snapshot }, user] = await Promise.all([current(), users.byId(userId)]);
+      const reason = user && !stored.unreadable ? readOnlyReason(snapshot, person(user)) : null;
       const isAdmin = !!user?.isSuperAdmin;
       return {
         asks: true,
-        licensed_to: snapshot.held?.payload.firm.name ?? null,
+        licensed_to: user?.userType === 'staff' ? (snapshot.held?.payload.firm.name ?? null) : null,
         read_only: reason && readOnlyMessage(reason, isAdmin),
-        ...(isAdmin ? { notice: adminNotice(snapshot), buy_url: BUY_URL } : {}),
+        ...(isAdmin ? { notice: stored.unreadable ? UNREADABLE_NOTICE : adminNotice(snapshot), buy_url: BUY_URL } : {}),
       };
     },
 
     async refusalFor(userId) {
-      const [{ snapshot }, user] = await Promise.all([current(), users.byId(userId)]);
-      if (!user) return null; // the route's own checks answer
+      const [{ stored, snapshot }, user] = await Promise.all([current(), users.byId(userId)]);
+      if (!user || stored.unreadable) return null; // no user: the route's own checks answer
       const reason = readOnlyReason(snapshot, person(user));
       return reason && { message: readOnlyMessage(reason, user.isSuperAdmin), isAdmin: user.isSuperAdmin };
     },
@@ -275,7 +288,7 @@ export function createLicenseService<Tx>(deps: ServiceDeps<Tx>): LicenseService 
         seats: { used: snapshot.seats_used, limit: snapshot.seats_limit },
         people,
         problems,
-        notice: adminNotice(snapshot),
+        notice: stored.unreadable ? UNREADABLE_NOTICE : adminNotice(snapshot),
         buy_url: BUY_URL,
       };
     },
@@ -290,7 +303,9 @@ export function createLicenseService<Tx>(deps: ServiceDeps<Tx>): LicenseService 
       const file = await readKeyFile(keyFile);
       await store.update(async (s, tx) => {
         const { held } = heldKey(l, { page: s.key?.text ?? null, file: file.text });
-        if (held && !newerKey(payload, held.payload)) {
+        // With nothing readable saved, the key in the mounted file may be saved here too.
+        const sameAsFile = !!s.unreadable && file.text?.trim() === text;
+        if (held && !sameAsFile && !newerKey(payload, held.payload)) {
           throw held.payload.key_id === payload.key_id
             ? new LicenseRefusal(409, 'LICENSE_KEY_SAME', 'This license key is already in use.')
             : new LicenseRefusal(409, 'LICENSE_KEY_OLDER', `This license key is older than the one in use (${held.payload.key_id}). Use the newest key from your firm page.`);
@@ -301,12 +316,14 @@ export function createLicenseService<Tx>(deps: ServiceDeps<Tx>): LicenseService 
           before: old?.ok ? { key_id: old.payload.key_id } : null,
           after: { key_id: payload.key_id, issued: payload.issued, seq: payload.seq },
         });
-        return { ...s, key: { text, saved_at: now().toISOString(), saved_by: actor.userId } };
+        const { unreadable: _replaced, ...rest } = s;
+        return { ...rest, key: { text, saved_at: now().toISOString(), saved_by: actor.userId } };
       });
     },
 
     async removeKey(actor) {
       await store.update(async (s, tx) => {
+        readable(s);
         if (!s.key) throw new LicenseRefusal(404, 'LICENSE_KEY_NONE', 'No license key is saved here.');
         const old = checkKey(l, s.key.text);
         await audit(tx, {
@@ -324,6 +341,7 @@ export function createLicenseService<Tx>(deps: ServiceDeps<Tx>): LicenseService 
       }
       const mine = sameEmail(await users.staff(), user);
       await store.update(async (s, tx) => {
+        readable(s);
         if (s.seats.some((x) => mine.has(x.user_id))) return undefined;
         await audit(tx, {
           actor, action: 'create', entityType: 'pro_seat', entityId: user.id,
@@ -337,6 +355,7 @@ export function createLicenseService<Tx>(deps: ServiceDeps<Tx>): LicenseService 
       const user = await users.byId(userId);
       const mine = user ? sameEmail(await users.staff(), user) : new Set([userId]);
       await store.update(async (s, tx) => {
+        readable(s);
         const rest = s.seats.filter((x) => !mine.has(x.user_id));
         if (rest.length === s.seats.length) return undefined;
         await audit(tx, {

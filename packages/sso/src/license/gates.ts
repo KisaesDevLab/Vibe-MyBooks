@@ -17,7 +17,7 @@
  * exports of the books).
  */
 
-import express, { type Request, type RequestHandler, type Router } from 'express';
+import express, { type Request, type RequestHandler, type Response } from 'express';
 
 export type Feature = 'client_portal' | 'report_packages' | 'tax_estimator';
 
@@ -177,15 +177,43 @@ export const GATED_TOOLS: Readonly<Record<string, Feature>> = {
   publish_report_package: 'report_packages',
 };
 
-/** The table as an Express router: `gate` runs on a covered request, and nothing runs on any other. */
-export function gateRouter(gate: (rule: GateRule) => RequestHandler): Router {
+export interface GateMatch {
+  rule: GateRule;
+  params: Record<string, string>;
+}
+
+/**
+ * Finds the rule for a request, or null. Express itself does the matching, so
+ * capitals, a slash at the end, encoded ids and HEAD count as they do for the
+ * engine's routes. A router mounted under a prefix also accepts one extra
+ * slash after it, so repeated slashes count as one here.
+ */
+export function createGateMatcher(): (method: string, pathname: string) => GateMatch | null {
+  let found: GateMatch | null = null;
   const router = express.Router();
   for (const r of GATE_RULES) {
-    const handler = gate(r);
     for (const method of r.methods) {
       // `/contacts/:id` also matches `/contacts/import`; each has its own method, so none is shadowed.
-      router[method](r.path, (req, res, next) => (r.free?.(req) ? next('router') : handler(req, res, next)));
+      router[method](r.path, (req) => { found = { rule: r, params: { ...req.params } }; });
     }
   }
-  return router;
+  return (method, pathname) => {
+    if (method === 'OPTIONS') return null;
+    found = null;
+    // Nothing in this router waits, so the answer is there when the call returns.
+    // A path that can't be decoded matches nothing; the engine refuses it.
+    router({ method, url: pathname.replace(/\/{2,}/g, '/') } as Request, {} as Response, () => {});
+    return found;
+  };
+}
+
+/** The table as one handler: `gate` runs on a covered request, and nothing runs on any other. */
+export function gateHandler(gate: (match: GateMatch) => RequestHandler): RequestHandler {
+  const match = createGateMatcher();
+  return (req, res, next) => {
+    const found = match(req.method, req.path);
+    if (!found || found.rule.free?.(req)) return next();
+    // Returned, so that Express answers when an async handler fails (a request without a sign-in).
+    return gate(found)(req, res, next);
+  };
 }

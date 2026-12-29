@@ -30,7 +30,7 @@ const storedSchema = z.object({
   grace: z.record(z.string(), date),
 });
 
-/** Throws on a value it can't read, rather than replacing someone's key and seats with nothing. */
+/** A value that can't be read comes back empty and marked, so that only saving a key replaces it. */
 export function parseStored(value: string | undefined): StoredLicense {
   if (!value) return EMPTY;
   let json: unknown;
@@ -40,8 +40,7 @@ export function parseStored(value: string | undefined): StoredLicense {
     json = undefined;
   }
   const r = storedSchema.safeParse(json);
-  if (!r.success) throw new Error(`the stored license (system_settings "${SETTING_KEY}") can't be read`);
-  return r.data;
+  return r.success ? r.data : { ...EMPTY, unreadable: true };
 }
 
 /**

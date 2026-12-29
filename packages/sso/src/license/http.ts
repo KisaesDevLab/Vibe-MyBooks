@@ -18,7 +18,7 @@
 
 import express, { type Request, type RequestHandler, type Response, type Router } from 'express';
 import { z } from 'zod/v4';
-import { gateRouter, narrowsCompanyAccess, type CompanyAccess, type GateRule } from './gates.js';
+import { gateHandler, narrowsCompanyAccess, type CompanyAccess, type GateMatch } from './gates.js';
 import { LicenseRefusal, type Actor, type LicenseService } from './service.js';
 import { BUY_URL } from './state.js';
 import { MAX_KEY_TEXT } from './store.js';
@@ -108,17 +108,17 @@ export function proGate(
     companyAccess: (tenantId: string, contactId: string) => Promise<readonly CompanyAccess[]>;
     warn: (message: string, err: unknown) => void;
   },
-): Router {
-  const check = (rule: GateRule): RequestHandler => async (req, res, next) => {
+): RequestHandler {
+  const check = ({ rule, params }: GateMatch): RequestHandler => async (req, res, next) => {
     let refusal: Awaited<ReturnType<LicenseService['refusalFor']>>;
     try {
-      if (rule.onlyIf === 'pack_has_tax_estimate' && !(await deps.packHasTaxEstimate(req.params['id'] ?? ''))) {
+      if (rule.onlyIf === 'pack_has_tax_estimate' && !(await deps.packHasTaxEstimate(params['id'] ?? ''))) {
         next();
         return;
       }
       refusal = await service.refusalFor(req.userId);
       if (refusal && rule.freeIf === 'narrows_company_access'
-        && narrowsCompanyAccess(await deps.companyAccess(req.tenantId, req.params['id'] ?? ''), req.body)) refusal = null;
+        && narrowsCompanyAccess(await deps.companyAccess(req.tenantId, params['id'] ?? ''), req.body)) refusal = null;
     } catch (err) {
       deps.warn('the license could not be checked', err);
       next();
@@ -138,8 +138,8 @@ export function proGate(
     });
   };
   // authenticate() runs once per request; the route's own call is then a no-op.
-  return gateRouter((rule) => {
-    const checkRule = check(rule);
+  return gateHandler((match) => {
+    const checkRule = check(match);
     return (req, res, next) => auth.authenticate(req, res, (err?: unknown) => (err ? next(err) : checkRule(req, res, next)));
   });
 }

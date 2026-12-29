@@ -96,6 +96,8 @@ export interface StoredLicense {
   seats: Seat[];
   /** The start of the running grace period, by the key's `firm.id`. */
   grace: Record<string, string>;
+  /** What is stored can't be read; the rest is then empty. Never stored itself. */
+  unreadable?: true;
 }
 
 /** An active staff sign-in. One person can have several, one per company, with the same email. */

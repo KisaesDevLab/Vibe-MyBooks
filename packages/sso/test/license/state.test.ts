@@ -183,10 +183,11 @@ describe('storage', () => {
     expect(await readKeyFile(path.join(dir, 'folder.vmf'))).toEqual({ text: null, problem: false });
   });
 
-  it('never replaces a stored value it cannot read', () => {
+  it('marks a stored value it cannot read', () => {
     expect(parseStored(undefined)).toEqual({ trial_started_on: null, key: null, seats: [], grace: {} });
     expect(parseStored('')).toEqual(parseStored(undefined));
-    expect(() => parseStored('{"seats":1}')).toThrow(/can't be read/);
-    expect(() => parseStored('nonsense')).toThrow(/can't be read/);
+    for (const bad of ['{"seats":1}', 'nonsense', '[]', 'null']) {
+      expect(parseStored(bad)).toEqual({ trial_started_on: null, key: null, seats: [], grace: {}, unreadable: true });
+    }
   });
 });
