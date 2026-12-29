@@ -11,6 +11,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
+import { inspect } from 'node:util';
 import path from 'node:path';
 import type { RequestHandler } from 'express';
 import jwt from 'jsonwebtoken';
@@ -376,6 +377,95 @@ describe.skipIf(!run)('license on the running API', { timeout: 60_000 }, () => {
       await saveRow({ key: held(5) });
       expect((await admin('GET')).view.people.map((p) => p.user_id)).not.toContain(agent!['id']);
       expect((await admin('PUT', `/seats/${String(agent!['id'])}`)).status).toBeGreaterThanOrEqual(400);
+    });
+
+    it('the key never gets into a log, when saving fails or the request is broken', async () => {
+      await saveRow({ key: held(5), seats: [{ user_id: ids.ann, assigned_at: 1 }] });
+      clock = new Date('2027-06-01T12:00:00Z');
+      const key = keyFor(6);
+      const logged: string[] = [];
+      const log = (...parts: unknown[]) => { logged.push(parts.map((p) => (typeof p === 'string' ? p : inspect(p, { depth: 10, maxStringLength: null }))).join(' ')); };
+      const spies = (['error', 'warn', 'log', 'info', 'debug'] as const).map((m) => vi.spyOn(console, m).mockImplementation(log));
+      const stderr = vi.spyOn(process.stderr, 'write').mockImplementation((s) => { log(String(s)); return true; });
+      const stdout = vi.mocked(process.stdout.write).mock.calls.length;
+      await sql(`CREATE FUNCTION license_test_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.value LIKE '%VMF1%' THEN RAISE EXCEPTION 'no space left'; END IF; RETURN NEW; END $$`);
+      await sql(`CREATE TRIGGER license_test_fail BEFORE INSERT OR UPDATE ON system_settings FOR EACH ROW EXECUTE FUNCTION license_test_fail()`);
+      try {
+        const failed = await admin('PUT', '/key', { key });
+        expect([failed.status, failed.json.error?.code]).toEqual([500, 'INTERNAL_ERROR']);
+        // The start of a grace period is saved in the same row, on anyone's request.
+        await sql('ALTER TABLE system_settings DISABLE TRIGGER license_test_fail');
+        await saveRow({ key: held(5, [{ ...LINE, seats: 1 }]), seats: [{ user_id: ids.ann, assigned_at: 1 }, { user_id: ids.bob, assigned_at: 2 }] });
+        await sql('ALTER TABLE system_settings ENABLE TRIGGER license_test_fail');
+        expect((await call('ann', 'POST', '/api/v1/practice/portal/contacts', contact())).json.error?.code).not.toBe('LICENSE_READ_ONLY');
+        const broken = await fetch(`${base}/api/v1/admin/license/key`, {
+          method: 'PUT', headers: { authorization: `Bearer ${token('admin')}`, 'content-type': 'application/json' }, body: `{"key": "${key}"`,
+        });
+        expect([broken.status, ((await broken.json()) as { error: { code: string } }).error.code]).toEqual([400, 'INVALID_JSON']);
+      } finally {
+        await sql('DROP TRIGGER license_test_fail ON system_settings');
+        await sql('DROP FUNCTION license_test_fail()');
+        for (const s of [...spies, stderr]) s.mockRestore();
+      }
+      const text = [...logged, ...vi.mocked(process.stdout.write).mock.calls.slice(stdout).map((c) => String(c[0]))].join('\n');
+      expect(text).toContain('the license could not be read or saved');
+      expect(text).toContain('/api/v1/admin/license/key'); // the request log is in here too
+      expect(text).not.toContain('VMF1');
+      for (const part of [...key.split('.').slice(1), ...held(5).text.split('.').slice(1)]) expect(text).not.toContain(part.slice(0, 24));
+    });
+
+    it('gives back the seat of a deactivated person, so their return pushes nobody out', async () => {
+      await saveRow({ key: held(5), seats: [{ user_id: ids.ann, assigned_at: 1 }, { user_id: ids.bob, assigned_at: 2 }] });
+      clock = new Date('2027-06-01T12:00:00Z');
+      const seats = async () => (JSON.parse((await row())!) as { seats: { user_id: string }[] }).seats.map((s) => s.user_id);
+      try {
+        await sql('UPDATE users SET is_active = false WHERE id = $1', [ids.ann]);
+        await status('bob');
+        expect(await seats()).toEqual([ids.bob]);
+        expect((await audits()).at(-1)).toMatchObject({ action: 'delete', entity_type: 'pro_seat', entity_id: ids.ann, user_id: null, a: expect.stringContaining('deactivated') });
+        expect((await admin('PUT', `/seats/${ids.admin}`)).status).toBe(200);
+      } finally {
+        await sql('UPDATE users SET is_active = true WHERE id = $1', [ids.ann]);
+      }
+      expect((await admin('GET')).view).toMatchObject({ status: 'ok', seats: { used: 2, limit: 2 } });
+      expect((await status('bob')).read_only).toBeNull();
+      expect((await status('ann')).read_only).toContain("don't have a Pro seat");
+    });
+
+    it('keeps the seat of a person who still has another active sign-in', async () => {
+      await saveRow({ key: held(5), seats: [{ user_id: ids.ann, assigned_at: 7 }] });
+      clock = new Date('2027-06-01T12:00:00Z');
+      const other = String((await sql(`INSERT INTO tenants (name, slug) VALUES ('Other', $1) RETURNING id`, [`lic2-${tag}`]))[0]!['id']);
+      const twin = String((await sql(
+        `INSERT INTO users (tenant_id, email, password_hash, display_name, role, user_type) VALUES ($1, $2, 'x', 'ann', 'owner', 'staff') RETURNING id`,
+        [other, `ANN-${tag}@example.com`]))[0]!['id']);
+      try {
+        await sql('UPDATE users SET is_active = false WHERE id = $1', [ids.ann]);
+        await status('bob');
+        expect(JSON.parse((await row())!)).toMatchObject({ seats: [{ user_id: twin, assigned_at: 7 }] });
+      } finally {
+        await sql('UPDATE users SET is_active = true WHERE id = $1', [ids.ann]);
+        await sql('UPDATE users SET is_active = false WHERE id = $1', [twin]);
+      }
+    });
+
+    it('lets staff narrow what a client login sees after the trial, and not widen it', async () => {
+      await saveRow({});
+      clock = new Date('2027-03-01T12:00:00Z');
+      const made = await call('ann', 'POST', '/api/v1/practice/portal/contacts', {
+        ...contact(), companies: [{ companyId: company, role: 'owner', financialsAccess: true, filesAccess: true }],
+      });
+      const id = String(made.json['id'] ?? (made.json['contact'] as { id?: string } | undefined)?.id);
+      clock = new Date('2027-06-01T12:00:00Z');
+      const set = async (o: object) => {
+        const r = await call('ann', 'PUT', `/api/v1/practice/portal/contacts/${id}/companies`, { companies: [{ companyId: company, role: 'owner', ...o }] });
+        return [r.status, r.json.error?.code];
+      };
+      expect(await set({ financialsAccess: true, billPayAccess: true })).toEqual([403, 'LICENSE_READ_ONLY']);
+      expect(await set({ financialsAccess: false, filesAccess: true })).toEqual([200, undefined]);
+      expect(await set({ financialsAccess: true, filesAccess: true })).toEqual([403, 'LICENSE_READ_ONLY']);
+      expect((await call('ann', 'PUT', `/api/v1/practice/portal/contacts/${id}/tax-estimate-options`, { pdfDownload: false })).status).toBe(200);
+      expect((await call('ann', 'PUT', `/api/v1/practice/portal/contacts/${id}/tax-estimate-options`, { pdfDownload: true })).json.error?.code).toBe('LICENSE_READ_ONLY');
     });
 
     it('only a super admin in their own session manages it, and bodies are strict', async () => {

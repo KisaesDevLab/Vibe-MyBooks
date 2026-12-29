@@ -18,7 +18,7 @@
 
 import express, { type Request, type RequestHandler, type Response, type Router } from 'express';
 import { z } from 'zod/v4';
-import { gateRouter, type GateRule } from './gates.js';
+import { gateRouter, narrowsCompanyAccess, type CompanyAccess, type GateRule } from './gates.js';
 import { LicenseRefusal, type Actor, type LicenseService } from './service.js';
 import { BUY_URL } from './state.js';
 import { MAX_KEY_TEXT } from './store.js';
@@ -102,7 +102,12 @@ export const READ_ONLY_CODE = 'LICENSE_READ_ONLY';
 export function proGate(
   service: Pick<LicenseService, 'refusalFor'>,
   auth: Pick<EngineAuth, 'authenticate'>,
-  deps: { packHasTaxEstimate: (packId: string) => Promise<boolean>; warn: (message: string, err: unknown) => void },
+  deps: {
+    packHasTaxEstimate: (packId: string) => Promise<boolean>;
+    /** The company assignments a client login has now. */
+    companyAccess: (tenantId: string, contactId: string) => Promise<readonly CompanyAccess[]>;
+    warn: (message: string, err: unknown) => void;
+  },
 ): Router {
   const check = (rule: GateRule): RequestHandler => async (req, res, next) => {
     let refusal: Awaited<ReturnType<LicenseService['refusalFor']>>;
@@ -112,6 +117,8 @@ export function proGate(
         return;
       }
       refusal = await service.refusalFor(req.userId);
+      if (refusal && rule.freeIf === 'narrows_company_access'
+        && narrowsCompanyAccess(await deps.companyAccess(req.tenantId, req.params['id'] ?? ''), req.body)) refusal = null;
     } catch (err) {
       deps.warn('the license could not be checked', err);
       next();

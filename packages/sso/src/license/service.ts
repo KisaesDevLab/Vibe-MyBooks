@@ -29,6 +29,7 @@ import { lineFor, newerKey } from './vmf/index.js';
 /** A staff or external sign-in, as the License page and the gate need it. */
 export interface UserRow {
   id: string;
+  tenantId: string;
   email: string;
   name: string;
   userType: 'staff' | 'client';
@@ -46,7 +47,8 @@ export interface UserLookup {
 export type Audit<Tx> = (
   tx: Tx,
   row: {
-    actor: Actor;
+    /** No user: the app itself. */
+    actor: { userId: string | null; tenantId: string };
     action: 'create' | 'update' | 'delete';
     entityType: 'license_key' | 'pro_seat';
     entityId: string | null;
@@ -136,6 +138,44 @@ export function createLicenseService<Tx>(deps: ServiceDeps<Tx>): LicenseService 
     await store.update((s) => (s.trial_started_on === null ? { ...s, trial_started_on: today() } : undefined));
   }
 
+  /**
+   * Gives back the seats of people who no longer have an active staff sign-in,
+   * so someone who returns later asks for a seat again and doesn't push out a
+   * colleague who got one since. A person with another active sign-in keeps
+   * theirs there. The app asks for the state on every page, so this happens
+   * soon after the person is deactivated.
+   */
+  async function returnSeats(stored: StoredLicense, staff: readonly UserRow[]): Promise<boolean> {
+    const active = new Set(staff.map((s) => s.id));
+    const gone = stored.seats.filter((s) => !active.has(s.user_id));
+    if (gone.length === 0) return false;
+    const left = new Map(await Promise.all(gone.map(async (s) => [s.user_id, await users.byId(s.user_id)] as const)));
+    await store.update(async (s, tx) => {
+      const seats: StoredLicense['seats'] = [];
+      for (const seat of s.seats) {
+        const user = left.get(seat.user_id);
+        // Not one of them, or back again in this moment.
+        if (user === undefined || (user?.isActive && user.userType === 'staff')) {
+          seats.push(seat);
+          continue;
+        }
+        const other = user && staff.find((x) => lower(x.email) === lower(user.email));
+        if (other) {
+          seats.push({ ...seat, user_id: other.id });
+          continue;
+        }
+        if (user) {
+          await audit(tx, {
+            actor: { userId: null, tenantId: user.tenantId }, action: 'delete', entityType: 'pro_seat', entityId: user.id,
+            before: { user_id: user.id, email: user.email }, after: { reason: 'deactivated' },
+          });
+        }
+      }
+      return { ...s, seats };
+    });
+    return true;
+  }
+
   /** The state today. Starts the trial if nobody has signed in before, and keeps the grace start. */
   async function current(): Promise<{ stored: StoredLicense; snapshot: Snapshot; staff: UserRow[]; fileProblem: boolean }> {
     let stored = await store.read();
@@ -144,6 +184,7 @@ export function createLicenseService<Tx>(deps: ServiceDeps<Tx>): LicenseService 
       stored = await store.read();
     }
     const [staff, file] = await Promise.all([users.staff(), readKeyFile(keyFile)]);
+    if (await returnSeats(stored, staff)) stored = await store.read();
     const day = today();
     const snapshot = evaluate({ licensing: l, stored, fileKey: file.text, staff, today: day });
     const grace = snapshot.grace_to_store;

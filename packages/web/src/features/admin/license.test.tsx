@@ -73,12 +73,11 @@ describe('while the app asks for no key', () => {
       expect(screen.queryByRole('status')).toBeNull();
     });
 
-  it('the page says no key is needed', async () => {
+  it('there is no License page', async () => {
     answers({ asks: false }, { asks: false });
     renderRoute(<LicensePage />);
-    expect(await screen.findByText(/need a license key/)).toBeInTheDocument();
-    expect(screen.queryByRole('button')).toBeNull();
-    expect(screen.queryByRole('link')).toBeNull();
+    expect(await screen.findByText(/not found/i)).toBeInTheDocument();
+    expect(screen.queryByText(/license/i)).toBeNull();
   });
 });
 

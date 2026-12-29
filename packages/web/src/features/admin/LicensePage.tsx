@@ -11,6 +11,7 @@ import { Button } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { Input } from '../../components/ui/Input';
 import { LoadingSpinner } from '../../components/ui/LoadingSpinner';
+import { NotFoundPage } from '../NotFoundPage';
 
 /** The longest text the server takes; a key is far shorter. */
 const MAX_KEY_TEXT = 8192;
@@ -27,15 +28,15 @@ export function LicensePage() {
       </div>
     );
   }
+  // This version asks for no key: there is no License page yet.
+  if (!data.asks) return <NotFoundPage />;
   return (
     <div className="space-y-6 p-2 sm:p-6">
       <div className="flex items-center gap-3">
         <BadgeCheck className="h-6 w-6 text-gray-700" aria-hidden="true" />
         <h1 className="text-2xl font-bold text-gray-900">License</h1>
       </div>
-      {data.asks ? <Asking data={data} /> : (
-        <p className="text-sm text-gray-700">This version of Vibe MyBooks doesn&rsquo;t need a license key. Everything in it is on.</p>
-      )}
+      <Asking data={data} />
     </div>
   );
 }

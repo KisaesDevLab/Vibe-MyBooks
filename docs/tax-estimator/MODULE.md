@@ -277,7 +277,7 @@ Kurt's decisions of 2026-10-13 (OPEN-QUESTIONS.md Q52). Loading a dashboard neve
 ### 3.5 Permission, manifest, flag
 
 - Permission resource `tax_estimator` (`shared/src/constants/permissions.ts`, group "Trial Balance", writable). It resolves like `trial_balance`: by role, and it is still behind the flag and firm scope.
-- Module manifest `taxEstimator: 'base'` (`shared/src/constants/modules.ts`): included in every license tier. No license gate.
+- Module manifest `taxEstimator: 'base'` (`shared/src/constants/modules.ts`): the module switch is on for everyone. The Tax Estimator is a Pro feature: in a version that asks for a license key, it is read-only without one after the trial (`packages/sso/src/license/gates.ts`). No version asks for a key yet.
 - Flag `TAX_ESTIMATOR_V1`: in `PRACTICE_FEATURE_FLAGS` (`shared/src/constants/feature-flags.ts`) and in `FLAGS_DEFAULT_OFF_FOR_NEW_TENANTS` (`api/src/services/feature-flags.service.ts`).
 
 ---

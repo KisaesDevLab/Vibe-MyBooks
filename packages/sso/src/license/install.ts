@@ -17,7 +17,7 @@ import type { RequestHandler } from 'express';
 import type { AuthExtension } from '../../../../engine/packages/api/src/services/auth-extension.js';
 import { GATED_TOOLS } from './gates.js';
 import { licenseRouter, proGate, READ_ONLY_CODE } from './http.js';
-import { createLicenseService, type LicenseService, type UserRow } from './service.js';
+import { createLicenseService, LicenseRefusal, type LicenseService, type UserRow } from './service.js';
 import { SHIPPED_LICENSING, type Shipped } from './shipped.js';
 import { asksForKey, licensing } from './state.js';
 import { createStore, DEFAULT_KEY_FILE, SETTING_KEY } from './store.js';
@@ -69,24 +69,43 @@ async function installLicense(options: LicenseOptions): Promise<LicenseService |
   const { db } = await import('../../../../engine/packages/api/src/db/index.js');
   const { systemSettings } = await import('../../../../engine/packages/api/src/db/schema/index.js');
   const { auditLog } = await import('../../../../engine/packages/api/src/middleware/audit.js');
+  const { errorSummaryForLog } = await import('../../../../engine/packages/api/src/utils/log-safe.js');
+  const { dbBusyError, isPoolTimeout } = await import('../../../../engine/packages/api/src/db/pool-timeout.js');
   const packs = await import('../../../../engine/packages/api/src/services/report-pack.service.js');
+  const contacts = await import('../../../../engine/packages/api/src/services/portal-contact.service.js');
   type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-  const columns = { id: true, email: true, displayName: true, userType: true, isSuperAdmin: true, isActive: true } as const;
-  const row = (u: { id: string; email: string; displayName: string | null; userType: string; isSuperAdmin: boolean | null; isActive: boolean | null }): UserRow => ({
-    id: u.id, email: u.email, name: u.displayName?.trim() || u.email,
+  const columns = { id: true, tenantId: true, email: true, displayName: true, userType: true, isSuperAdmin: true, isActive: true } as const;
+  const row = (u: { id: string; tenantId: string; email: string; displayName: string | null; userType: string; isSuperAdmin: boolean | null; isActive: boolean | null }): UserRow => ({
+    id: u.id, tenantId: u.tenantId, email: u.email, name: u.displayName?.trim() || u.email,
     // An AI connection's own user ('agent') takes no seat either: the firm's license has to cover it.
     userType: u.userType === 'staff' ? 'staff' : 'client',
     isSuperAdmin: !!u.isSuperAdmin, isActive: u.isActive !== false,
   });
+
+  /**
+   * A failed query's error carries its values, here the license key, and the
+   * API logs the errors it doesn't know. Only the kind of error goes on.
+   */
+  const withoutValues = async <T>(run: () => Promise<T>): Promise<T> => {
+    try {
+      return await run();
+    } catch (err) {
+      if (err instanceof LicenseRefusal) throw err;
+      if (isPoolTimeout(err)) throw dbBusyError();
+      const e = err as { code?: string; cause?: { code?: string } } | null;
+      const code = e?.code ?? e?.cause?.code;
+      throw Object.assign(new Error(`the license could not be read or saved: ${errorSummaryForLog(err)}`), code ? { code } : {});
+    }
+  };
 
   const service = createLicenseService<Tx>({
     licensing: rules,
     keyFile: options.keyFile?.trim() || DEFAULT_KEY_FILE,
     now: options.now ?? (() => new Date()),
     store: createStore<Tx>({
-      read: async () => (await db.query.systemSettings.findFirst({ where: (t, { eq }) => eq(t.key, SETTING_KEY) }))?.value,
-      update: (change) => db.transaction(async (tx) => {
+      read: () => withoutValues(async () => (await db.query.systemSettings.findFirst({ where: (t, { eq }) => eq(t.key, SETTING_KEY) }))?.value),
+      update: (change) => withoutValues(() => db.transaction(async (tx) => {
         const save = (set: { value?: string }) => tx.insert(systemSettings)
           .values({ key: SETTING_KEY, value: set.value ?? '' })
           .onConflictDoUpdate({ target: systemSettings.key, set: { ...set, updatedAt: new Date() } })
@@ -95,7 +114,7 @@ async function installLicense(options: LicenseOptions): Promise<LicenseService |
         const [current] = await save({});
         const next = await change(current?.value ?? '', tx);
         if (next !== undefined) await save({ value: next });
-      }),
+      })),
     }),
     users: {
       staff: async () => (await db.query.users.findMany({
@@ -108,7 +127,7 @@ async function installLicense(options: LicenseOptions): Promise<LicenseService |
         return u ? row(u) : null;
       },
     },
-    audit: (tx, r) => auditLog(r.actor.tenantId, r.action, r.entityType, r.entityId, r.before, r.after, r.actor.userId, tx),
+    audit: (tx, r) => auditLog(r.actor.tenantId, r.action, r.entityType, r.entityId, r.before, r.after, r.actor.userId ?? undefined, tx),
   });
 
   await gateTools(service);
@@ -117,6 +136,11 @@ async function installLicense(options: LicenseOptions): Promise<LicenseService |
     proGate(service, auth, {
       packHasTaxEstimate: async (id) =>
         packs.hasTaxEstimateItem((await packs.packItemReportIds(id)).map((reportId) => ({ reportId }))),
+      // No such login: nothing to narrow, and the route itself answers 404.
+      companyAccess: (tenantId, contactId) => contacts.getContact(tenantId, contactId).then((c) => c.companies, (err: { statusCode?: number }) => {
+        if (err.statusCode === 404) return [];
+        throw err;
+      }),
       warn,
     }),
   ]);

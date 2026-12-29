@@ -8,11 +8,13 @@
  * asks about the license.
  *
  * Read-only means: screens open and show their data; saving, sending and
- * exporting from them is refused. Three things stay open on purpose in every
- * gate: taking access away (removing or pausing a client login, unpublishing,
- * ending a share link), what a client does with what was already shared, and
- * every free feature next door (questions, reminders, document requests,
- * reports, financial statements, exports of the books).
+ * exporting from them is refused. Four things stay open on purpose in every
+ * gate: taking back or narrowing what a client sees (removing or pausing a
+ * login, switching a permission off, unpublishing, withdrawing or deleting a
+ * report, ending a share link), correcting a payment on record, what a client
+ * does with what was already shared, and every free feature next door
+ * (questions, reminders, document requests, reports, financial statements,
+ * exports of the books).
  */
 
 import express, { type Request, type RequestHandler, type Router } from 'express';
@@ -35,6 +37,8 @@ export interface GateRule {
   free?: (req: Request) => boolean;
   /** Requests that are gated only when this says so (it may ask the database). */
   onlyIf?: 'pack_has_tax_estimate';
+  /** Requests that stay open when this says so (it asks the database). */
+  freeIf?: 'narrows_company_access';
 }
 
 /** The body has exactly this field with this value, and nothing else. */
@@ -44,6 +48,42 @@ function onlyField(req: Request, field: string, value: unknown): boolean {
   const entries = Object.entries(body);
   return entries.length === 1 && entries[0]![0] === field && entries[0]![1] === value;
 }
+/** Switches off what a client sees, and nothing else: at least one field, and each is false. */
+function onlySwitchesOff(req: Request): boolean {
+  const body: unknown = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return false;
+  const values = Object.values(body);
+  return values.length > 0 && values.every((v) => v === false);
+}
+
+/** What one company assignment of a client login allows, and what the engine takes for a field left out. */
+const ACCESS_DEFAULTS = {
+  assignable: true, filesAccess: true, questionsForUsAccess: true,
+  financialsAccess: false, bankingAccess: false, billPayAccess: false, categorizeAccess: false,
+  bankRepairAccess: false, billUploadAccess: false, taxEstimatesAccess: false, profitLossAccess: false,
+} as const;
+export type CompanyAccess = { companyId: string } & Partial<Record<keyof typeof ACCESS_DEFAULTS, boolean | null>>;
+
+/**
+ * Whether PUT /contacts/:id/companies, which replaces the whole list, gives
+ * nothing new: no company the login doesn't have, and no permission it doesn't
+ * have there.
+ */
+export function narrowsCompanyAccess(current: readonly CompanyAccess[], body: unknown): boolean {
+  const next = (body as { companies?: unknown } | undefined)?.companies;
+  if (!Array.isArray(next)) return false;
+  const has = new Map(current.map((c) => [c.companyId.toLowerCase(), c]));
+  return next.every((n: Record<string, unknown> | null) => {
+    const now = typeof n?.['companyId'] === 'string' ? has.get(n['companyId'].toLowerCase()) : undefined;
+    if (!n || !now) return false;
+    return (Object.keys(ACCESS_DEFAULTS) as (keyof typeof ACCESS_DEFAULTS)[]).every((k) => {
+      // Tax estimates are the exception: left out, the engine keeps what is stored.
+      const wanted = n[k] ?? (k === 'taxEstimatesAccess' ? now[k] : ACCESS_DEFAULTS[k]);
+      return wanted !== true || now[k] === true;
+    });
+  });
+}
+
 /** Withdrawing a report package from the portal. */
 const archives = (req: Request): boolean => (req.body as { status?: unknown } | undefined)?.status === 'archived';
 
@@ -64,8 +104,8 @@ export const GATE_RULES: readonly GateRule[] = [
   rule('client_portal', 'post', `${PORTAL}/contacts/import`),
   rule('client_portal', 'post', `${PORTAL}/contacts/:id/invite`),
   rule('client_portal', 'put', `${PORTAL}/contacts/:id`, { free: (req) => onlyField(req, 'status', 'paused') }),
-  rule('client_portal', 'put', `${PORTAL}/contacts/:id/companies`),
-  rule('client_portal', 'put', `${PORTAL}/contacts/:id/tax-estimate-options`),
+  rule('client_portal', 'put', `${PORTAL}/contacts/:id/companies`, { freeIf: 'narrows_company_access' }),
+  rule('client_portal', 'put', `${PORTAL}/contacts/:id/tax-estimate-options`, { free: onlySwitchesOff }),
   rule('client_portal', 'post', '/api/v1/tb/fs/reports/:id/versions/:versionNo/publish'),
 
   // Practice > Report Builder: the report packages made for clients.
@@ -76,7 +116,7 @@ export const GATE_RULES: readonly GateRule[] = [
   rule('report_packages', ['put', 'delete'], `${REPORTS}/templates/:id`),
   rule('report_packages', 'post', `${REPORTS}/templates/import-stock`),
   rule('report_packages', 'post', `${REPORTS}/instances`),
-  rule('report_packages', ['put', 'delete'], `${REPORTS}/instances/:id`),
+  rule('report_packages', 'put', `${REPORTS}/instances/:id`),
   rule('report_packages', 'post', `${REPORTS}/instances/:id/duplicate`),
   rule('report_packages', 'get', `${REPORTS}/instances/:id/download`),
   rule('report_packages', 'post', `${REPORTS}/instances/:id/generate`),
@@ -98,17 +138,19 @@ export const GATE_RULES: readonly GateRule[] = [
   rule('tax_estimator', 'put', `${TAX}/entities/:tenantId/:companyId/transaction-flags`),
   rule('tax_estimator', 'put', `${TAX}/entities/:tenantId/:companyId/treatments`),
   rule('tax_estimator', 'put', `${TAX}/entities/:tenantId/:companyId/year-inputs/:taxYear`),
-  rule('tax_estimator', ['patch', 'delete'], `${TAX}/payments/:paymentId`),
   rule('tax_estimator', 'put', `${TAX}/register/transactions/:transactionId`),
-  rule('tax_estimator', ['patch', 'delete'], `${TAX}/scenarios/:scenarioId`),
+  rule('tax_estimator', 'patch', `${TAX}/scenarios/:scenarioId`, { free: (req) => onlyField(req, 'showInPortal', false) }),
+  rule('tax_estimator', 'delete', `${TAX}/scenarios/:scenarioId`),
   rule('tax_estimator', 'post', `${TAX}/scenarios/:scenarioId/adjustments`),
   rule('tax_estimator', 'post', `${TAX}/scenarios/:scenarioId/clone`),
   rule('tax_estimator', 'put', `${TAX}/scenarios/:scenarioId/state-rows`),
   rule('tax_estimator', 'get', `${TAX}/snapshots/:snapshotId/pdf`),
   rule('tax_estimator', 'post', `${TAX}/taxpayers`),
-  rule('tax_estimator', ['patch', 'delete'], `${TAX}/taxpayers/:id`),
+  // The client portal then shows the last saved snapshot instead of live numbers.
+  rule('tax_estimator', 'patch', `${TAX}/taxpayers/:id`, { free: (req) => onlyField(req, 'portalShows', 'snapshot') || onlyField(req, 'showOnCompanyDashboard', false) }),
+  rule('tax_estimator', 'delete', `${TAX}/taxpayers/:id`),
   rule('tax_estimator', 'post', `${TAX}/taxpayers/:id/contacts`),
-  rule('tax_estimator', 'put', `${TAX}/taxpayers/:id/contacts/:contactId/portal-options`),
+  rule('tax_estimator', 'put', `${TAX}/taxpayers/:id/contacts/:contactId/portal-options`, { free: onlySwitchesOff }),
   rule('tax_estimator', 'post', `${TAX}/taxpayers/:id/dependents`),
   rule('tax_estimator', ['put', 'delete'], `${TAX}/taxpayers/:id/dependents/:dependentId`),
   rule('tax_estimator', 'put', `${TAX}/taxpayers/:id/links`),

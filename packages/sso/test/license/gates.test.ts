@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Request } from 'express';
 import { describe, expect, it } from 'vitest';
-import { GATED_TOOLS, GATE_RULES } from '../../src/license/gates.js';
+import { GATED_TOOLS, GATE_RULES, narrowsCompanyAccess, type CompanyAccess } from '../../src/license/gates.js';
 
 const openapi = JSON.parse(
   readFileSync(path.resolve(import.meta.dirname, '../../../../engine/openapi.json'), 'utf8'),
@@ -28,6 +28,11 @@ const FREE = [
   'DELETE /api/v1/practice/portal/contacts/{}',
   'POST /api/v1/practice/portal/preview/start',
   'POST /api/v1/practice/portal/preview/end',
+  // Taking a report back, shared or not.
+  'DELETE /api/v1/practice/reports/instances/{}',
+  // Correcting a payment that is on record.
+  'PATCH /api/v1/tax-estimator/payments/{}',
+  'DELETE /api/v1/tax-estimator/payments/{}',
   // A new link to a login the client already has.
   'POST /api/v1/practice/portal/contacts/{}/send-login-link',
   // Settings shared with the free questions, reminders and bill pay.
@@ -78,6 +83,43 @@ describe('the gate table', () => {
     }
     expect(free('/instances/:id/status', { status: 'archived' })).toBe(true);
     for (const body of [{ status: 'published' }, { status: 'draft' }, undefined]) expect(free('/instances/:id/status', body)).toBe(false);
+  });
+});
+
+describe('narrowing what a client sees stays open', () => {
+  const free = (method: string, p: string, body: unknown) =>
+    GATE_RULES.find((r) => r.path.endsWith(p) && r.methods.includes(method as 'put'))!.free!({ body } as Request);
+
+  it.each(['/contacts/:id/tax-estimate-options', '/contacts/:contactId/portal-options'])('switching sections off on %s', (p) => {
+    expect(free('put', p, { pdfDownload: false })).toBe(true);
+    expect(free('put', p, { pdfDownload: false, quarterlyEstimates: false })).toBe(true);
+    for (const body of [{ pdfDownload: true }, { pdfDownload: false, quarterlyEstimates: true }, {}, undefined, []]) expect(free('put', p, body)).toBe(false);
+  });
+
+  it('hiding a scenario or live numbers', () => {
+    expect(free('patch', '/scenarios/:scenarioId', { showInPortal: false })).toBe(true);
+    for (const body of [{ showInPortal: true }, { showInPortal: false, name: 'x' }, {}]) expect(free('patch', '/scenarios/:scenarioId', body)).toBe(false);
+    expect(free('patch', '/taxpayers/:id', { portalShows: 'snapshot' })).toBe(true);
+    expect(free('patch', '/taxpayers/:id', { showOnCompanyDashboard: false })).toBe(true);
+    for (const body of [{ portalShows: 'live' }, { showOnCompanyDashboard: true }, { displayName: 'x' }]) expect(free('patch', '/taxpayers/:id', body)).toBe(false);
+  });
+
+  it('removing companies or permissions, and never adding one', () => {
+    const all = (o: Partial<CompanyAccess> = {}): CompanyAccess => ({ companyId: 'a', assignable: true, filesAccess: true, questionsForUsAccess: true, financialsAccess: true, ...o });
+    const now = [all(), all({ companyId: 'b', filesAccess: false, taxEstimatesAccess: true })];
+    const narrows = (...companies: unknown[]) => narrowsCompanyAccess(now, { companies });
+    expect(narrows()).toBe(true);
+    expect(narrows(all())).toBe(true);
+    expect(narrows(all(), all({ companyId: 'B', filesAccess: false }))).toBe(true); // tax estimates left out: kept as they are
+    expect(narrows(all({ financialsAccess: false, filesAccess: false }))).toBe(true);
+    expect(narrows(all({ billPayAccess: true }))).toBe(false);
+    expect(narrows(all({ companyId: 'c' }))).toBe(false);
+    expect(narrows({ companyId: 'b' })).toBe(false); // files left out: the engine would switch them on
+    for (const body of [undefined, null, {}, { companies: 'a' }, { companies: [null] }, { companies: [{}] }]) expect(narrowsCompanyAccess(now, body)).toBe(false);
+  });
+
+  it('nothing a client sent is behind a gate', () => {
+    expect(gated.filter((g) => /document|receipt|upload|inbox|bill|question|files/.test(g))).toEqual([]);
   });
 });
 
