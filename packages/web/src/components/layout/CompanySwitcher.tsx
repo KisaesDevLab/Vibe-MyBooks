@@ -11,16 +11,29 @@ import { AlertCircle, ChevronDown, Plus, Building2, Check, Users, Trash2 } from 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCoaTemplateOptions } from '../../api/hooks/useCoaTemplateOptions';
 import { useFirms } from '../../api/hooks/useFirms';
-import { APPLIANCE_FIRM_SLUG } from '@kis-books/shared';
+import { APPLIANCE_FIRM_SLUG, type FirmWithMyRole } from '@kis-books/shared';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { useToast } from '../ui/Toaster';
 
 // Temporarily disabled: "New Company (current)" (create a second company in the
 // current tenant) doesn't behave as intended yet — banking is tenant-wide, so a
 // new company doesn't get its own banking screen, which confuses operators.
-// Hidden until that flow is reworked. Flip to true to restore. "New Company
-// (no owner)" (the practice/client flow) is unaffected.
+// Hidden until that flow is reworked. Flip to true to restore. "New Company"
+// (the practice/client flow, no owner added) is unaffected.
 const NEW_COMPANY_CURRENT_ENABLED = false;
+
+// Hidden (owner 2026-12-31): "New Business (separate books)" (a new tenant owned
+// by the creator) doesn't work as intended, so "New Company" is the only create
+// option. Flip to true to restore; the server's own checks are unchanged.
+const NEW_BUSINESS_OWNED_ENABLED = false;
+
+/** The firms this person may create a company for: every firm they are admin or
+ *  staff of. A read-only member also needs the accountant or bookkeeper role in
+ *  the open client. Same rule as POST /auth/create-client. */
+function firmsForNewCompany(firms: FirmWithMyRole[] | undefined, tenantRole: string | undefined): FirmWithMyRole[] {
+  const bookkeeping = tenantRole === 'accountant' || tenantRole === 'bookkeeper';
+  return (firms ?? []).filter((f) => f.isActive && (bookkeeping || f.myRole !== 'firm_readonly'));
+}
 
 interface AddCompanyModalProps {
   mode: 'company' | 'client' | 'owned';
@@ -42,7 +55,8 @@ function AddCompanyModal({ mode, onClose, onCreated }: AddCompanyModalProps) {
   // membership → shown as a static line; several → a required picker
   // (super admins see every firm and default to the appliance firm).
   const { data: firmsData } = useFirms({ enabled: mode === 'client' });
-  const firmChoices = (firmsData?.firms ?? []).filter((f) => f.isActive);
+  const { data: meData } = useMe();
+  const firmChoices = firmsForNewCompany(firmsData?.firms, meData?.user?.role);
   const [firmId, setFirmId] = useState('');
   useEffect(() => {
     if (firmChoices.length === 1) setFirmId(firmChoices[0]!.id);
@@ -99,7 +113,7 @@ function AddCompanyModal({ mode, onClose, onCreated }: AddCompanyModalProps) {
     <div className="fixed inset-0 z-[70] flex items-center justify-center" style={{ backgroundColor: 'rgba(0,0,0,0.6)' }}>
       <div className="bg-white rounded-lg shadow-xl w-full max-w-md mx-4 p-6" onClick={(e) => e.stopPropagation()} style={{ color: '#111827' }}>
         <h2 className="text-lg font-semibold mb-4">
-          {mode === 'client' ? 'New Company (no owner)' : mode === 'owned' ? 'New Business (separate books)' : 'New Company (current)'}
+          {mode === 'client' ? 'New Company' : mode === 'owned' ? 'New Business (separate books)' : 'New Company (current)'}
         </h2>
         <div className="space-y-3">
           <div>
@@ -221,7 +235,10 @@ export function CompanySwitcher() {
     return [...active, ...rest].slice(0, RECENT_LIMIT);
   }, [accessibleTenants, activeTenantId]);
   const userRole = meData?.user?.role;
-  const canCreateClient = userRole === 'accountant' || userRole === 'bookkeeper' || meData?.user?.isSuperAdmin;
+  // All firm staff, whatever their role in the open client. People outside a
+  // firm never see it: the server refuses them.
+  const { data: firmsData } = useFirms();
+  const canCreateClient = meData?.user?.isSuperAdmin === true || firmsForNewCompany(firmsData?.firms, userRole).length > 0;
 
   // Self-service tenant creation — server decides (instance toggle, owner
   // role, per-user cap); the button only renders when allowed. The POST
@@ -230,8 +247,9 @@ export function CompanySwitcher() {
     queryKey: ['tenant-creation-eligibility'],
     queryFn: () => apiClient<{ allowed: boolean; used: number; limit: number }>('/auth/create-tenant/eligibility'),
     staleTime: 5 * 60 * 1000,
+    enabled: NEW_BUSINESS_OWNED_ENABLED,
   });
-  const canCreateOwned = tenantCreation?.allowed === true;
+  const canCreateOwned = NEW_BUSINESS_OWNED_ENABLED && tenantCreation?.allowed === true;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -242,7 +260,7 @@ export function CompanySwitcher() {
     return () => document.removeEventListener('mousedown', handler);
   }, [isOpen]);
 
-  if (companies.length === 0 && !hasMultipleTenants) return null;
+  if (companies.length === 0 && !hasMultipleTenants && !canCreateClient) return null;
 
   const handleCompanyCreated = (newCompanyId?: string, newTenantId?: string) => {
     setShowAddModal(null);
@@ -476,7 +494,7 @@ export function CompanySwitcher() {
                   onMouseLeave={(e) => { e.currentTarget.style.backgroundColor = ''; }}
                 >
                   <Plus className="h-4 w-4" />
-                  New Company (no owner)
+                  New Company
                 </button>
               )}
             </div>

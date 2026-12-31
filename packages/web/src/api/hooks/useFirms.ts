@@ -38,7 +38,7 @@ import { apiClient } from '../client';
 export function useFirms(opts: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ['firms'],
-    queryFn: () => apiClient<{ firms: Firm[] }>('/firms'),
+    queryFn: () => apiClient<{ firms: FirmWithMyRole[] }>('/firms'),
     staleTime: 60 * 1000,
     enabled: opts.enabled ?? true,
   });

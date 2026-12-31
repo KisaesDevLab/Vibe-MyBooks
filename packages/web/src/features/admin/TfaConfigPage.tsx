@@ -52,7 +52,10 @@ export function TfaConfigPage() {
     },
   });
 
-  // Self-service tenant creation ("New Business (separate books)") —
+  // Self-service tenant creation. The switcher's "New Business (separate
+  // books)" option is hidden (see CompanySwitcher), but the server also uses
+  // this setting to decide whether an owner may import a company file as a
+  // new business, so it stays here —
   // same one-click-save pattern as the registration toggle above.
   const { data: tenantCreationCfg } = useQuery<{ selfServiceTenantCreation: boolean; selfServiceTenantLimit: number }>({
     queryKey: ['admin', 'tenant-creation-config'],
@@ -291,15 +294,15 @@ export function TfaConfigPage() {
               className="rounded border-gray-300 text-primary-600 focus:ring-primary-500 h-4 w-4" />
             <div>
               <span className="text-sm font-medium text-gray-700 flex items-center gap-2">
-                Let users create additional businesses (separate books)
+                Let business owners import a company file as a new business
                 <span className={`inline-block h-2 w-2 rounded-full ${
                   (tenantCreationCfg?.selfServiceTenantCreation ?? false) ? 'bg-green-500' : 'bg-gray-300'
                 }`} />
               </span>
               <p className="text-xs text-gray-500">
-                Adds a &quot;New Business (separate books)&quot; option to the company switcher for
-                business owners. Each new business is fully isolated — its own users, settings,
-                and books. Accountant/bookkeeper client creation is separate and unaffected.
+                Each imported business is fully isolated — its own users, settings, and books.
+                Firm staff and super admins can import without this. The New Company option in
+                the company switcher is separate and unaffected.
               </p>
             </div>
           </label>
