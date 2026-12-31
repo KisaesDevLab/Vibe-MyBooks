@@ -55,7 +55,7 @@ describe('TenantDetailPage — delegated viewer', () => {
     renderRoute(<TenantDetailPage />, { route: '/admin/tenants/t1', path: '/admin/tenants/:id' });
     await screen.findByText('Managing firm');
     expect(screen.queryByText('Danger Zone')).toBeNull();
-    expect(screen.queryByText('Delete tenant')).toBeNull();
+    expect(screen.queryByText('Delete client completely')).toBeNull();
     expect(screen.queryByRole('button', { name: /^delete$/i })).toBeNull();
     expect(screen.getByText(/Reassigning requires you to be a firm admin/)).toBeInTheDocument();
   });
