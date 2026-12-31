@@ -2732,6 +2732,47 @@ If pausing, resuming, unmapping, fixing, connecting or deleting a connection fai
 `,
   },
   {
+    id: 'delete-client-completely',
+    title: 'Delete a Client Completely',
+    category: 'Settings',
+    summary: 'Remove a client and all of its data, and use its bank login for another client.',
+    body: `
+## Delete a Client Completely
+
+A super admin can remove a client with all of its records and files. This can't be undone, so make a backup first if you may need the books again.
+
+### Deleting
+1. If you have the client open, switch to another one
+2. Go to **Admin > Tenants** and open the client
+3. In the **Danger Zone**, click **Delete client completely**
+4. Read the list of what goes and what stays. If something has to be fixed first, the window says what
+5. Type the client's name and click **Delete forever**
+
+Saving can pause for everyone while a large client is deleted. If the window says someone is saving work, nothing was deleted; try again in a moment.
+
+### What happens to people
+- Someone who only had this client: the login is deleted
+- Someone who also has another client: the login is kept and moves there
+- Firm staff and super admins are never deleted. If this is the only client one of them can open, give them access to another client first
+
+Saved tax estimates that used this client's figures are deleted too. The taxpayers in your tax estimator stay.
+
+### What stays
+- **Bank logins (Plaid)** stay connected. They are no longer assigned to any client
+- One audit log entry with the client's name, who deleted it and when
+- Existing system backups, until they expire
+
+### Using the bank login for another client
+1. Go to **Admin > Plaid Monitor** and open the connection
+2. Click **Map to tenant** on each account, then choose the client, the ledger account and the **sync start date**
+3. Transactions from that date come in with the next sync, as far back as the bank provides them
+
+Map all the accounts you need before the next sync. If you map one later, open **Bank Connections** in that client and click **Re-import all** to fetch its older transactions. Do the same when another client also uses the bank login.
+
+Plaid may keep charging for a login that no client uses. If you don't need it, remove it in Plaid Monitor.
+`,
+  },
+  {
     id: 'statement-upload',
     title: 'AI Bank Statement Import',
     category: 'Banking',
