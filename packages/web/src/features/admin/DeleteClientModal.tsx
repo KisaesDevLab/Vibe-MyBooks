@@ -46,6 +46,15 @@ export function DeleteClientModal({ tenantId, onClose, onDeleted }: {
       toast.success(`${r.tenantName} was deleted.`, r.bankLoginsKept > 0 ? {
         detail: `${plural(r.bankLoginsKept, 'bank login is', 'bank logins are')} still connected. Map the accounts to another client under Admin > Plaid Monitor.`,
       } : undefined);
+      if (r.filesPending > 0 || r.filesLeftIn) {
+        toast.error('Some files are still there.', {
+          detail: [
+            r.filesPending > 0 && `${plural(r.filesPending, 'file')} could not be removed yet. The server tries again every hour for 7 days.`,
+            r.filesLeftIn && `Files in the client’s own ${r.filesLeftIn} may have to be deleted there by hand.`,
+          ].filter(Boolean).join(' '),
+          durationMs: 20_000,
+        });
+      }
       onDeleted();
       // Dropped, not refetched: a remembered list would show the deleted client for a moment.
       qc.removeQueries({ queryKey: ['admin', 'tenants'] });
@@ -94,7 +103,7 @@ export function DeleteClientModal({ tenantId, onClose, onDeleted }: {
                 <ul className="list-disc pl-5 text-gray-600">{data.loginsMoved.map((u) => <li key={u.id}>{who(u)} moves to {u.movesTo}</li>)}</ul>
                 {stillOff.length > 0 && (
                   <p className="text-amber-700 mt-1">
-                    Switched off now, and will stay off: {stillOff.map((u) => u.email).join(', ')}. Turn them on under Admin &gt; Users if they still need to sign in.
+                    Will not be able to sign in: {stillOff.map((u) => u.email).join(', ')}. Their login, or their access to that client, is switched off. If one of them still needs to sign in, turn both on under Admin &gt; Users.
                   </p>
                 )}
               </div>

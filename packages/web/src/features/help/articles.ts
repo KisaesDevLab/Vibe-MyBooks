@@ -2748,11 +2748,14 @@ A super admin can remove a client with all of its records and files. This can't 
 4. Read the list of what goes and what stays. If something has to be fixed first, the window says what
 5. Type the client's name and click **Delete forever**
 
-Saving can pause for everyone while a large client is deleted. If the window says someone is saving work, nothing was deleted; try again in a moment.
+Saving can pause for everyone for a moment at the end of a large delete, so a quiet time is best. If the window says someone is saving work or a background task is running, nothing was deleted; try again in a few minutes.
+
+If the client keeps its files in its own cloud storage, that storage has to be reachable. If it no longer is, open the client, disconnect it in the file storage settings and delete again. The files in that storage then stay where they are.
 
 ### What happens to people
 - Someone who only had this client: the login is deleted
-- Someone who also has another client: the login is kept and moves there
+- Someone who also has another client: the login is kept and moves there, with the access they already had
+- Someone whose access to their only other client is switched off: the login is kept but switched off
 - Firm staff and super admins are never deleted. If this is the only client one of them can open, give them access to another client first
 
 Saved tax estimates that used this client's figures are deleted too. The taxpayers in your tax estimator stay.

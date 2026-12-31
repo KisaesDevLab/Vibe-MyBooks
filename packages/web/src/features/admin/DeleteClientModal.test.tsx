@@ -38,7 +38,7 @@ beforeEach(() => {
   onDeleted.mockReset();
   apiClientMock.mockReset();
   preview = () => Promise.resolve(PREVIEW);
-  remove = () => Promise.resolve({ tenantId: 't1', tenantName: 'Acme Bakery', rowsDeleted: 9, loginsDeleted: 1, loginsMoved: 1, bankLoginsKept: 1, filesPending: 0 });
+  remove = () => Promise.resolve({ tenantId: 't1', tenantName: 'Acme Bakery', rowsDeleted: 9, loginsDeleted: 1, loginsMoved: 1, bankLoginsKept: 1, filesPending: 0, filesLeftIn: null });
   apiClientMock.mockImplementation((_path: string, opts?: { method?: string }) => (opts?.method === 'DELETE' ? remove() : preview()));
 });
 
@@ -53,7 +53,7 @@ describe('DeleteClientModal', () => {
     expect(screen.getByText(/2 saved tax estimates .* are deleted too/)).toBeInTheDocument();
     expect(screen.getByText('owner@x.test')).toBeInTheDocument();
     expect(screen.getByText('staff@x.test moves to Other Client')).toBeInTheDocument();
-    expect(screen.getByText(/will stay off: staff@x.test/)).toBeInTheDocument();
+    expect(screen.getByText(/Will not be able to sign in: staff@x.test/)).toBeInTheDocument();
     expect(screen.getByText(/First Bank: Checking ··1234/)).toBeInTheDocument();
   });
 
@@ -67,6 +67,14 @@ describe('DeleteClientModal', () => {
     fireEvent.click(deleteButton());
     await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
     expect(deletes()).toEqual([['/admin/tenants/t1', { method: 'DELETE', body: JSON.stringify({ confirmName: 'Acme Bakery' }) }]]);
+  });
+
+  it('says when files are still there', async () => {
+    remove = () => Promise.resolve({ tenantId: 't1', tenantName: 'Acme Bakery', rowsDeleted: 9, loginsDeleted: 1, loginsMoved: 1, bankLoginsKept: 1, filesPending: 2, filesLeftIn: null });
+    open();
+    fireEvent.change(await screen.findByLabelText(/to confirm, type/i), { target: { value: 'Acme Bakery' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Delete forever' }));
+    expect(await screen.findByText(/2 files could not be removed yet/)).toBeTruthy();
   });
 
   it('says what is in the way and offers no confirmation', async () => {
