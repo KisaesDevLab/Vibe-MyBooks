@@ -192,9 +192,7 @@ Vibe MyBooks supports multiple companies under a single user account — ideal f
 
 ### Adding a Company
 1. Click the **company switcher** at the top of the sidebar
-2. Choose one of the options at the bottom of the list. Which ones you see depends on your role and on how the installation is set up:
-   - **New Business (separate books)** — a fully separate business with its own books, users and settings. You become its owner and are switched into it right away
-   - **New Company (no owner)** — for accountants and bookkeepers adding a client. No users are added; invite an owner or bookkeeper from **Settings > Team** after switching to it
+2. Choose **New Company** at the bottom of the list. Everyone on your firm's staff and system administrators see it; read-only firm members see it only while they work as accountant or bookkeeper in the open client. The company gets its own books, users and settings. No users are added; invite an owner or bookkeeper from **Settings > Team** after switching to it
 3. Enter the business name, entity type, and business type (restaurant, consulting, retail, etc.)
 4. The new company is created, and the Chart of Accounts is seeded from the template for that business type (industry revenue and expense accounts included). You can add, rename or deactivate accounts afterward.
 
@@ -2572,7 +2570,7 @@ New firm admins start with every right; firm_staff start with none; firm_readonl
 
 ### Getting new clients
 - **Client invites you** — the client owner uses *Invite accountant* on their Team page. Accept from the emailed link or under **Firm > Join a client** with the 8-character code. If you belong to more than one firm you choose which firm takes the client.
-- **You create the company** — *New Company (no owner)* in the company switcher creates a client company managed by your firm (you pick the firm if you belong to several).
+- **You create the company** — *New Company* in the company switcher creates a client company managed by your firm (you pick the firm if you belong to several).
 - **Firm admin assigns an existing company** — **Firm > Managed tenants > Assign tenant**.
 
 ### The system-managed firm
