@@ -3556,6 +3556,8 @@ The Balance Sheet and Profit & Loss can also be viewed by leadsheet: in the repo
 
 If your firm runs Vibe Practice Management (Vibe PM), clients can see their bookkeeping — questions from you, published financials, receipt upload, document requests, bank balances, bill pay and bank-login repair — inside the PM client portal they already use. PM fetches the data from MyBooks over a signed connection; the client never needs a MyBooks login.
 
+**Vibe Portal** connects the same way, with the same card. It does not offer bank-login repair. A firm connects one of the two: saving the other replaces it.
+
 ### How trust works
 PM holds a private key and signs every request. You paste PM's **public** key (or its JWKS URL) into MyBooks. Nothing secret is stored in MyBooks, and a token is valid for at most five minutes and can be used once.
 
@@ -3572,6 +3574,9 @@ Under **Linked clients** on the same page, firm staff link each PM client to a M
 - **Company** and **Portal contact** — the contact whose portal permissions PM inherits
 
 PM can only do what that contact could do in the client portal. Its per-company toggles under **Practice → Client Portal** (financials, files, questions, banking, bill pay, suggest categories, fix bank logins) apply exactly. Pausing the contact, unlinking the company, or moving the client to another firm cuts PM off immediately.
+
+### Where emails and texts open
+MyBooks still sends its own emails and texts: questions and reminders, document requests, report notices and requests to categorize. They go to MyBooks' portal contacts only. For a contact linked here, their links open Bookkeeping in the connected portal. They open the MyBooks portal when the message is about a company that is not linked for that contact, or when the connection is off. Invitations always open the MyBooks portal.
 
 ### Watching it
 The card shows **Last seen** (the most recent accepted request) and **Last error** (for example \`sig_invalid\` when PM's key changed, or \`no_link\` when PM asked about a client you have not linked). Every accepted request is written to the audit log under the client as \`portal_peer_access\`, naming the PM user who acted.

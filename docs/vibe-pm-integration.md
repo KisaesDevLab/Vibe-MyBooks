@@ -215,6 +215,13 @@ those and show "Ask your bookkeeper". Non-OAuth banks work inline.
 7. Send `actor` so the MyBooks audit trail names the PM user who acted.
 8. Keep clocks in sync (NTP). Tokens are valid for at most 5 minutes with 30 s skew.
 
+9. **Serve `<issuer>/bookkeeping`.** MyBooks' emails and texts to a linked contact (questions,
+   reminders, document requests, report notices, categorize requests) link there, with
+   `?client=<pm_client_id>` when the message is about one PM client. Without `client`, or with
+   one the signed-in person may not see, let them choose or show their own. Never trust it as
+   authorization. Sign-in must come back to the page. The link falls back to the MyBooks portal
+   when the peer is off or a company in the message is not linked for that contact.
+
 ## 6. PM-side settings screen (per firm)
 
 * Show the issuer string PM signs with (the firm pastes it into MyBooks).
