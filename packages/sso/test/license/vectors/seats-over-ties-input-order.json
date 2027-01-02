@@ -1,0 +1,33 @@
+{
+  "name": "seats-over-ties-input-order",
+  "description": "Equal assigned_at: later in the input counts as more recent.",
+  "kind": "seat_state",
+  "input": {
+    "assigned": [
+      {
+        "assigned_at": 1767225600000,
+        "id": "zed"
+      },
+      {
+        "assigned_at": 1767225600000,
+        "id": "amy"
+      },
+      {
+        "assigned_at": 1767225600000,
+        "id": "bob"
+      }
+    ],
+    "grace_started_on": "2026-01-01",
+    "seats": 1,
+    "today": "2026-06-01"
+  },
+  "expected": {
+    "grace_ends_on": "2026-01-30",
+    "grace_started_on": "2026-01-01",
+    "read_only_ids": [
+      "amy",
+      "bob"
+    ],
+    "status": "over"
+  }
+}

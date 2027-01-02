@@ -1,0 +1,14 @@
+{
+  "name": "trial-day-90",
+  "description": "Day 90 is the last trial day.",
+  "kind": "trial_state",
+  "input": {
+    "first_use_on": "2026-01-01",
+    "today": "2026-03-31"
+  },
+  "expected": {
+    "active": true,
+    "day": 90,
+    "ends_on": "2026-03-31"
+  }
+}

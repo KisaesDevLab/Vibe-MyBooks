@@ -237,6 +237,7 @@ const CoaTemplatesPage = lazyNamed(() => import('./features/admin/CoaTemplatesPa
 const CpaLettersPage = lazyNamed(() => import('./features/admin/CpaLettersPage'), 'CpaLettersPage');
 const TailscaleAdminPage = lazyNamed(() => import('./features/admin/TailscaleAdminPage'), 'TailscaleAdminPage');
 const StaffIpAllowlistPage = lazyNamed(() => import('./features/admin/StaffIpAllowlistPage'), 'StaffIpAllowlistPage');
+const LicensePage = lazyNamed(() => import('./features/admin/LicensePage'), 'LicensePage');
 const TunnelConfigPage = lazyNamed(() => import('./features/admin/TunnelConfigPage'), 'TunnelConfigPage');
 
 // ─── Payroll / help ──────────────────────────────────────────
@@ -617,6 +618,7 @@ export function App() {
             <Route path="/admin/mcp" element={<AdminRoute><McpConfigPage /></AdminRoute>} />
             <Route path="/admin/tailscale" element={<AdminRoute><TailscaleAdminPage /></AdminRoute>} />
             <Route path="/admin/ip-allowlist" element={<AdminRoute><StaffIpAllowlistPage /></AdminRoute>} />
+            <Route path="/admin/license" element={<AdminRoute><LicensePage /></AdminRoute>} />
             <Route path="/admin/tunnel" element={<AdminRoute><TunnelConfigPage /></AdminRoute>} />
             <Route path="/payroll/import" element={<RequirePermission resource="payroll_import" action="create"><PayrollImportPage /></RequirePermission>} />
             <Route path="/payroll/imports" element={<RequirePermission resource="payroll_import"><PayrollHistoryPage /></RequirePermission>} />

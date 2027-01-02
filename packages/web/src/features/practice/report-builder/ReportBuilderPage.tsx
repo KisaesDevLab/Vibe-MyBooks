@@ -128,8 +128,8 @@ export function ReportBuilderPage() {
     try {
       await api('/practice/reports/templates/import-stock', { method: 'POST' });
       await reload();
-    } catch {
-      setError('Stock import failed.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Stock import failed.');
     }
   };
 
@@ -192,7 +192,8 @@ export function ReportBuilderPage() {
         credentials: 'include',
       });
       if (!res.ok) {
-        setError(`Download failed (${res.status}).`);
+        const body = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+        setError(body?.error?.message ?? `Download failed (${res.status}).`);
         return;
       }
       const blob = await res.blob();
@@ -266,8 +267,8 @@ export function ReportBuilderPage() {
     try {
       await api(`/practice/reports/templates/${t.id}`, { method: 'DELETE' });
       await reload();
-    } catch {
-      setError('Template delete failed.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Template delete failed.');
     }
   };
 

@@ -26,6 +26,13 @@ paths = [
   # test rows (the "rowKey"/"fitidKey" hex is misread as an API key). Not
   # secrets; the file is read by the engine and ClientLedger tests.
   '''packages/api/src/services/bank-import/__fixtures__/dedupe_v1\.json''',
+  # License key test vectors: deliberately invalid keys that the checker must
+  # refuse, signed with a test key no build trusts. Not secrets; keep this
+  # list to exactly these files.
+  '''packages/sso/test/license/vectors/key-bad-json-utf8\.json''',
+  '''packages/sso/test/license/vectors/key-bad-json-array\.json''',
+  '''packages/sso/test/license/vectors/key-bad-json-not-json\.json''',
+  '''packages/sso/test/license/vectors/key-missing-kid\.json''',
 ]
 # Closing-date password placeholders in packages/api/src/routes/checks.routes.edit.test.ts
 # (current lines carry gitleaks:allow; these two exact values also cover the

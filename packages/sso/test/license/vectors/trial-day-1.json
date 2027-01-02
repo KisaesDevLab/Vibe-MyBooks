@@ -1,0 +1,14 @@
+{
+  "name": "trial-day-1",
+  "description": "The first-use day is day 1.",
+  "kind": "trial_state",
+  "input": {
+    "first_use_on": "2026-01-01",
+    "today": "2026-01-01"
+  },
+  "expected": {
+    "active": true,
+    "day": 1,
+    "ends_on": "2026-03-31"
+  }
+}

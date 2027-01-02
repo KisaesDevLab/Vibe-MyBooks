@@ -29,13 +29,21 @@ import { downloadEstimatePdf } from '../../../api/hooks/useTaxEstimatorEstimate'
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : 'Request failed');
 
-function CoreForm({ taxpayer, canWrite }: { taxpayer: TaxpayerDTO; canWrite: boolean }) {
+export function CoreForm({ taxpayer, canWrite }: { taxpayer: TaxpayerDTO; canWrite: boolean }) {
   const update = useUpdateTaxpayer(taxpayer.id);
   const [name, setName] = useState(taxpayer.displayName);
   const [filing, setFiling] = useState<FilingStatus>(taxpayer.filingStatus);
   const [state, setState] = useState(taxpayer.residentState ?? '');
   const [harbor, setHarbor] = useState<SafeHarborOverride | ''>(taxpayer.safeHarborOverride ?? '');
   const [portal, setPortal] = useState<PortalShows | ''>(taxpayer.portalShows ?? '');
+  // Only what changed is sent, so "Client portal shows" can be saved on its own.
+  const changes: Parameters<typeof update.mutate>[0] = {
+    ...(name.trim() !== taxpayer.displayName ? { displayName: name.trim() } : {}),
+    ...(filing !== taxpayer.filingStatus ? { filingStatus: filing } : {}),
+    ...(state !== (taxpayer.residentState ?? '') ? { residentState: state || null } : {}),
+    ...(harbor !== (taxpayer.safeHarborOverride ?? '') ? { safeHarborOverride: harbor || null } : {}),
+    ...(portal !== (taxpayer.portalShows ?? '') ? { portalShows: portal || null } : {}),
+  };
   return (
     <section className="rounded-lg border border-gray-200 bg-white p-4 space-y-3" aria-label="Taxpayer details">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -65,11 +73,8 @@ function CoreForm({ taxpayer, canWrite }: { taxpayer: TaxpayerDTO; canWrite: boo
       {update.isError && <p className="text-sm text-red-600" role="alert">{errMsg(update.error)}</p>}
       {update.isSuccess && <p className="text-sm text-green-700" role="status">Saved.</p>}
       {canWrite && (
-        <Button size="sm" disabled={!name.trim()} loading={update.isPending}
-          onClick={() => update.mutate({
-            displayName: name.trim(), filingStatus: filing, residentState: state === '' ? null : state,
-            safeHarborOverride: harbor === '' ? null : harbor, portalShows: portal === '' ? null : portal,
-          })}>Save details</Button>
+        <Button size="sm" disabled={!name.trim() || Object.keys(changes).length === 0} loading={update.isPending}
+          onClick={() => update.mutate(changes)}>Save details</Button>
       )}
     </section>
   );

@@ -1,0 +1,17 @@
+{
+  "name": "seats-zero-empty-assigned",
+  "description": "An empty assigned list is always ok, even with zero seats (so apps pass an install assignment).",
+  "kind": "seat_state",
+  "input": {
+    "assigned": [],
+    "grace_started_on": null,
+    "seats": 0,
+    "today": "2026-01-01"
+  },
+  "expected": {
+    "grace_ends_on": null,
+    "grace_started_on": null,
+    "read_only_ids": [],
+    "status": "ok"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "trial-day-91",
+  "description": "Day 91: Pro tools go read-only.",
+  "kind": "trial_state",
+  "input": {
+    "first_use_on": "2026-01-01",
+    "today": "2026-04-01"
+  },
+  "expected": {
+    "active": false,
+    "day": 91,
+    "ends_on": "2026-03-31"
+  }
+}
