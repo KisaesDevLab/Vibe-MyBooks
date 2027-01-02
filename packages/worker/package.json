@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@kis-books/shared": "*",
-    "bullmq": "^6.7.16",
+    "bullmq": "^6.9.2",
     "ioredis": "^5.4.1",
     "pdf-lib": "^1.17.1",
     "puppeteer": "^25.8.0"
